@@ -10,7 +10,6 @@ import org.springframework.web.reactive.function.client.WebClient
 @Configuration
 class WalletWebClientConfig {
 
-    @LoadBalanced
     @Bean("walletWebClientBuilder")
     fun walletWebClientBuilder(@Value("\${app.wallet.url}") walletUrl: String): WebClient.Builder {
         return WebClient.builder().baseUrl(walletUrl)
