@@ -26,7 +26,7 @@ data class ConfirmPasswordFlowTokenRequest(
 data class ResendOtpRequest(
     val username: String,
     val clientId: String
-)
+): Device()
 
 
 data class RefreshTokenRequest(
