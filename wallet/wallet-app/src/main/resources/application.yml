@@ -153,7 +153,7 @@ app:
   config:
     url: ${CONFIG_URL:http://opex-config}
   reserved-transfer:
-    life-time: 15 #minutes
+    life-time: 5 #minutes
   symbols: ${SYMBOLS}
   zone-offset: +03:30
   snapshot-currency: ${TOTAL_ASSET_CALCULATION_CURRENCY:USDT}
