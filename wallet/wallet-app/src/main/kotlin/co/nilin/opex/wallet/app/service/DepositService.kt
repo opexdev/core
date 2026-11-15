@@ -1,6 +1,5 @@
 package co.nilin.opex.wallet.app.service
 
-import co.nilin.opex.wallet.ports.kafka.listener.model.PersonType
 import co.nilin.opex.common.OpexError
 import co.nilin.opex.utility.error.data.OpexException
 import co.nilin.opex.wallet.app.dto.ManualTransferRequest
@@ -9,6 +8,7 @@ import co.nilin.opex.wallet.app.dto.PaymentDepositResponse
 import co.nilin.opex.wallet.core.inout.*
 import co.nilin.opex.wallet.core.model.*
 import co.nilin.opex.wallet.core.spi.*
+import co.nilin.opex.wallet.ports.kafka.listener.model.PersonType
 import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.stereotype.Service
@@ -77,6 +77,9 @@ class DepositService(
             "deposit manually: $senderUuid to $receiverUuid on $symbol at ${LocalDateTime.now()}"
         )
 
+        if (depositPersister.existsByTransactionRef(request.ref))
+            throw OpexError.DuplicateDepositRef.exception()
+
         val gateway = currencyServiceV2
             .fetchCurrencyGateway(request.gatewayUuid, symbol)
             ?: throw OpexError.GatewayNotFount.exception()
@@ -117,17 +120,28 @@ class DepositService(
         request: DepositWebhookRequest
     ): DepositWebhookResponse {
 
+        val sourceDescription = when {
+            !request.sourceIban.isNullOrBlank() -> "iban: ${request.sourceIban}"
+            !request.sourceDepositNumber.isNullOrBlank() -> "source: ${request.sourceDepositNumber}"
+            !request.externalIdentifier.isNullOrBlank() -> "payId: ${request.externalIdentifier}"
+            else -> null
+        }
         logger.info(
-            "New incoming deposit request : $ to ${
-                request.sourceDepositNumber?.let { "source: $it" } ?: request.externalIdentifier?.let { "payId: $it" }
-            } on ${request.symbol} at ${LocalDateTime.now()}")
+            "New incoming deposit request : $ to $sourceDescription on ${request.symbol} at ${LocalDateTime.now()}"
+        )
         val receiverUuid = when {
-            !request.sourceDepositNumber.isNullOrEmpty() -> profileProxy.findAccountOwner(request.sourceDepositNumber!!)
+
+            !request.sourceIban.isNullOrBlank() -> profileProxy.findAccountOwner(iban = request.sourceIban)
+                ?: throw OpexError.IdentifierNotFound.exception(
+                    "Deposit IBAN ${request.sourceIban} not found"
+                )
+
+            !request.sourceDepositNumber.isNullOrBlank() -> profileProxy.findAccountOwner(request.sourceDepositNumber!!)
                 ?: throw OpexError.IdentifierNotFound.exception(
                     "Deposit account ${request.sourceDepositNumber} not found"
                 )
 
-            !request.externalIdentifier.isNullOrEmpty() -> walletOwnerManager.findWalletOwnerByExternalIdentifier(
+            !request.externalIdentifier.isNullOrBlank() -> walletOwnerManager.findWalletOwnerByExternalIdentifier(
                 request.externalIdentifier!!
             )?.uuid ?: throw OpexError.IdentifierNotFound.exception(
                 "Identifier ${request.externalIdentifier} not found"
@@ -143,17 +157,13 @@ class DepositService(
                 receiverWalletType = WalletType.MAIN,
                 senderUuid = walletOwnerManager.systemUuid,
                 amount = amount,
-                description = "Transfer to $destDepositNumber at $date, ${
-                    sourceDepositNumber?.let { "source: $it" }
-                        ?: externalIdentifier?.let { "payId: $it" }
-                }",
+                description = "Transfer to $destDepositNumber at $date, $sourceDescription",
                 transferRef = referenceNumber,
                 chain = null,
                 attachment = null,
                 depositType = DepositType.OFF_CHAIN,
                 gatewayUuid = null,
                 transferMethod = TransferMethod.BANK_DEPOSIT,
-                persistInvalidDeposit = false
             )
         }
         return DepositWebhookResponse(request.referenceNumber, DepositStatus.DONE.name, false)
@@ -178,7 +188,6 @@ class DepositService(
         depositType: DepositType,
         gatewayUuid: String?,
         transferMethod: TransferMethod?,
-        persistInvalidDeposit: Boolean = true,
     ): TransferResult? {
 
         logger.info(
@@ -218,14 +227,11 @@ class DepositService(
             depositCommand.status = DepositStatus.INVALID
         }
 
-        if (persistInvalidDeposit)
-            traceDepositService.saveDepositInNewTransaction(depositCommand)
-        else
-            depositPersister.persist(depositCommand)
-
         if (!isValid) {
+            traceDepositService.saveDepositInNewTransaction(depositCommand)
             return null
         }
+        depositPersister.persist(depositCommand)
 
         logger.info(
             "Going to charge wallet on a ${depositType.name} deposit event :" +
@@ -235,7 +241,7 @@ class DepositService(
         val (actualSenderUuid, transferCategory) =
             if (
                 senderUuid != null &&
-                depositType == co.nilin.opex.wallet.core.model.DepositType.OFF_CHAIN &&
+                depositType == DepositType.OFF_CHAIN &&
                 transferMethod == TransferMethod.MANUALLY
             ) {
                 senderUuid to TransferCategory.DEPOSIT_MANUALLY
@@ -287,7 +293,7 @@ class DepositService(
         return when (gateway) {
 
             is OnChainGatewayCommand -> {
-                depositCommand.depositType = co.nilin.opex.wallet.core.model.DepositType.ON_CHAIN
+                depositCommand.depositType = DepositType.ON_CHAIN
                 depositCommand.currency = gateway.currencySymbol!!
                 depositCommand.network = gateway.chain
 
@@ -300,7 +306,7 @@ class DepositService(
             }
 
             is OffChainGatewayCommand -> {
-                depositCommand.depositType = co.nilin.opex.wallet.core.model.DepositType.OFF_CHAIN
+                depositCommand.depositType = DepositType.OFF_CHAIN
                 depositCommand.currency = gateway.currencySymbol!!
                 depositCommand.network = null
                 depositCommand.transferMethod = gateway.transferMethod

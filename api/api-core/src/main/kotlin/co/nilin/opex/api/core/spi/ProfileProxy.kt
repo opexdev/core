@@ -6,6 +6,8 @@ import co.nilin.opex.api.core.inout.ContactUpdateRequest
 import co.nilin.opex.api.core.inout.ProfileApprovalRequestUser
 import co.nilin.opex.api.core.inout.*
 
+import java.util.UUID
+
 interface ProfileProxy {
     suspend fun getProfile(token: String): Profile
     suspend fun completeProfile(token: String, request: CompleteProfileRequest): Profile?
@@ -41,7 +43,9 @@ interface ProfileProxy {
     suspend fun ensureLegalAccountAvailable(token: String, request: LegalAccountAvailabilityRequest)
     suspend fun registerLegalAccount(token: String, request: RegisterLegalAccountRequest): CompanyAdminResponse
     suspend fun getCompanyAdmin(token: String, uuid: String): CompanyAdminResponse
+    suspend fun getCompanyByUuid(token: String, companyUuid: UUID): CompanyAdminResponse
     suspend fun getCompanyByNationalId(token: String, nationalId: String): CompanyAdminResponse
+    suspend fun updateCompany(token: String, companyUuid: UUID, request: UpdateCompanyRequest): CompanyAdminResponse
 
     //Bank Account
     suspend fun addBankAccount(token: String, request: AddBankAccountRequest): BankAccountResponse
@@ -49,6 +53,17 @@ interface ProfileProxy {
     suspend fun deleteBankAccount(token: String, id: Long)
 
     suspend fun getUserBankAccountApprovalRequest(token: String, bankAccountId: Long): BankAccountApprovalUserResponse
+
+    //Bank Account admin management
+    suspend fun getBankAccountsOfUser(token: String, uuid: String): List<BankAccountAdminResponse>
+
+    suspend fun addBankAccountForUser(
+        token: String,
+        uuid: String,
+        request: AddBankAccountAdminRequest
+    ): BankAccountAdminResponse
+
+    suspend fun deleteBankAccountOfUser(token: String, uuid: String, id: Long)
 
     //Bank Account approval requests
     suspend fun getBankAccountApprovalRequests(
