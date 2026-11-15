@@ -151,7 +151,7 @@ class SecurityConfig(
                     .pathMatchers("/opex/v1/otc/**").hasAuthority("ROLE_admin")
                     .pathMatchers("/opex/v1/company").authenticated()
                     .pathMatchers(HttpMethod.GET, "/opex/v1/bank-account").authenticated()
-                    .pathMatchers("/opex/v1/bank-account/**").hasAuthority("PERM_bank_account:write")
+                    .pathMatchers("/opex/v1/bank-account/**").authenticated()
                     .anyExchange().authenticated()
             }
             .addFilterBefore(apiKeyFilter as WebFilter, SecurityWebFiltersOrder.AUTHENTICATION)

@@ -25,7 +25,12 @@ class BankAccountController(
         @CurrentSecurityContext securityContext: SecurityContext
     ): BankAccountResponse {
         validateBankAccountParams(request.cardNumber, request.iban)
-        return bankAccountManagement.addBankAccount(securityContext.authentication.name, request)
+        val auth = securityContext.authentication
+        bankAccountManagement.ensureBankAccountWriteAccess(
+            auth.name,
+            auth.authorities.any { it.authority == "PERM_bank_account:write" }
+        )
+        return bankAccountManagement.addBankAccount(auth.name, request)
     }
 
     @GetMapping
@@ -38,7 +43,12 @@ class BankAccountController(
         @PathVariable("id") id: Long,
         @CurrentSecurityContext securityContext: SecurityContext
     ) {
-        bankAccountManagement.deleteBankAccount(id, securityContext.authentication.name)
+        val auth = securityContext.authentication
+        bankAccountManagement.ensureBankAccountWriteAccess(
+            auth.name,
+            auth.authorities.any { it.authority == "PERM_bank_account:write" }
+        )
+        bankAccountManagement.deleteBankAccount(id, auth.name)
     }
 
     @GetMapping("/{id}/approval-request")

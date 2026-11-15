@@ -114,7 +114,7 @@ class RateServiceImpl(
         }
         } catch (e: Exception) {
             logger.error(
-                "Failed to upsert rate for ${rate.sourceSymbol}-${rate.destSymbol} with value ${rate.rate}"
+                "Failed to upsert rate for ${rate.sourceSymbol}-${rate.destSymbol} with value ${rate.rate} : $e"
             )
         }
         return rate
