@@ -9,6 +9,8 @@ import co.nilin.opex.profile.app.dto.UpdateCompanyRequest
 import co.nilin.opex.profile.core.data.event.KycLevelUpdatedEvent
 import co.nilin.opex.profile.core.data.kyc.KycLevel
 import co.nilin.opex.profile.core.data.profile.Company
+import co.nilin.opex.profile.core.data.profile.CompanyRepresentativeInfo
+import co.nilin.opex.profile.core.data.profile.CompanySearchFilter
 import co.nilin.opex.profile.core.data.profile.CompanyUpdate
 import co.nilin.opex.profile.core.data.profile.LegalAccountAvailability
 import co.nilin.opex.profile.core.data.profile.LegalAccountRegistration
@@ -132,6 +134,15 @@ class CompanyManagement(
         return companyPersister.updateByUuid(companyUuid, update, applicator).toAdminResponse()
     }
 
+    suspend fun searchCompanies(filter: CompanySearchFilter): List<CompanyAdminResponse> {
+        if (filter.companyName.isNullOrBlank() && filter.representativeName.isNullOrBlank() &&
+            filter.nationalId.isNullOrBlank() && filter.registrationNumber.isNullOrBlank() &&
+            filter.createDateFrom == null && filter.createDateTo == null
+        ) throw OpexError.InvalidRequestBody.exception("At least one search criterion must be provided")
+        return companyPersister.searchCompanies(filter)
+            .map { it.toAdminResponse() }
+    }
+
     private suspend fun findCompany(uuid: String): Company {
         return companyPersister.findByRepresentativeUuid(uuid)
             ?: throw OpexError.NotFound.exception("Company not found")
@@ -153,6 +164,13 @@ class CompanyManagement(
         createDate,
         updateDate,
         companyUuid,
-        applicator
+        applicator,
+        representatives.map { it.toRepresentativeInfo() }
+    )
+
+    private fun CompanyRepresentativeInfo.toRepresentativeInfo() = co.nilin.opex.profile.app.dto.RepresentativeInfo(
+        uuid = uuid,
+        firstName = firstName,
+        lastName = lastName
     )
 }

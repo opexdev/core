@@ -5,6 +5,7 @@ import co.nilin.opex.api.core.inout.ContactUpdateConfirmRequest
 import co.nilin.opex.api.core.inout.ContactUpdateRequest
 import co.nilin.opex.api.core.inout.ProfileApprovalRequestUser
 import co.nilin.opex.api.core.inout.*
+import co.nilin.opex.api.core.inout.auth.TempOtpResponse
 import co.nilin.opex.api.core.spi.ProfileProxy
 import co.nilin.opex.common.OpexError
 import co.nilin.opex.common.utils.LoggerDelegate
@@ -563,5 +564,20 @@ class ProfileProxyImpl(@Qualifier("nlbWebClient") private val webClient: WebClie
             .onStatus({ t -> t.isError }, { it.createException() })
             .bodyToMono<CompanyAdminResponse>()
             .awaitFirstOrElse { throw OpexError.BadRequest.exception("Failed to update company $companyUuid") }
+    }
+
+    override suspend fun searchCompanies(
+        token: String,
+        filter: CompanySearchFilter
+    ): List<CompanyAdminResponse> {
+        return webClient.post()
+            .uri("$baseUrl/admin/company/search")
+            .accept(MediaType.APPLICATION_JSON)
+            .header(HttpHeaders.AUTHORIZATION, "Bearer $token")
+            .body(Mono.just(filter))
+            .retrieve()
+            .onStatus({ t -> t.isError }, { it.createException() })
+            .bodyToMono<List<CompanyAdminResponse>>()
+            .awaitFirstOrElse { throw OpexError.BadRequest.exception("Failed to search companies") }
     }
 }
