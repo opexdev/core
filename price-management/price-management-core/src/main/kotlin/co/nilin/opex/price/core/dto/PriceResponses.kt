@@ -34,3 +34,16 @@ data class CrossRateSparkline(
     val prices: List<BigDecimal>,
     val times: List<LocalDateTime>
 )
+
+data class PriceAtResult(
+    val symbol: String,
+    val at: LocalDateTime,
+    /** Null when no price of this symbol was saved at or before [at]. */
+    val price: BigDecimal?,
+    /** When [price] was saved; compare with [at] to see how stale it is. */
+    val priceTime: LocalDateTime?
+)
+
+data class PriceAtResponse(
+    val items: List<PriceAtResult>
+)

@@ -4,6 +4,9 @@ import co.nilin.opex.common.OpexError
 import co.nilin.opex.price.core.dto.AllPriceHistoryResponse
 import co.nilin.opex.price.core.dto.HistoryRangeRequest
 import co.nilin.opex.price.core.dto.LatestPriceResponse
+import co.nilin.opex.price.core.dto.PriceAtRequest
+import co.nilin.opex.price.core.dto.PriceAtResponse
+import co.nilin.opex.price.core.dto.PriceAtResult
 import co.nilin.opex.price.core.dto.PriceHistoryResponse
 import co.nilin.opex.price.core.dto.PricePoint
 import co.nilin.opex.price.core.dto.RateHistory
@@ -21,6 +24,10 @@ import java.time.LocalDateTime
 class PriceController(
     private val rateHistoryLoader: RateHistoryLoader
 ) {
+
+    companion object {
+        private const val MAX_PRICE_AT_ITEMS = 5_000
+    }
 
     @GetMapping("/latest")
     suspend fun getAllLatest(): List<LatestPriceResponse> =
@@ -52,6 +59,20 @@ class PriceController(
                 PriceHistoryResponse(symbol, request.startTime, request.endTime, rows.map { it.toPricePoint() })
             }
         return AllPriceHistoryResponse(request.startTime, request.endTime, items)
+    }
+
+    /**
+     * Batch price at moment: for each item, the last price of the symbol saved at or before its time.
+     * Symbols are matched as stored (e.g. BTC-USDT); no inverse or cross rate is derived here.
+     */
+    @PostMapping("/at")
+    suspend fun getPricesAt(@RequestBody request: PriceAtRequest): PriceAtResponse {
+        if (request.items.size > MAX_PRICE_AT_ITEMS) throw OpexError.BadRequest.exception("At most $MAX_PRICE_AT_ITEMS items per request")
+        val items = request.items.map { it.symbol.trim().uppercase() to it.at }
+        val prices = rateHistoryLoader.loadPricesAt(items)
+        return PriceAtResponse(items.zip(prices).map { (item, price) ->
+            PriceAtResult(item.first, item.second, price?.price, price?.createdDate)
+        })
     }
 
     private fun requireValidRange(startTime: LocalDateTime, endTime: LocalDateTime) {

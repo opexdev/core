@@ -41,6 +41,9 @@ management:
     prometheus:
       enabled: true
 app:
+  auth:
+    cert-url: ${KEYCLOAK_BASE_URL:http://keycloak:8080}/realms/opex/protocol/openid-connect/certs
+    iss-url: ${TOKEN_ISSUER_URL:http://keycloak:8080/realms/opex}
   custom-message:
     enabled: ${CUSTOM_MESSAGE_ENABLED:false}
     base-url: ${CUSTOM_MESSAGE_URL}
@@ -48,7 +51,8 @@ app:
     kafka:
       enabled: ${ACCOUNTING_KAFKA_ENABLED:true}
       transaction-topic-pattern: ${ACCOUNTING_TX_TOPIC_PATTERN:accounting_transactions}
-      publish-topic: ${ACCOUNTING_TX_PUBLISH_TOPIC:accounting_transactions}
+    # Zone of the stored LocalDateTime values (JVM zone of the services that write them); used for summary buckets.
+    stored-time-zone: ${ACCOUNTING_STORED_TIME_ZONE:UTC}
   eventlog:
     capture:
       enabled: ${EVENTLOG_CAPTURE_ENABLED:true}

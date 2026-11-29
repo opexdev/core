@@ -51,9 +51,79 @@ Wallet transaction rows and generic accounting movement messages preserve `opera
 
 The normal operation feed derives funding views from the latest captured state as of the requested period end: DONE deposits and ACCEPTED/DONE withdrawals. Canceled/rejected withdrawals and invalid deposits stay out of those totals. Deposit movement facts are excluded from operation totals to avoid counting the lifecycle credit twice. The raw feed retains the lifecycle and movement facts for reconciliation.
 
-Full-detail internal endpoints:
-
-- `GET /internal/eventlog/funding/events?from=...&to=...&limit=...` returns full lifecycle snapshots within the range. Like the existing event feed, range reads are capped at 10,000 rows; this is not an unrestricted bulk export endpoint.
-- `GET /internal/eventlog/funding/operations/{DEPOSIT|WITHDRAW}/{operationId}` returns the complete captured lifecycle history of one operation.
+Lifecycle snapshots are read through `GET /internal/eventlog/accounting/deposits` and `/withdrawals` (see "Query endpoints" below); `operationId` returns the full history of one operation.
 
 These endpoints retain detail for later accounting-report projections. Excel layouts, historical USDT valuation enrichment, historical backfill and durable publication are separate work.
+
+## Full wallet-movement coverage
+
+Every wallet transfer (`TransferManagerImpl.transfer`) now publishes one `accounting_transactions` event; no transfer category is skipped. The category mapping is an exhaustive `when`, so adding a `TransferCategory` without mapping it fails compilation.
+
+| Type | Transfer categories | Operation feed |
+| --- | --- | --- |
+| TRADE, FEE, SWAP, REFERRAL, REWARD, DEPOSIT, WITHDRAW | as before | as before |
+| WITHDRAW_HOLD | WITHDRAW_REQUEST, WITHDRAW_REJECT, WITHDRAW_CANCEL (main <-> cashout) | excluded (raw feed only) |
+| ORDER_LOCK | ORDER_CREATE, ORDER_CANCEL, ORDER_FINALIZED (main <-> exchange) | excluded (raw feed only) |
+| NO_CATEGORY | NO_CATEGORY, NORMAL (exact value kept in `transferCategory`) | excluded (raw feed only) |
+
+Wallet-transfer events also carry `senderBalanceBefore/After` and `receiverBalanceBefore/After`. They are read back inside the transfer's DB transaction right after both balance updates; "before" is "after" minus the transfer's own net change on that wallet. Lifecycle snapshots and older rows leave them NULL.
+
+Kafka keys: `accounting_transactions` is keyed by the perspective party (fallback `userId`); `deposit` and `withdraw_request` are keyed per operation (`deposit:<id>`, `withdraw:<id>`), so all states of one operation stay ordered on one partition. Identities used for deduplication remain in the payload.
+
+## Query endpoints
+
+`GET /internal/eventlog/accounting/movements` returns wallet movements from `opex_accounting_transactions`. Every parameter is optional; an omitted filter means "all".
+
+| Parameter | Meaning |
+| --- | --- |
+| `from`, `to` | ISO date-time; `from` exclusive, `to` inclusive (same as the wallet deposit history), compared with `occurred_at` as stored (server local time). |
+| `uuid` | Rows where the user is sender or receiver (or the recorded user). |
+| `side` | `IN`, `OUT`, `INTERNAL`. With `uuid` it is relative to that user (OUT = sender, IN = receiver, INTERNAL = both); without it, the stored side. |
+| `type` | `TRADE, FEE, SWAP, DEPOSIT, WITHDRAW, REFERRAL, REWARD, WITHDRAW_HOLD, ORDER_LOCK, NO_CATEGORY`. |
+| `ownerLevel` | Wallet owner level of either party (`SYSTEM`, `NATURAL`, `LEGAL`, ...), case-insensitive. Logged from the wallet owner on every new movement; older rows have none. |
+| `transferCategory`, `currency`, `walletType` | Exact wallet values. `currency` matches the source or destination currency; with `uuid`, `walletType` matches the user's own wallet. |
+| `operationId`, `source` | Exact match. |
+| `view` | `RAW` (default): every stored movement, paged. `OPERATION`: the de-duplicated operation feed, filtered in memory, bounded (no cursor; `truncated` tells when rows were cut). |
+| `cursor`, `size` | Keyset paging over `(occurred_at, id)` ascending. `size` defaults to 500, max 5000. Pass `nextCursor` back until it is null. |
+
+List parameters accept repeated values or comma-separated values. Invalid enum values or cursors return 400.
+
+`GET /internal/eventlog/accounting/movements/summary` takes the same filters (RAW movements) and returns count and total amount per currency, type and side (and per period, see below). With `uuid`, IN rows use the destination currency/amount (what the user received).
+
+Action endpoints read each action from its own table. All filters are optional, time ranges are `from` exclusive / `to` inclusive, results are sorted by time (`ascendingByTime`, default newest first) and paged with `limit` (default 500, max 5000) and `offset`.
+
+| Endpoint | Source | Filters |
+| --- | --- | --- |
+| `GET /internal/eventlog/accounting/deposits` | `opex_funding_operations` (DEPOSIT lifecycle snapshots) | `from`, `to`, `uuid`, `status`, `currency`, `operationId`, `ownerLevel` |
+| `GET /internal/eventlog/accounting/withdrawals` | `opex_funding_operations` (WITHDRAW lifecycle snapshots) | `from`, `to`, `uuid`, `status`, `currency`, `operationId`, `ownerLevel` |
+| `GET /internal/eventlog/accounting/swaps` | `opex_swaps` | `from`, `to`, `uuid` (customer or recipient), `currency`, `ownerLevel` |
+| `GET /internal/eventlog/accounting/trades` | `opex_rich_trades` | `from`, `to`, `uuid` (taker or maker), `symbol`, `ownerLevel` |
+
+Referral payouts, rewards, fees, holds, order locks and uncategorized transfers are wallet movements: use `/movements?type=REFERRAL` (etc.).
+
+The former `/accounting/transactions`, `/accounting/transactions/raw`, the POST write/publish endpoints and `/funding/*` were removed.
+
+### Summaries
+
+| Endpoint | Rows per | Values |
+| --- | --- | --- |
+| `/movements/summary` | currency, type, side | count, total amount |
+| `/deposits/summary`, `/withdrawals/summary` | currency, status | operation count, total amount, total customer fee |
+| `/swaps/summary` | source currency, destination currency | swap count, total source amount, total destination amount |
+| `/trades/summary` | symbol | trade count, base volume, quote volume (matched quantity x matched price) |
+
+Every row also carries owner levels: `/movements/summary` has `senderOwnerLevel` and `receiverOwnerLevel`; deposits, withdrawals and swaps have `ownerLevel` (the user / customer); trades have `ownerLevel` and `role` with one row per participant (each trade counts once for its taker and once for its maker, so sum only `role=TAKER` for market totals).
+
+Each takes the same filters as its list endpoint, plus `interval` (`HOUR` or `DAY`) and `timezone` (default `Asia/Tehran`). With `interval`, every row also has `period`: the start of its hour/day in `timezone`, so a Tehran day is not split at UTC midnight. Jalali weeks, months and years are rolled up from `DAY` by the caller. Without `interval`, `period` is null (one bucket).
+
+Stored times are `LocalDateTime` in the JVM zone of the service that wrote them. `app.accounting.stored-time-zone` (env `ACCOUNTING_STORED_TIME_ZONE`, default `UTC`) must name that zone for the buckets to be right.
+
+Deposit and withdrawal summaries count lifecycle snapshots per status: filter `status=DONE` for completed operations.
+
+### Owner levels
+
+Wallet movements carry the wallet owner level of both parties (`system`, `NATURAL`, `LEGAL`). Each saved movement also updates `opex_owner_levels` with the latest known level per uuid (an older movement never overwrites a newer level). Deposits, withdrawals, swaps and trades join this table: their list and summary endpoints accept `ownerLevel` (repeatable, case-insensitive) and their summaries group by it. A uuid never seen in a movement since levels were captured is `UNKNOWN`. Levels are the latest known, not the level at the time of the action; levels rarely change.
+
+### Access
+
+All `/internal/eventlog/**` endpoints require a JWT with the `admin` role (`ROLE_admin`), validated against Keycloak (`app.auth.cert-url`, `app.auth.iss-url`, env `KEYCLOAK_BASE_URL`, `TOKEN_ISSUER_URL`). `/actuator/**` stays open for health checks. A service calling these endpoints (e.g. the accounting report) must forward an admin token.

@@ -97,7 +97,9 @@ class DepositSubmitter(
                     sourceSymbol = sourceSymbol,
                     sourceAddress = sourceAddress
                 )
-                val messageKey = lifecycleEventId ?: "deposit:${depositUuid ?: depositRef ?: uuid}:${status ?: "UNKNOWN"}"
+                // Keyed per operation (not per status) so every state of one deposit lands on the same
+                // partition in order. The lifecycle identity stays in the payload (lifecycleEventId).
+                val messageKey = "deposit:${depositUuid ?: depositRef ?: uuid}"
                 template.send(
                     "deposit",
                     messageKey,

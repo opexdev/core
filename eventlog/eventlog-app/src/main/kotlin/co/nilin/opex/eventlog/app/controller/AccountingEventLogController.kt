@@ -1,113 +1,391 @@
 package co.nilin.opex.eventlog.app.controller
 
-import co.nilin.opex.eventlog.core.accounting.AccountingEventFeedService
+import co.nilin.opex.eventlog.app.service.AccountingMovementQueryService
+import co.nilin.opex.eventlog.core.accounting.AccountingMovementFilter
+import co.nilin.opex.eventlog.core.accounting.AccountingMovementSummary
 import co.nilin.opex.eventlog.core.accounting.AccountingTransactionEvent
-import co.nilin.opex.eventlog.core.accounting.AccountingTransactionLogWriter
 import co.nilin.opex.eventlog.core.accounting.AccountingTransactionType
-import co.nilin.opex.eventlog.app.service.AccountingTransactionKafkaPublisher
-import co.nilin.opex.eventlog.ports.kafka.listener.inout.AccountingTransactionKafkaEvent
+import co.nilin.opex.eventlog.core.accounting.MovementDetail
+import co.nilin.opex.eventlog.core.accounting.MovementSide
+import co.nilin.opex.eventlog.core.accounting.MovementView
+import co.nilin.opex.eventlog.core.accounting.OwnerLevelReader
+import co.nilin.opex.eventlog.core.accounting.SummaryBucket
+import co.nilin.opex.eventlog.core.accounting.SummaryInterval
+import co.nilin.opex.eventlog.core.funding.FundingQuery
+import co.nilin.opex.eventlog.core.funding.FundingQueryReader
+import co.nilin.opex.eventlog.core.funding.FundingRecord
+import co.nilin.opex.eventlog.core.funding.FundingSummary
+import co.nilin.opex.eventlog.core.swap.SwapQuery
+import co.nilin.opex.eventlog.core.swap.SwapQueryReader
+import co.nilin.opex.eventlog.core.swap.SwapRecord
+import co.nilin.opex.eventlog.core.swap.SwapSummary
+import co.nilin.opex.eventlog.core.trade.RichTradeQuery
+import co.nilin.opex.eventlog.core.trade.RichTradeQueryReader
+import co.nilin.opex.eventlog.core.trade.RichTradeRecord
+import co.nilin.opex.eventlog.core.trade.RichTradeSummary
 import org.springframework.format.annotation.DateTimeFormat
+import org.springframework.http.HttpStatus
 import org.springframework.web.bind.annotation.GetMapping
-import org.springframework.web.bind.annotation.PostMapping
-import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RestController
+import org.springframework.web.server.ResponseStatusException
 import java.math.BigDecimal
+import java.time.DateTimeException
 import java.time.LocalDateTime
+import java.time.ZoneId
 
 @RestController
 @RequestMapping("/internal/eventlog/accounting")
 class AccountingEventLogController(
-    private val accountingEventFeedService: AccountingEventFeedService,
-    private val accountingTransactionLogWriter: AccountingTransactionLogWriter,
-    private val accountingTransactionKafkaPublisher: AccountingTransactionKafkaPublisher
+    private val accountingMovementQueryService: AccountingMovementQueryService,
+    private val fundingQueryReader: FundingQueryReader,
+    private val swapQueryReader: SwapQueryReader,
+    private val richTradeQueryReader: RichTradeQueryReader,
+    private val ownerLevelReader: OwnerLevelReader
 ) {
 
-    @GetMapping("/transactions")
-    suspend fun getTransactions(
-        @RequestParam(required = false)
-        @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME)
-        from: LocalDateTime?,
-        @RequestParam(required = false)
-        @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME)
-        to: LocalDateTime?,
-        @RequestParam(defaultValue = "2000")
-        limit: Int
-    ): AccountingEventLogResponse {
-        val resolvedTo = to ?: LocalDateTime.now()
-        val resolvedFrom = from ?: resolvedTo.minusDays(7)
-        val data = accountingEventFeedService.findEvents(
-            from = resolvedFrom,
-            to = resolvedTo,
-            limit = limit
-        )
-        return AccountingEventLogResponse(
-            from = resolvedFrom,
-            to = resolvedTo,
-            items = data.map { it.toResponseItem() }
-        )
+    companion object {
+        private const val MAX_LIMIT = 5_000
+        private const val DEFAULT_TIMEZONE = "Asia/Tehran"
     }
 
-    @GetMapping("/transactions/raw")
-    suspend fun getRawTransactions(
-        @RequestParam(required = false)
-        @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME)
-        from: LocalDateTime?,
-        @RequestParam(required = false)
-        @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME)
-        to: LocalDateTime?,
-        @RequestParam(defaultValue = "2000")
-        limit: Int
-    ): AccountingEventLogResponse {
-        val resolvedTo = to ?: LocalDateTime.now()
-        val resolvedFrom = from ?: resolvedTo.minusDays(7)
-        val data = accountingEventFeedService.findRawEvents(
-            from = resolvedFrom,
-            to = resolvedTo,
-            limit = limit
+    /**
+     * Wallet movements with optional filters; every omitted filter means "all".
+     * from (exclusive) / to (inclusive) are compared with occurredAt as stored (server local time).
+     * uuid matches sender or receiver; side is then relative to that user (IN, OUT, INTERNAL).
+     * view=RAW (default): every stored movement, paged with nextCursor. view=OPERATION: the
+     * de-duplicated operation feed, bounded (no cursor; see truncated).
+     */
+    @GetMapping("/movements")
+    suspend fun getMovements(
+        @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) from: LocalDateTime?,
+        @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) to: LocalDateTime?,
+        @RequestParam(required = false) uuid: String?,
+        @RequestParam(required = false) side: List<String>?,
+        @RequestParam(required = false) type: List<String>?,
+        @RequestParam(required = false) transferCategory: List<String>?,
+        @RequestParam(required = false) currency: List<String>?,
+        @RequestParam(required = false) walletType: List<String>?,
+        @RequestParam(required = false) ownerLevel: List<String>?,
+        @RequestParam(required = false) operationId: String?,
+        @RequestParam(required = false) source: String?,
+        @RequestParam(required = false, defaultValue = "RAW") view: String,
+        @RequestParam(required = false) cursor: String?,
+        @RequestParam(required = false) size: Int?
+    ): AccountingMovementResponse = badRequestOnInvalidInput {
+        val filter = movementFilter(
+            from, to, uuid, side, type, transferCategory, currency, walletType, ownerLevel, operationId, source
         )
-        return AccountingEventLogResponse(
-            from = resolvedFrom,
-            to = resolvedTo,
-            items = data.map { it.toResponseItem() }
+        val resolvedView = parseEnum<MovementView>("view", view)
+        val page = accountingMovementQueryService.find(filter, resolvedView, cursor, size)
+        AccountingMovementResponse(
+            view = resolvedView.name,
+            items = page.items.map { AccountingMovementItem(it.id, it.side, it.transaction.toResponseItem(), it.detail) },
+            nextCursor = page.nextCursor,
+            truncated = page.truncated
         )
     }
 
-    @PostMapping("/transactions")
-    suspend fun logTransaction(
-        @RequestBody request: AccountingTransactionRequest
-    ): AccountingEventLogItem {
-        return accountingTransactionLogWriter.save(request.toCore()).toResponseItem()
+    /**
+     * Count and total amount per currency, type and side for the same filters as /movements (RAW movements).
+     * interval (HOUR, DAY) adds a time bucket per row, aligned to timezone (default Asia/Tehran).
+     */
+    @GetMapping("/movements/summary")
+    suspend fun getMovementSummary(
+        @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) from: LocalDateTime?,
+        @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) to: LocalDateTime?,
+        @RequestParam(required = false) uuid: String?,
+        @RequestParam(required = false) side: List<String>?,
+        @RequestParam(required = false) type: List<String>?,
+        @RequestParam(required = false) transferCategory: List<String>?,
+        @RequestParam(required = false) currency: List<String>?,
+        @RequestParam(required = false) walletType: List<String>?,
+        @RequestParam(required = false) ownerLevel: List<String>?,
+        @RequestParam(required = false) operationId: String?,
+        @RequestParam(required = false) source: String?,
+        @RequestParam(required = false) interval: String?,
+        @RequestParam(required = false, defaultValue = DEFAULT_TIMEZONE) timezone: String
+    ): SummaryResponse<AccountingMovementSummary> = badRequestOnInvalidInput {
+        val filter = movementFilter(
+            from, to, uuid, side, type, transferCategory, currency, walletType, ownerLevel, operationId, source
+        )
+        val bucket = summaryBucket(interval, timezone)
+        SummaryResponse(bucket, accountingMovementQueryService.summarize(filter, bucket))
     }
 
-    @PostMapping("/transactions/batch")
-    suspend fun logTransactions(
-        @RequestBody request: AccountingTransactionBatchRequest
-    ): AccountingTransactionBatchResponse {
-        val saved = accountingTransactionLogWriter.saveAll(request.items.map { it.toCore() })
-        return AccountingTransactionBatchResponse(
-            total = saved.size,
-            items = saved.map { it.toResponseItem() }
+    /** Deposit lifecycle snapshots; with operationId, the full status history of one deposit. */
+    @GetMapping("/deposits")
+    suspend fun getDeposits(
+        @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) from: LocalDateTime?,
+        @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) to: LocalDateTime?,
+        @RequestParam(required = false) uuid: String?,
+        @RequestParam(required = false) status: List<String>?,
+        @RequestParam(required = false) currency: List<String>?,
+        @RequestParam(required = false) ownerLevel: List<String>?,
+        @RequestParam(required = false) operationId: String?,
+        @RequestParam(required = false, defaultValue = "false") ascendingByTime: Boolean,
+        @RequestParam(required = false, defaultValue = "500") limit: Int,
+        @RequestParam(required = false, defaultValue = "0") offset: Int
+    ): List<FundingItem> = badRequestOnInvalidInput {
+        withOwnerLevels(
+            fundingQueryReader.find(
+                fundingQuery("DEPOSIT", from, to, uuid, status, currency, ownerLevel, operationId, ascendingByTime, limit, offset)
+            )
         )
     }
 
-    @PostMapping("/transactions/publish")
-    fun publishTransactionEvent(
-        @RequestBody request: AccountingTransactionPublishRequest
-    ): AccountingPublishResponse {
-        accountingTransactionKafkaPublisher.publish(request.event.toKafkaEvent(), request.topic)
-        return AccountingPublishResponse(published = 1)
+    /** Withdrawal lifecycle snapshots; with operationId, the full status history of one withdrawal. */
+    @GetMapping("/withdrawals")
+    suspend fun getWithdrawals(
+        @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) from: LocalDateTime?,
+        @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) to: LocalDateTime?,
+        @RequestParam(required = false) uuid: String?,
+        @RequestParam(required = false) status: List<String>?,
+        @RequestParam(required = false) currency: List<String>?,
+        @RequestParam(required = false) ownerLevel: List<String>?,
+        @RequestParam(required = false) operationId: String?,
+        @RequestParam(required = false, defaultValue = "false") ascendingByTime: Boolean,
+        @RequestParam(required = false, defaultValue = "500") limit: Int,
+        @RequestParam(required = false, defaultValue = "0") offset: Int
+    ): List<FundingItem> = badRequestOnInvalidInput {
+        withOwnerLevels(
+            fundingQueryReader.find(
+                fundingQuery("WITHDRAW", from, to, uuid, status, currency, ownerLevel, operationId, ascendingByTime, limit, offset)
+            )
+        )
     }
 
-    @PostMapping("/transactions/publish/batch")
-    fun publishTransactionEvents(
-        @RequestBody request: AccountingTransactionPublishBatchRequest
-    ): AccountingPublishResponse {
-        request.items.forEach {
-            accountingTransactionKafkaPublisher.publish(it.event.toKafkaEvent(), it.topic)
+    /** Completed OTC swaps; uuid matches the customer or the recipient. */
+    @GetMapping("/swaps")
+    suspend fun getSwaps(
+        @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) from: LocalDateTime?,
+        @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) to: LocalDateTime?,
+        @RequestParam(required = false) uuid: String?,
+        @RequestParam(required = false) currency: List<String>?,
+        @RequestParam(required = false) ownerLevel: List<String>?,
+        @RequestParam(required = false, defaultValue = "false") ascendingByTime: Boolean,
+        @RequestParam(required = false, defaultValue = "500") limit: Int,
+        @RequestParam(required = false, defaultValue = "0") offset: Int
+    ): List<SwapItem> = badRequestOnInvalidInput {
+        validatePaging(from, to, offset)
+        val swaps = swapQueryReader.find(
+            SwapQuery(
+                from = from,
+                to = to,
+                uuid = uuid.blankToNull(),
+                currencies = currency.cleaned().map { it.uppercase() }.toSet(),
+                ownerLevels = ownerLevel.cleaned().map { it.uppercase() }.toSet(),
+                ascendingByTime = ascendingByTime,
+                limit = limit.coerceIn(1, MAX_LIMIT),
+                offset = offset
+            )
+        )
+        val levels = ownerLevelReader.levelsOf(swaps.map { it.uuid })
+        swaps.map { SwapItem(it, levels[it.uuid] ?: OwnerLevelReader.UNKNOWN) }
+    }
+
+    /** Trade executions; uuid matches the taker or the maker. */
+    @GetMapping("/trades")
+    suspend fun getTrades(
+        @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) from: LocalDateTime?,
+        @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) to: LocalDateTime?,
+        @RequestParam(required = false) uuid: String?,
+        @RequestParam(required = false) symbol: List<String>?,
+        @RequestParam(required = false) ownerLevel: List<String>?,
+        @RequestParam(required = false, defaultValue = "false") ascendingByTime: Boolean,
+        @RequestParam(required = false, defaultValue = "500") limit: Int,
+        @RequestParam(required = false, defaultValue = "0") offset: Int
+    ): List<TradeItem> = badRequestOnInvalidInput {
+        validatePaging(from, to, offset)
+        val trades = richTradeQueryReader.find(
+            RichTradeQuery(
+                from = from,
+                to = to,
+                uuid = uuid.blankToNull(),
+                symbols = symbol.cleaned().map { it.uppercase() }.toSet(),
+                ownerLevels = ownerLevel.cleaned().map { it.uppercase() }.toSet(),
+                ascendingByTime = ascendingByTime,
+                limit = limit.coerceIn(1, MAX_LIMIT),
+                offset = offset
+            )
+        )
+        val levels = ownerLevelReader.levelsOf(trades.flatMap { listOf(it.takerUuid, it.makerUuid) })
+        trades.map { TradeItem.of(it, levels) }
+    }
+
+    /** Deposit snapshots per currency and status (and per period with interval). */
+    @GetMapping("/deposits/summary")
+    suspend fun getDepositSummary(
+        @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) from: LocalDateTime?,
+        @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) to: LocalDateTime?,
+        @RequestParam(required = false) uuid: String?,
+        @RequestParam(required = false) status: List<String>?,
+        @RequestParam(required = false) currency: List<String>?,
+        @RequestParam(required = false) ownerLevel: List<String>?,
+        @RequestParam(required = false) interval: String?,
+        @RequestParam(required = false, defaultValue = DEFAULT_TIMEZONE) timezone: String
+    ): SummaryResponse<FundingSummary> = badRequestOnInvalidInput {
+        val bucket = summaryBucket(interval, timezone)
+        val query = fundingQuery("DEPOSIT", from, to, uuid, status, currency, ownerLevel, null, false, MAX_LIMIT, 0)
+        SummaryResponse(bucket, fundingQueryReader.summarize(query, bucket))
+    }
+
+    /** Withdrawal snapshots per currency and status (and per period with interval). */
+    @GetMapping("/withdrawals/summary")
+    suspend fun getWithdrawalSummary(
+        @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) from: LocalDateTime?,
+        @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) to: LocalDateTime?,
+        @RequestParam(required = false) uuid: String?,
+        @RequestParam(required = false) status: List<String>?,
+        @RequestParam(required = false) currency: List<String>?,
+        @RequestParam(required = false) ownerLevel: List<String>?,
+        @RequestParam(required = false) interval: String?,
+        @RequestParam(required = false, defaultValue = DEFAULT_TIMEZONE) timezone: String
+    ): SummaryResponse<FundingSummary> = badRequestOnInvalidInput {
+        val bucket = summaryBucket(interval, timezone)
+        val query = fundingQuery("WITHDRAW", from, to, uuid, status, currency, ownerLevel, null, false, MAX_LIMIT, 0)
+        SummaryResponse(bucket, fundingQueryReader.summarize(query, bucket))
+    }
+
+    /** Swaps per currency pair (and per period with interval). */
+    @GetMapping("/swaps/summary")
+    suspend fun getSwapSummary(
+        @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) from: LocalDateTime?,
+        @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) to: LocalDateTime?,
+        @RequestParam(required = false) uuid: String?,
+        @RequestParam(required = false) currency: List<String>?,
+        @RequestParam(required = false) ownerLevel: List<String>?,
+        @RequestParam(required = false) interval: String?,
+        @RequestParam(required = false, defaultValue = DEFAULT_TIMEZONE) timezone: String
+    ): SummaryResponse<SwapSummary> = badRequestOnInvalidInput {
+        validatePaging(from, to, 0)
+        val bucket = summaryBucket(interval, timezone)
+        val query = SwapQuery(
+            from = from,
+            to = to,
+            uuid = uuid.blankToNull(),
+            currencies = currency.cleaned().map { it.uppercase() }.toSet(),
+                ownerLevels = ownerLevel.cleaned().map { it.uppercase() }.toSet()
+        )
+        SummaryResponse(bucket, swapQueryReader.summarize(query, bucket))
+    }
+
+    /** Trades per symbol with base and quote volume (and per period with interval). */
+    @GetMapping("/trades/summary")
+    suspend fun getTradeSummary(
+        @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) from: LocalDateTime?,
+        @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) to: LocalDateTime?,
+        @RequestParam(required = false) uuid: String?,
+        @RequestParam(required = false) symbol: List<String>?,
+        @RequestParam(required = false) ownerLevel: List<String>?,
+        @RequestParam(required = false) interval: String?,
+        @RequestParam(required = false, defaultValue = DEFAULT_TIMEZONE) timezone: String
+    ): SummaryResponse<RichTradeSummary> = badRequestOnInvalidInput {
+        validatePaging(from, to, 0)
+        val bucket = summaryBucket(interval, timezone)
+        val query = RichTradeQuery(
+            from = from,
+            to = to,
+            uuid = uuid.blankToNull(),
+            symbols = symbol.cleaned().map { it.uppercase() }.toSet(),
+                ownerLevels = ownerLevel.cleaned().map { it.uppercase() }.toSet()
+        )
+        SummaryResponse(bucket, richTradeQueryReader.summarize(query, bucket))
+    }
+
+    private fun summaryBucket(interval: String?, timezone: String): SummaryBucket {
+        val zone = try {
+            ZoneId.of(timezone.trim())
+        } catch (ex: DateTimeException) {
+            throw IllegalArgumentException("Invalid timezone '$timezone'")
         }
-        return AccountingPublishResponse(published = request.items.size)
+        return SummaryBucket(
+            interval = interval.blankToNull()?.let { parseEnum<SummaryInterval>("interval", it) },
+            zone = zone
+        )
+    }
+
+    private suspend fun withOwnerLevels(records: List<FundingRecord>): List<FundingItem> {
+        val levels = ownerLevelReader.levelsOf(records.map { it.userId })
+        return records.map { FundingItem(it, levels[it.userId] ?: OwnerLevelReader.UNKNOWN) }
+    }
+
+    private fun fundingQuery(
+        type: String,
+        from: LocalDateTime?,
+        to: LocalDateTime?,
+        uuid: String?,
+        status: List<String>?,
+        currency: List<String>?,
+        ownerLevel: List<String>?,
+        operationId: String?,
+        ascendingByTime: Boolean,
+        limit: Int,
+        offset: Int
+    ): FundingQuery {
+        validatePaging(from, to, offset)
+        return FundingQuery(
+            type = type,
+            from = from,
+            to = to,
+            uuid = uuid.blankToNull(),
+            statuses = status.cleaned().map { it.uppercase() }.toSet(),
+            currencies = currency.cleaned().map { it.uppercase() }.toSet(),
+            operationId = operationId.blankToNull(),
+            ownerLevels = ownerLevel.cleaned().map { it.uppercase() }.toSet(),
+            ascendingByTime = ascendingByTime,
+            limit = limit.coerceIn(1, MAX_LIMIT),
+            offset = offset
+        )
+    }
+
+    private fun validatePaging(from: LocalDateTime?, to: LocalDateTime?, offset: Int) {
+        require(from == null || to == null || from.isBefore(to)) { "from must be before to" }
+        require(offset >= 0) { "offset must not be negative" }
+    }
+
+    private fun String?.blankToNull(): String? = this?.trim()?.takeIf { it.isNotEmpty() }
+
+    private fun movementFilter(
+        from: LocalDateTime?,
+        to: LocalDateTime?,
+        uuid: String?,
+        side: List<String>?,
+        type: List<String>?,
+        transferCategory: List<String>?,
+        currency: List<String>?,
+        walletType: List<String>?,
+        ownerLevel: List<String>?,
+        operationId: String?,
+        source: String?
+    ) = AccountingMovementFilter(
+        from = from,
+        to = to,
+        uuid = uuid?.trim()?.takeIf { it.isNotEmpty() },
+        sides = side.cleaned().map { parseEnum<MovementSide>("side", it) }.toSet(),
+        types = type.cleaned().map { parseEnum<AccountingTransactionType>("type", it) }.toSet(),
+        transferCategories = transferCategory.cleaned().map { it.uppercase() }.toSet(),
+        currencies = currency.cleaned().map { it.uppercase() }.toSet(),
+        walletTypes = walletType.cleaned().map { it.uppercase() }.toSet(),
+        ownerLevels = ownerLevel.cleaned().map { it.uppercase() }.toSet(),
+        operationId = operationId?.trim()?.takeIf { it.isNotEmpty() },
+        source = source?.trim()?.takeIf { it.isNotEmpty() }
+    )
+
+    private fun List<String>?.cleaned(): List<String> =
+        orEmpty().flatMap { it.split(",") }.map { it.trim() }.filter { it.isNotEmpty() }
+
+    private inline fun <reified E : Enum<E>> parseEnum(name: String, value: String): E =
+        enumValues<E>().firstOrNull { it.name == value.trim().uppercase() }
+            ?: throw IllegalArgumentException(
+                "Invalid $name '$value'. Allowed: ${enumValues<E>().joinToString { it.name }}"
+            )
+
+    private inline fun <T> badRequestOnInvalidInput(block: () -> T): T = try {
+        block()
+    } catch (ex: IllegalArgumentException) {
+        throw ResponseStatusException(HttpStatus.BAD_REQUEST, ex.message, ex)
     }
 
     private fun AccountingTransactionEvent.toResponseItem(): AccountingEventLogItem {
@@ -167,16 +445,82 @@ class AccountingEventLogController(
             transferMethod = transferMethod,
             applicator = applicator,
             depositStatus = depositStatus,
-            operationType = operationType
+            operationType = operationType,
+            senderBalanceBefore = senderBalanceBefore,
+            senderBalanceAfter = senderBalanceAfter,
+            receiverBalanceBefore = receiverBalanceBefore,
+            receiverBalanceAfter = receiverBalanceAfter,
+            senderOwnerLevel = senderOwnerLevel,
+            receiverOwnerLevel = receiverOwnerLevel
         )
     }
 }
 
-data class AccountingEventLogResponse(
-    val from: LocalDateTime,
-    val to: LocalDateTime,
-    val items: List<AccountingEventLogItem>
+data class AccountingMovementResponse(
+    val view: String,
+    val items: List<AccountingMovementItem>,
+    /** Pass back as cursor to get the next page; null when there are no more rows. */
+    val nextCursor: String?,
+    val truncated: Boolean
 )
+
+data class AccountingMovementItem(
+    val id: Long?,
+    /** Side relative to the requested uuid, or the stored side when no uuid was given. */
+    val side: String?,
+    val transaction: AccountingEventLogItem,
+    /** Trade side, swap rate and parent date from the operation this movement belongs to. */
+    val detail: MovementDetail?
+)
+
+/** A trade with its buyer and seller (BID side buys, ASK side sells) and their owner levels. */
+data class TradeItem(
+    val trade: RichTradeRecord,
+    val buyerUuid: String,
+    val buyerOwnerLevel: String,
+    val sellerUuid: String,
+    val sellerOwnerLevel: String,
+    /** BUYER or SELLER: which side was the taker. */
+    val takerSide: String
+) {
+    companion object {
+        fun of(trade: RichTradeRecord, levels: Map<String, String>): TradeItem {
+            val takerBuys = trade.takerDirection.equals("BID", ignoreCase = true)
+            val buyer = if (takerBuys) trade.takerUuid else trade.makerUuid
+            val seller = if (takerBuys) trade.makerUuid else trade.takerUuid
+            return TradeItem(
+                trade = trade,
+                buyerUuid = buyer,
+                buyerOwnerLevel = levels[buyer] ?: OwnerLevelReader.UNKNOWN,
+                sellerUuid = seller,
+                sellerOwnerLevel = levels[seller] ?: OwnerLevelReader.UNKNOWN,
+                takerSide = if (takerBuys) "BUYER" else "SELLER"
+            )
+        }
+    }
+}
+
+/** A swap with its customer's owner level. */
+data class SwapItem(
+    val swap: SwapRecord,
+    val customerOwnerLevel: String
+)
+
+/** A deposit or withdrawal lifecycle snapshot with its user's owner level. */
+data class FundingItem(
+    val operation: FundingRecord,
+    val ownerLevel: String
+)
+
+data class SummaryResponse<T>(
+    /** HOUR or DAY when rows are bucketed in time, otherwise null (one bucket, period = null). */
+    val interval: String?,
+    /** Zone the period values are expressed in. */
+    val timezone: String,
+    val items: List<T>
+) {
+    constructor(bucket: SummaryBucket, items: List<T>) : this(bucket.interval?.name, bucket.zone.id, items)
+}
 
 data class AccountingEventLogItem(
     val txId: String,
@@ -234,208 +578,11 @@ data class AccountingEventLogItem(
     val transferMethod: String? = null,
     val applicator: String? = null,
     val depositStatus: String? = null,
-    val operationType: String? = null
+    val operationType: String? = null,
+    val senderBalanceBefore: BigDecimal? = null,
+    val senderBalanceAfter: BigDecimal? = null,
+    val receiverBalanceBefore: BigDecimal? = null,
+    val receiverBalanceAfter: BigDecimal? = null,
+    val senderOwnerLevel: String? = null,
+    val receiverOwnerLevel: String? = null
 )
-
-data class AccountingTransactionRequest(
-    val txId: String,
-    val eventId: String? = null,
-    val userId: String,
-    val type: String,
-    val symbol: String? = null,
-    val asset: String,
-    val amount: BigDecimal,
-    val fee: BigDecimal? = null,
-    val feeAsset: String? = null,
-    val principalAmount: BigDecimal? = null,
-    val grossAmount: BigDecimal? = null,
-    val withdrawStatus: String? = null,
-    val transferCategory: String? = null,
-    val operationId: String? = null,
-    val businessReference: String? = null,
-    val walletTransactionRef: String? = null,
-    val recordRole: String? = null,
-    val senderPartyId: String? = null,
-    val receiverPartyId: String? = null,
-    val senderWalletId: String? = null,
-    val receiverWalletId: String? = null,
-    val senderWalletType: String? = null,
-    val receiverWalletType: String? = null,
-    val perspectivePartyId: String? = null,
-    val counterpartyReferenceId: String? = null,
-    val relatedTransactionId: String? = null,
-    val sourceAsset: String? = null,
-    val sourceAmount: BigDecimal? = null,
-    val destinationAsset: String? = null,
-    val destinationAmount: BigDecimal? = null,
-    val originalTradeId: String? = null,
-    val baseAsset: String? = null,
-    val quoteAsset: String? = null,
-    val quoteAmount: BigDecimal? = null,
-    val tradeSide: String? = null,
-    val participantRole: String? = null,
-    val orderReference: String? = null,
-    val counterpartyOrderReference: String? = null,
-    val financialActionId: String? = null,
-    val relatedFinancialActionId: String? = null,
-    val feeActionId: String? = null,
-    val expectedFee: BigDecimal? = null,
-    val expectedFeeAsset: String? = null,
-    val source: String,
-    val referenceId: String? = null,
-    val side: String? = null,
-    val price: BigDecimal? = null,
-    val quantity: BigDecimal? = null,
-    val operationCreatedAt: LocalDateTime? = null,
-    val lifecycleTransitionAt: LocalDateTime? = null,
-    val completedAt: LocalDateTime? = null,
-    val occurredAt: LocalDateTime,
-    val transferMethod: String? = null,
-    val applicator: String? = null,
-    val depositStatus: String? = null,
-    val operationType: String? = null
-) {
-    fun toCore(): AccountingTransactionEvent {
-        return AccountingTransactionEvent(
-            txId = txId,
-            eventId = eventId,
-            userId = userId,
-            type = AccountingTransactionType.valueOf(type.uppercase()),
-            symbol = symbol,
-            asset = asset,
-            amount = amount,
-            fee = fee,
-            feeAsset = feeAsset,
-            principalAmount = principalAmount,
-            grossAmount = grossAmount,
-            withdrawStatus = withdrawStatus,
-            transferCategory = transferCategory,
-            operationId = operationId,
-            businessReference = businessReference,
-            walletTransactionRef = walletTransactionRef,
-            recordRole = recordRole,
-            senderPartyId = senderPartyId,
-            receiverPartyId = receiverPartyId,
-            senderWalletId = senderWalletId,
-            receiverWalletId = receiverWalletId,
-            senderWalletType = senderWalletType,
-            receiverWalletType = receiverWalletType,
-            perspectivePartyId = perspectivePartyId,
-            counterpartyReferenceId = counterpartyReferenceId,
-            relatedTransactionId = relatedTransactionId,
-            sourceAsset = sourceAsset,
-            sourceAmount = sourceAmount,
-            destinationAsset = destinationAsset,
-            destinationAmount = destinationAmount,
-            originalTradeId = originalTradeId,
-            baseAsset = baseAsset,
-            quoteAsset = quoteAsset,
-            quoteAmount = quoteAmount,
-            tradeSide = tradeSide,
-            participantRole = participantRole,
-            orderReference = orderReference,
-            counterpartyOrderReference = counterpartyOrderReference,
-            financialActionId = financialActionId,
-            relatedFinancialActionId = relatedFinancialActionId,
-            feeActionId = feeActionId,
-            expectedFee = expectedFee,
-            expectedFeeAsset = expectedFeeAsset,
-            source = source,
-            referenceId = referenceId,
-            side = side,
-            price = price,
-            quantity = quantity,
-            operationCreatedAt = operationCreatedAt,
-            lifecycleTransitionAt = lifecycleTransitionAt,
-            completedAt = completedAt,
-            occurredAt = occurredAt,
-            transferMethod = transferMethod,
-            applicator = applicator,
-            depositStatus = depositStatus,
-            operationType = operationType
-        )
-    }
-}
-
-data class AccountingTransactionBatchRequest(
-    val items: List<AccountingTransactionRequest>
-)
-
-data class AccountingTransactionBatchResponse(
-    val total: Int,
-    val items: List<AccountingEventLogItem>
-)
-
-data class AccountingTransactionPublishRequest(
-    val topic: String? = null,
-    val event: AccountingTransactionRequest
-)
-
-data class AccountingTransactionPublishBatchRequest(
-    val items: List<AccountingTransactionPublishRequest>
-)
-
-data class AccountingPublishResponse(
-    val published: Int
-)
-
-private fun AccountingTransactionRequest.toKafkaEvent(): AccountingTransactionKafkaEvent {
-    return AccountingTransactionKafkaEvent(
-        txId = txId,
-        eventId = eventId,
-        userId = userId,
-        type = type.uppercase(),
-        symbol = symbol,
-        asset = asset,
-        amount = amount,
-        fee = fee,
-        feeAsset = feeAsset,
-        principalAmount = principalAmount,
-        grossAmount = grossAmount,
-        withdrawStatus = withdrawStatus,
-        transferCategory = transferCategory,
-        operationId = operationId,
-        businessReference = businessReference,
-        walletTransactionRef = walletTransactionRef,
-        recordRole = recordRole,
-        senderPartyId = senderPartyId,
-        receiverPartyId = receiverPartyId,
-        senderWalletId = senderWalletId,
-        receiverWalletId = receiverWalletId,
-        senderWalletType = senderWalletType,
-        receiverWalletType = receiverWalletType,
-        perspectivePartyId = perspectivePartyId,
-        counterpartyReferenceId = counterpartyReferenceId,
-        relatedTransactionId = relatedTransactionId,
-        sourceAsset = sourceAsset,
-        sourceAmount = sourceAmount,
-        destinationAsset = destinationAsset,
-        destinationAmount = destinationAmount,
-        originalTradeId = originalTradeId,
-        baseAsset = baseAsset,
-        quoteAsset = quoteAsset,
-        quoteAmount = quoteAmount,
-        tradeSide = tradeSide,
-        participantRole = participantRole,
-        orderReference = orderReference,
-        counterpartyOrderReference = counterpartyOrderReference,
-        financialActionId = financialActionId,
-        relatedFinancialActionId = relatedFinancialActionId,
-        feeActionId = feeActionId,
-        expectedFee = expectedFee,
-        expectedFeeAsset = expectedFeeAsset,
-        source = source,
-        referenceId = referenceId,
-        side = side,
-        price = price,
-        quantity = quantity,
-        operationCreatedAt = operationCreatedAt,
-        lifecycleTransitionAt = lifecycleTransitionAt,
-        completedAt = completedAt,
-        occurredAt = occurredAt,
-            transferMethod = transferMethod,
-            applicator = applicator,
-            depositStatus = depositStatus,
-            operationType = operationType
-    )
-}

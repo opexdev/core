@@ -75,7 +75,13 @@ class EventlogAccountingTransactionListener(
             transferMethod = event.transferMethod,
             applicator = event.applicator,
             depositStatus = event.depositStatus,
-            operationType = event.operationType
+            operationType = event.operationType,
+            senderBalanceBefore = event.senderBalanceBefore,
+            senderBalanceAfter = event.senderBalanceAfter,
+            receiverBalanceBefore = event.receiverBalanceBefore,
+            receiverBalanceAfter = event.receiverBalanceAfter,
+            senderOwnerLevel = event.senderOwnerLevel,
+            receiverOwnerLevel = event.receiverOwnerLevel
                 )
             )
         }

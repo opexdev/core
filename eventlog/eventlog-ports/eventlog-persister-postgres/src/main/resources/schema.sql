@@ -401,3 +401,34 @@ CREATE TABLE IF NOT EXISTS opex_funding_operations (
 );
 CREATE INDEX IF NOT EXISTS idx_funding_operation_history ON opex_funding_operations (type, operation_id, occurred_at DESC);
 CREATE INDEX IF NOT EXISTS idx_funding_occurred ON opex_funding_operations (occurred_at DESC);
+
+-- Wallet balances around each wallet-transfer movement (additive; legacy rows stay NULL).
+ALTER TABLE opex_accounting_transactions ADD COLUMN IF NOT EXISTS sender_balance_before NUMERIC;
+ALTER TABLE opex_accounting_transactions ADD COLUMN IF NOT EXISTS sender_balance_after NUMERIC;
+ALTER TABLE opex_accounting_transactions ADD COLUMN IF NOT EXISTS receiver_balance_before NUMERIC;
+ALTER TABLE opex_accounting_transactions ADD COLUMN IF NOT EXISTS receiver_balance_after NUMERIC;
+
+-- Movement query (GET /internal/eventlog/accounting/movements): keyset paging and party/type filters.
+CREATE INDEX IF NOT EXISTS idx_opex_accounting_transactions_occurred_id
+    ON opex_accounting_transactions (occurred_at, id);
+CREATE INDEX IF NOT EXISTS idx_opex_accounting_transactions_sender_party
+    ON opex_accounting_transactions (sender_party_id, occurred_at);
+CREATE INDEX IF NOT EXISTS idx_opex_accounting_transactions_receiver_party
+    ON opex_accounting_transactions (receiver_party_id, occurred_at);
+CREATE INDEX IF NOT EXISTS idx_opex_accounting_transactions_user
+    ON opex_accounting_transactions (user_id, occurred_at);
+CREATE INDEX IF NOT EXISTS idx_opex_accounting_transactions_type
+    ON opex_accounting_transactions (type, occurred_at);
+
+-- Wallet owner level of each party (system, NATURAL, LEGAL, ...); legacy rows stay NULL.
+ALTER TABLE opex_accounting_transactions ADD COLUMN IF NOT EXISTS sender_owner_level VARCHAR(50);
+ALTER TABLE opex_accounting_transactions ADD COLUMN IF NOT EXISTS receiver_owner_level VARCHAR(50);
+
+-- Latest known wallet owner level per uuid (system, NATURAL, LEGAL, ...), learned from wallet movements.
+-- Swap, trade and funding queries join it to filter and group by owner level.
+CREATE TABLE IF NOT EXISTS opex_owner_levels
+(
+    uuid       VARCHAR(72) PRIMARY KEY,
+    level      VARCHAR(50) NOT NULL,
+    updated_at TIMESTAMP   NOT NULL
+);

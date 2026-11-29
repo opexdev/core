@@ -109,7 +109,9 @@ class WithdrawRequestSubmitter(
                     operationWalletId = operationWalletId,
                     otpRequired = otpRequired
                 )
-                val messageKey = lifecycleEventId ?: "withdraw:${withdrawId ?: uuid}:${withdrawStatus.name}"
+                // Keyed per operation (not per status) so every state of one withdrawal lands on the same
+                // partition in order. The lifecycle identity stays in the payload (lifecycleEventId).
+                val messageKey = "withdraw:${withdrawId ?: uuid}"
                 template.send(
                     "withdraw_request",
                     messageKey,

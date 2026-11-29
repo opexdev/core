@@ -59,5 +59,13 @@ data class AccountingTransactionEvent(
     val transferMethod: String? = null,
     val applicator: String? = null,
     val depositStatus: String? = null,
-    val operationType: String? = null
+    val operationType: String? = null,
+    // Wallet balances around the movement (wallet transfers only).
+    val senderBalanceBefore: BigDecimal? = null,
+    val senderBalanceAfter: BigDecimal? = null,
+    val receiverBalanceBefore: BigDecimal? = null,
+    val receiverBalanceAfter: BigDecimal? = null,
+    // Wallet owner level of each party (e.g. system, NATURAL, LEGAL).
+    val senderOwnerLevel: String? = null,
+    val receiverOwnerLevel: String? = null
 )
