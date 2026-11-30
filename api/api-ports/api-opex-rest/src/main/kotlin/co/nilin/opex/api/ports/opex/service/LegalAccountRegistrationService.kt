@@ -2,8 +2,9 @@ package co.nilin.opex.api.ports.opex.service
 
 import co.nilin.opex.api.core.inout.LegalAccountAvailabilityRequest
 import co.nilin.opex.api.core.inout.LegalAccountRegistrationResponse
+import co.nilin.opex.api.core.inout.OTPType
 import co.nilin.opex.api.core.inout.RegisterLegalAccountRequest
-import co.nilin.opex.api.core.inout.auth.CreateLegalRepresentativeRequest
+import co.nilin.opex.api.core.inout.auth.ProvisionUserRequest
 import co.nilin.opex.api.core.spi.AuthProxy
 import co.nilin.opex.api.core.spi.ProfileProxy
 import co.nilin.opex.common.OpexError
@@ -23,19 +24,23 @@ class LegalAccountRegistrationService(
         val firstName: String,
         val lastName: String,
         val nationalCode: String,
-        val email: String,
-        val mobile: String,
+        val email: String?,
+        val mobile: String?,
         val companyName: String,
         val companyRegistrationNumber: String,
-        val companyNationalId: String
+        val companyNationalId: String,
+        val otpConfig: OTPType? = null,
+        val password: String? = null,
+        val mustChangePassword: Boolean? = null
     )
 
     suspend fun register(
         token: String,
-        details: LegalAccountDetails,
+        request: LegalAccountDetails,
         documents: CompanyDocumentStorage.CompanyDocuments
     ): LegalAccountRegistrationResponse {
         val companyUuid = UUID.randomUUID()
+        val details = request.trimmed()
         validate(details)
 
         profileProxy.ensureLegalAccountAvailable(
@@ -54,16 +59,20 @@ class LegalAccountRegistrationService(
             token, companyUuid, CompanyDocumentStorage.INITIAL_VERSION, prepared
         )
 
-        val uuid = try {
+        // The auth gateway owns the otpConfig and password rules and reports what it applied
+        val user = try {
             authProxy.createLegalRepresentative(
-                CreateLegalRepresentativeRequest(
+                ProvisionUserRequest(
                     firstName = details.firstName,
                     lastName = details.lastName,
                     email = details.email,
-                    mobile = details.mobile
+                    mobile = details.mobile,
+                    otpConfig = details.otpConfig,
+                    password = details.password,
+                    mustChangePassword = details.mustChangePassword
                 ),
                 token
-            ).uuid
+            )
         } catch (e: Exception) {
             documentStorage.delete(token, uploaded.allKeys)
             throw e
@@ -74,7 +83,7 @@ class LegalAccountRegistrationService(
                 token,
                 RegisterLegalAccountRequest(
                     companyUuid = companyUuid,
-                    uuid = uuid,
+                    uuid = user.uuid,
                     firstName = details.firstName,
                     lastName = details.lastName,
                     nationalCode = details.nationalCode,
@@ -91,29 +100,40 @@ class LegalAccountRegistrationService(
                 )
             )
         } catch (e: Exception) {
-            deleteUser(token, uuid)
+            deleteUser(token, user.uuid)
             documentStorage.delete(token, uploaded.allKeys)
             throw e
         }
 
-        val passwordEmailSent = authProxy.sendRepresentativeCredentials(uuid, token).emailSent
+        val passwordEmailSent = !user.passwordSet && authProxy.sendCredentials(user.uuid, token).emailSent
 
-        return LegalAccountRegistrationResponse(uuid, company, passwordEmailSent)
+        return LegalAccountRegistrationResponse(user.uuid, company, passwordEmailSent)
     }
+
+    private fun LegalAccountDetails.trimmed() = copy(
+        firstName = firstName.trim(),
+        lastName = lastName.trim(),
+        nationalCode = nationalCode.trim(),
+        email = email?.trim()?.ifEmpty { null },
+        mobile = mobile?.trim()?.ifEmpty { null },
+        companyName = companyName.trim(),
+        companyRegistrationNumber = companyRegistrationNumber.trim(),
+        companyNationalId = companyNationalId.trim()
+    )
 
     private fun validate(details: LegalAccountDetails) {
         val missing = buildList {
             if (details.firstName.isBlank()) add("firstName")
             if (details.lastName.isBlank()) add("lastName")
             if (details.nationalCode.isBlank()) add("nationalCode")
-            if (details.email.isBlank()) add("email")
-            if (details.mobile.isBlank()) add("mobile")
             if (details.companyName.isBlank()) add("companyName")
             if (details.companyRegistrationNumber.isBlank()) add("companyRegistrationNumber")
             if (details.companyNationalId.isBlank()) add("companyNationalId")
         }
         if (missing.isNotEmpty())
             throw OpexError.InvalidRequestBody.exception("Missing required fields: ${missing.joinToString()}")
+        if (details.email == null && details.mobile == null)
+            throw OpexError.InvalidRequestBody.exception("At least one of email or mobile must be provided")
     }
 
     private suspend fun deleteUser(token: String, uuid: String) {

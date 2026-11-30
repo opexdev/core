@@ -32,6 +32,9 @@ interface ProfileProxy {
     ): ProfileApprovalAdminResponse
 
     suspend fun resolveUsers(request: ResolveUsersRequest): Map<String, String?>
+    suspend fun ensureNaturalAccountAvailable(token: String, request: NaturalAccountAvailabilityRequest)
+    suspend fun registerNaturalAccount(token: String, request: RegisterNaturalAccountRequest): Profile
+    suspend fun approveNaturalAccount(token: String, uuid: String, request: ApproveNaturalAccountRequest): Profile
 
     // Address Book
     suspend fun addAddressBook(token: String, request: AddAddressBookItemRequest): AddressBookResponse

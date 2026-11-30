@@ -38,8 +38,8 @@ data class RepresentativeInfo(
 
 data class LegalAccountAvailabilityRequest(
     val nationalCode: String,
-    val email: String,
-    val mobile: String,
+    val email: String? = null,
+    val mobile: String? = null,
     val companyRegistrationNumber: String,
     val companyNationalId: String
 )
@@ -50,8 +50,8 @@ data class RegisterLegalAccountRequest(
     val firstName: String,
     val lastName: String,
     val nationalCode: String,
-    val email: String,
-    val mobile: String,
+    val email: String? = null,
+    val mobile: String? = null,
     val companyName: String,
     val companyRegistrationNumber: String,
     val companyNationalId: String,

@@ -1,5 +1,8 @@
 package co.nilin.opex.profile.app.controller
 
+import co.nilin.opex.profile.app.dto.ApproveNaturalAccountRequest
+import co.nilin.opex.profile.app.dto.NaturalAccountAvailabilityRequest
+import co.nilin.opex.profile.app.dto.RegisterNaturalAccountRequest
 import co.nilin.opex.profile.app.dto.UpdateApprovalRequestBody
 import co.nilin.opex.profile.app.service.ProfileApprovalRequestManagement
 import co.nilin.opex.profile.app.service.ProfileManagement
@@ -23,6 +26,28 @@ class ProfileAdminController(
     @PostMapping("")
     suspend fun getProfiles(@RequestBody profileRequest: ProfileRequest): List<Profile> {
         return profileManagement.getAllProfiles(profileRequest)
+    }
+
+    @PostMapping("/natural-account/availability")
+    suspend fun ensureNaturalAccountAvailable(@RequestBody request: NaturalAccountAvailabilityRequest) {
+        profileManagement.ensureNaturalAccountAvailable(request)
+    }
+
+    @PostMapping("/natural-account")
+    suspend fun registerNaturalAccount(
+        @RequestBody request: RegisterNaturalAccountRequest,
+        @CurrentSecurityContext securityContext: SecurityContext
+    ): Profile {
+        return profileManagement.registerNaturalAccount(request, securityContext.authentication.name)
+    }
+
+    @PostMapping("/natural-account/{userId}/approve")
+    suspend fun approveNaturalAccount(
+        @PathVariable("userId") userId: String,
+        @RequestBody request: ApproveNaturalAccountRequest,
+        @CurrentSecurityContext securityContext: SecurityContext
+    ): Profile {
+        return profileManagement.approveNaturalAccount(userId, request, securityContext.authentication.name)
     }
 
     @GetMapping("/{userId}")
