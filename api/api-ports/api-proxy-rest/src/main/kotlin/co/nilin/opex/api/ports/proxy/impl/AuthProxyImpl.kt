@@ -455,17 +455,6 @@ class AuthProxyImpl(@Qualifier("nlbWebClient") private val webClient: WebClient)
             .awaitFirstOrElse { throw OpexError.BadRequest.exception("Failed to send credentials of $uuid") }
     }
 
-    override suspend fun setPassword(uuid: String, request: SetPasswordRequest, token: String) {
-        webClient.put()
-            .uri("$baseUrl/v1/admin/user/$uuid/password")
-            .accept(MediaType.APPLICATION_JSON)
-            .header(HttpHeaders.AUTHORIZATION, "Bearer $token")
-            .body(Mono.just(request))
-            .retrieve()
-            .onStatus({ it.isError }) { response -> response.createException() }
-            .awaitBodilessEntity()
-    }
-
     override suspend fun getUserSecurity(uuid: String, token: String): UserSecurityResponse {
         return webClient.get()
             .uri("$baseUrl/v1/admin/user/$uuid/security")

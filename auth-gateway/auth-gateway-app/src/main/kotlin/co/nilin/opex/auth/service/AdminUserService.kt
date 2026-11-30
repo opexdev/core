@@ -65,20 +65,6 @@ class AdminUserService(
         return SendCredentialsResponse(emailSent)
     }
 
-    suspend fun setPassword(uuid: String, request: SetPasswordRequest, adminId: String) {
-        if (request.password.isBlank()) throw OpexError.InvalidPassword.exception()
-
-        val mustChangePassword = request.mustChangePassword ?: false
-        findUser(uuid)
-        keycloakProxy.setMustChangePassword(uuid, mustChangePassword)
-        keycloakProxy.resetPassword(uuid, request.password)
-
-        logger.info(
-            "Admin {} set the password of user {} (mustChangePassword={})",
-            adminId, uuid, mustChangePassword
-        )
-    }
-
     suspend fun getUserSecurity(uuid: String): UserSecurityResponse {
         return findUser(uuid).toSecurityResponse()
     }

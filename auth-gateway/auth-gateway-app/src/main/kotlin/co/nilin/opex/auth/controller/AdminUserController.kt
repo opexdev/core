@@ -122,29 +122,6 @@ Response: `emailSent` reports whether delivery succeeded. A false value means th
         return adminUserService.sendCredentials(uuid, securityContext.authentication.name)
     }
 
-    @PutMapping("/{uuid}/password")
-    @Operation(
-        summary = "Set a password chosen by the admin",
-        description = """PUT /v1/admin/user/{uuid}/password.
-Security: Bearer admin-token required. Required authority: ROLE_admin.
-Validation: `password` must not be blank. The realm password policy still applies.
-Behavior: Stores the given password without emailing anything, so the admin has to pass it on themselves. `mustChangePassword` defaults to false, since the admin chose the password deliberately. Use the credentials endpoint instead to generate and mail one.""",
-        security = [SecurityRequirement(name = "bearerAuth")],
-        responses = [
-            ApiResponse(responseCode = "200", description = "Password stored."),
-            ApiResponse(responseCode = "400", description = "The password is blank or rejected by the realm policy.", content = [Content()]),
-            ApiResponse(responseCode = "404", description = "User not found.", content = [Content()])
-        ]
-    )
-    suspend fun setPassword(
-        @Parameter(name = "uuid", description = "Keycloak user id.", required = true)
-        @PathVariable("uuid") uuid: String,
-        @RequestBody request: SetPasswordRequest,
-        @Parameter(hidden = true) @CurrentSecurityContext securityContext: SecurityContext
-    ) {
-        adminUserService.setPassword(uuid, request, securityContext.authentication.name)
-    }
-
     @GetMapping("/{uuid}/security")
     @Operation(
         summary = "Get user security settings",

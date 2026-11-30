@@ -49,7 +49,6 @@ interface AuthProxy {
     suspend fun createNaturalUser(request: ProvisionUserRequest, token: String): ProvisionUserResponse
     suspend fun deleteUser(uuid: String, token: String)
     suspend fun sendCredentials(uuid: String, token: String): SendCredentialsResponse
-    suspend fun setPassword(uuid: String, request: SetPasswordRequest, token: String)
     suspend fun getUserSecurity(uuid: String, token: String): UserSecurityResponse
     suspend fun updateUserSecurity(uuid: String, request: UpdateUserSecurityRequest, token: String): UserSecurityResponse
 
