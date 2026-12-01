@@ -28,6 +28,7 @@ class AdminUserService(
     private val authProducer: AuthEventProducer,
     private val emailSender: EmailSender,
     private val otpProxy: OTPProxy,
+    private val logoutService: LogoutService,
     @Value("\${app.name}")
     private val appName: String
 ) {
@@ -54,6 +55,7 @@ class AdminUserService(
         val password = generatePassword()
         keycloakProxy.setMustChangePassword(uuid, true)
         keycloakProxy.resetPassword(uuid, password)
+        logoutService.logoutAll(uuid)
 
         val body = template
             .replace("{{PASSWORD}}", password)

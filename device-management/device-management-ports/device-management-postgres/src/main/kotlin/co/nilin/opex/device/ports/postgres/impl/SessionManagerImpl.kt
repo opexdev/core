@@ -28,6 +28,7 @@ class SessionManagerImpl(
 
     override suspend fun createOrUpdateSession(session: Session): Session? {
         val existingSession = sessionRepository.findBySessionState(session.sessionState).awaitFirstOrNull()
+        if (existingSession?.status == SessionStatus.TERMINATED) return existingSession.toDto()
         val newOrUpdatedSession = existingSession?.copy(
             expireDate = session.expireDate,
             ipAddress = session.ipAddress ?: existingSession.ipAddress,
@@ -92,6 +93,10 @@ class SessionManagerImpl(
 
     override suspend fun logoutOtherSessions(userId: String, currentSessionState: String) {
         sessionRepository.logoutAllUserSessionExceptCurrent(userId, currentSessionState).awaitFirstOrNull()
+    }
+
+    override suspend fun logoutAllSessions(userId: String, before: LocalDateTime) {
+        sessionRepository.logoutAllSessions(userId, before).awaitSingle()
     }
 
     override suspend fun markExpiredSessions(): Int {
