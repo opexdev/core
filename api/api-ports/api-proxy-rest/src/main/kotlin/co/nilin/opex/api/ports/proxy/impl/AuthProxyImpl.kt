@@ -1,11 +1,6 @@
 package co.nilin.opex.api.ports.proxy.impl
 
-import co.nilin.opex.api.core.inout.ConfirmTwoFactorRequest
-import co.nilin.opex.api.core.inout.SetupTOTPResponse
-import co.nilin.opex.api.core.inout.TOTPCode
-import co.nilin.opex.api.core.inout.TwoFactorConfigResponse
-import co.nilin.opex.api.core.inout.TwoFactorRequest
-import co.nilin.opex.api.core.inout.TwoFactorResponse
+import co.nilin.opex.api.core.inout.*
 import co.nilin.opex.api.core.inout.auth.*
 import co.nilin.opex.api.core.spi.AuthProxy
 import co.nilin.opex.common.OpexError

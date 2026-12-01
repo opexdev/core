@@ -1,11 +1,6 @@
 package co.nilin.opex.auth.controller
 
-import co.nilin.opex.auth.model.ProvisionUserRequest
-import co.nilin.opex.auth.model.ProvisionUserResponse
-import co.nilin.opex.auth.model.SendCredentialsResponse
-import co.nilin.opex.auth.model.SetPasswordRequest
-import co.nilin.opex.auth.model.UpdateUserSecurityRequest
-import co.nilin.opex.auth.model.UserSecurityResponse
+import co.nilin.opex.auth.model.*
 import co.nilin.opex.auth.service.AdminUserService
 import io.swagger.v3.oas.annotations.Operation
 import io.swagger.v3.oas.annotations.Parameter
@@ -16,14 +11,7 @@ import io.swagger.v3.oas.annotations.security.SecurityRequirement
 import io.swagger.v3.oas.annotations.tags.Tag
 import org.springframework.security.core.annotation.CurrentSecurityContext
 import org.springframework.security.core.context.SecurityContext
-import org.springframework.web.bind.annotation.DeleteMapping
-import org.springframework.web.bind.annotation.GetMapping
-import org.springframework.web.bind.annotation.PathVariable
-import org.springframework.web.bind.annotation.PostMapping
-import org.springframework.web.bind.annotation.PutMapping
-import org.springframework.web.bind.annotation.RequestBody
-import org.springframework.web.bind.annotation.RequestMapping
-import org.springframework.web.bind.annotation.RestController
+import org.springframework.web.bind.annotation.*
 
 @RestController
 @RequestMapping("/v1/admin/user")
@@ -46,14 +34,21 @@ Response: the user `uuid`, the effective `otpConfig` and `mustChangePassword`, a
             ApiResponse(
                 responseCode = "200",
                 description = "Successful response.",
-                content = [Content(mediaType = "application/json", schema = Schema(implementation = ProvisionUserResponse::class))]
+                content = [Content(
+                    mediaType = "application/json",
+                    schema = Schema(implementation = ProvisionUserResponse::class)
+                )]
             ),
             ApiResponse(
                 responseCode = "400",
                 description = "A required field is missing, no contact was given, the OTP method is not usable, or the password rules were broken.",
                 content = [Content()]
             ),
-            ApiResponse(responseCode = "409", description = "A user with this email already exists.", content = [Content()])
+            ApiResponse(
+                responseCode = "409",
+                description = "A user with this email already exists.",
+                content = [Content()]
+            )
         ]
     )
     suspend fun createLegalRepresentative(
@@ -79,14 +74,21 @@ Response: the user `uuid`, the effective `otpConfig` and `mustChangePassword`, a
             ApiResponse(
                 responseCode = "200",
                 description = "Successful response.",
-                content = [Content(mediaType = "application/json", schema = Schema(implementation = ProvisionUserResponse::class))]
+                content = [Content(
+                    mediaType = "application/json",
+                    schema = Schema(implementation = ProvisionUserResponse::class)
+                )]
             ),
             ApiResponse(
                 responseCode = "400",
                 description = "A required field is missing, no contact was given, the OTP method is not usable, or the password rules were broken.",
                 content = [Content()]
             ),
-            ApiResponse(responseCode = "409", description = "A user with this email already exists.", content = [Content()])
+            ApiResponse(
+                responseCode = "409",
+                description = "A user with this email already exists.",
+                content = [Content()]
+            )
         ]
     )
     suspend fun createNaturalUser(
@@ -108,7 +110,10 @@ Response: `emailSent` reports whether delivery succeeded. A false value means th
             ApiResponse(
                 responseCode = "200",
                 description = "Successful response.",
-                content = [Content(mediaType = "application/json", schema = Schema(implementation = SendCredentialsResponse::class))]
+                content = [Content(
+                    mediaType = "application/json",
+                    schema = Schema(implementation = SendCredentialsResponse::class)
+                )]
             ),
             ApiResponse(responseCode = "400", description = "The user has no email address.", content = [Content()]),
             ApiResponse(responseCode = "404", description = "User not found.", content = [Content()])
@@ -133,7 +138,10 @@ Behavior: Returns the Keycloak `otpConfig` and `mustChangePassword` attributes o
             ApiResponse(
                 responseCode = "200",
                 description = "Successful response.",
-                content = [Content(mediaType = "application/json", schema = Schema(implementation = UserSecurityResponse::class))]
+                content = [Content(
+                    mediaType = "application/json",
+                    schema = Schema(implementation = UserSecurityResponse::class)
+                )]
             ),
             ApiResponse(responseCode = "404", description = "User not found.", content = [Content()])
         ]
@@ -159,9 +167,16 @@ Response: the settings after the update.""",
             ApiResponse(
                 responseCode = "200",
                 description = "Successful response.",
-                content = [Content(mediaType = "application/json", schema = Schema(implementation = UserSecurityResponse::class))]
+                content = [Content(
+                    mediaType = "application/json",
+                    schema = Schema(implementation = UserSecurityResponse::class)
+                )]
             ),
-            ApiResponse(responseCode = "400", description = "Empty request, or the chosen OTP method is not usable for this user.", content = [Content()]),
+            ApiResponse(
+                responseCode = "400",
+                description = "Empty request, or the chosen OTP method is not usable for this user.",
+                content = [Content()]
+            ),
             ApiResponse(responseCode = "404", description = "User not found.", content = [Content()])
         ]
     )

@@ -3,15 +3,7 @@ package co.nilin.opex.auth.service
 import co.nilin.opex.auth.data.PersonType
 import co.nilin.opex.auth.data.UserCreatedEvent
 import co.nilin.opex.auth.kafka.AuthEventProducer
-import co.nilin.opex.auth.model.Attributes
-import co.nilin.opex.auth.model.KeycloakUser
-import co.nilin.opex.auth.model.OTPType
-import co.nilin.opex.auth.model.ProvisionUserRequest
-import co.nilin.opex.auth.model.ProvisionUserResponse
-import co.nilin.opex.auth.model.SendCredentialsResponse
-import co.nilin.opex.auth.model.SetPasswordRequest
-import co.nilin.opex.auth.model.UpdateUserSecurityRequest
-import co.nilin.opex.auth.model.UserSecurityResponse
+import co.nilin.opex.auth.model.*
 import co.nilin.opex.auth.proxy.KeycloakProxy
 import co.nilin.opex.auth.proxy.OTPProxy
 import co.nilin.opex.common.OpexError

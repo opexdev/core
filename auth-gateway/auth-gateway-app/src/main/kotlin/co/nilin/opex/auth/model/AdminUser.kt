@@ -18,11 +18,6 @@ data class ProvisionUserResponse(
     val passwordSet: Boolean
 )
 
-data class SetPasswordRequest(
-    val password: String,
-    val mustChangePassword: Boolean? = null
-)
-
 data class SendCredentialsResponse(val emailSent: Boolean)
 
 data class UpdateUserSecurityRequest(

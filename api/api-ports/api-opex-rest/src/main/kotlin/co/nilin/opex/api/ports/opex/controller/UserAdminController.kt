@@ -5,7 +5,6 @@ import co.nilin.opex.api.core.inout.NaturalAccountRegistrationRequest
 import co.nilin.opex.api.core.inout.NaturalAccountRegistrationResponse
 import co.nilin.opex.api.core.inout.Profile
 import co.nilin.opex.api.core.inout.auth.SendCredentialsResponse
-import co.nilin.opex.api.core.inout.auth.SetPasswordRequest
 import co.nilin.opex.api.core.inout.auth.UpdateUserSecurityRequest
 import co.nilin.opex.api.core.inout.auth.UserSecurityResponse
 import co.nilin.opex.api.core.spi.AuthProxy
