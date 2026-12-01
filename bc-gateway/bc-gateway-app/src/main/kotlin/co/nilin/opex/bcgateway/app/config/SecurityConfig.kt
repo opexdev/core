@@ -36,7 +36,6 @@ class SecurityConfig(private val webClient: WebClient) {
             .pathMatchers("/currency/**").permitAll()
             .pathMatchers("/filter/**").authenticated()
             .pathMatchers("/admin/**").hasAuthority("ROLE_admin")
-            .pathMatchers("/v1/address/assign").permitAll() //TODO Permission Required ???
             .pathMatchers(HttpMethod.PUT, "/v1/address").hasAuthority("ROLE_admin")
             .pathMatchers("/deposit/**").permitAll()
             .pathMatchers("/addresses/**").hasAuthority("ROLE_admin")
