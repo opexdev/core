@@ -98,7 +98,7 @@ class NaturalAccountRegistrationService(
             throw OpexError.InvalidRequestBody.exception("Missing required fields: ${missing.joinToString()}")
         if (request.email == null && request.mobile == null)
             throw OpexError.InvalidRequestBody.exception("At least one of email or mobile must be provided")
-        if (request.birthDate <= 0 || request.birthDate > System.currentTimeMillis())
+        if (request.birthDate > System.currentTimeMillis())
             throw OpexError.InvalidRequestBody.exception("birthDate must be a past epoch-millis timestamp")
     }
 
