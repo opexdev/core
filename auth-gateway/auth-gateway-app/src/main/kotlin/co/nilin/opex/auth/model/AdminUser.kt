@@ -25,7 +25,6 @@ data class UpdateUserSecurityRequest(
     val mustChangePassword: Boolean? = null
 )
 
-/** The user is identified by the path or by the enclosing response, so it carries no uuid. */
 data class UserSecurityResponse(
     val otpConfig: OTPType,
     val mustChangePassword: Boolean
