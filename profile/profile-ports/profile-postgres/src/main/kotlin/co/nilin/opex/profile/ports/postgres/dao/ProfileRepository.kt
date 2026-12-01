@@ -169,7 +169,7 @@ interface ProfileRepository : ReactiveCrudRepository<ProfileModel, Long> {
         kycLevel: String,
         status: String,
         applicator: String,
-    ): Mono<Int>
+    ): Mono<Void>
 
 
     @Query(
@@ -219,6 +219,6 @@ interface ProfileRepository : ReactiveCrudRepository<ProfileModel, Long> {
         kycLevel: String,
         status: String,
         applicator: String,
-    ): Mono<Int>
+    ): Mono<Void>
 
 }

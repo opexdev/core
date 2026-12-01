@@ -45,9 +45,9 @@ class AdminUserService(
             ?: throw OpexError.BadRequest.exception("User has no email address")
 
         val password = generatePassword()
-        keycloakProxy.setMustChangePassword(uuid, true)
-        keycloakProxy.resetPassword(uuid, password)
         logoutService.logoutAll(uuid)
+        keycloakProxy.resetPassword(uuid, password)
+        keycloakProxy.setMustChangePassword(uuid, true)
 
         val body = template
             .replace("{{PASSWORD}}", password)

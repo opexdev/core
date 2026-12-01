@@ -233,7 +233,7 @@ class CompanyManagementImp(
             kycLevel = KycLevel.LEVEL_2.name,
             status = ProfileStatus.ADMIN_APPROVED.name,
             applicator = applicator,
-        ).awaitFirstOrNull() ?: 0
+        ).awaitFirstOrNull()
     }
 
     private fun CompanyModel.toCompany(boardMemberKeys: List<String>) = Company(

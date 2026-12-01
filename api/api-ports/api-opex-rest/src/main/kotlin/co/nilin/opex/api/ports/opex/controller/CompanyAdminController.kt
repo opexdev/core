@@ -114,11 +114,11 @@ Rollback: A failure before the password email removes the Keycloak user and the 
         @Parameter(name = "companyNationalId", description = "Company national id.", required = true)
         @RequestPart("companyNationalId") companyNationalId: String,
         @Parameter(name = "otpConfig", description = "Login OTP method: SMS, EMAIL or NONE. Defaults to the contact the account is opened with.", required = false)
-        @RequestPart(value = "otpConfig", required = false) otpConfig: OTPType?,
+        @RequestPart(value = "otpConfig", required = false) otpConfig: String?,
         @Parameter(name = "password", description = "Password chosen by the admin. When given, nothing is emailed. Leave it out to generate and email one.", required = false)
         @RequestPart(value = "password", required = false) password: String?,
         @Parameter(name = "mustChangePassword", description = "Force a password change on the first login. Only honoured together with password; defaults to false there.", required = false)
-        @RequestPart(value = "mustChangePassword", required = false) mustChangePassword: Boolean?,
+        @RequestPart(value = "mustChangePassword", required = false) mustChangePassword: String?,
         @Parameter(name = "representativeNationalCard", description = "Representative national card image.", required = false)
         @RequestPart(value = "representativeNationalCard", required = false) representativeNationalCard: FilePart?,
         @Parameter(name = "introductionLetter", description = "Introduction letter image.", required = false)
@@ -141,9 +141,9 @@ Rollback: A failure before the password email removes the Keycloak user and the 
                 companyName = companyName,
                 companyRegistrationNumber = companyRegistrationNumber,
                 companyNationalId = companyNationalId,
-                otpConfig = otpConfig,
+                otpConfig = otpConfig.asOtpType(),
                 password = password,
-                mustChangePassword = mustChangePassword
+                mustChangePassword = mustChangePassword.asBoolean("mustChangePassword")
             ),
             CompanyDocumentStorage.CompanyDocuments(
                 representativeNationalCard = representativeNationalCard,
@@ -400,5 +400,22 @@ Behavior: Streams the stored document. Documents are uploaded private, so this i
             throw OpexError.NotFound.exception("Document does not belong to this company")
 
         return storageProxy.adminDownload(token, documentsBucket, key)
+    }
+
+    private fun String?.asOtpType(): OTPType? {
+        val value = this?.trim()?.ifEmpty { null } ?: return null
+        return OTPType.values().firstOrNull { it.name.equals(value, ignoreCase = true) }
+            ?: throw OpexError.InvalidRequestBody.exception(
+                "otpConfig must be one of ${OTPType.values().joinToString()}"
+            )
+    }
+
+    private fun String?.asBoolean(field: String): Boolean? {
+        val value = this?.trim()?.ifEmpty { null } ?: return null
+        return when (value.lowercase()) {
+            "true" -> true
+            "false" -> false
+            else -> throw OpexError.InvalidRequestBody.exception("$field must be true or false")
+        }
     }
 }
