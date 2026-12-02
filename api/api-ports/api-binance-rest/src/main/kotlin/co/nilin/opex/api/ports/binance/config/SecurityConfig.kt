@@ -127,6 +127,7 @@ class SecurityConfig(
                     .pathMatchers("/v1/deposit/webhook").permitAll()
                     .pathMatchers("/v1/otc/").permitAll()
                     .pathMatchers("/opex/v1/admin/transactions/**").hasAnyAuthority("ROLE_monitoring", "ROLE_admin")
+                    .pathMatchers(HttpMethod.GET,"/opex/v1/admin/support/tickets").hasAnyAuthority("ROLE_monitoring", "ROLE_admin")
                     .pathMatchers("/opex/v1/storage/**").permitAll()
                     .pathMatchers(HttpMethod.GET, "/opex/v1/referral/codes/commission-share-steps").permitAll()
                     .pathMatchers("/opex/v1/referral/**").authenticated()
