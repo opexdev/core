@@ -95,7 +95,7 @@ app:
     enabled: ${CUSTOM_USER_LANGUAGE_ENABLED:false}
   cors:
     enabled: true
-    allowed-origins: ${ALLOWED_ORIGINS:"http://localhost:8110"}
+    allowed-origins: ${ALLOWED_ORIGINS:http://localhost:8110}
 
 ---
 spring:
