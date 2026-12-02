@@ -93,6 +93,26 @@ FROM trades t
 WHERE t.id = d.id;
 CREATE UNIQUE INDEX IF NOT EXISTS uq_trades_symbol_trade_id on trades (symbol, trade_id);
 
+ALTER TABLE trades
+    ALTER COLUMN id TYPE BIGINT,
+    ALTER COLUMN trade_id TYPE BIGINT;
+ALTER SEQUENCE trades_id_seq AS BIGINT;
+
+WITH duplicate_trades AS (
+    SELECT id
+    FROM (
+             SELECT id,
+                    ROW_NUMBER() OVER (PARTITION BY symbol, trade_id ORDER BY id) AS rn
+             FROM trades
+         ) ranked
+    WHERE rn > 1
+)
+DELETE
+FROM trades t
+    USING duplicate_trades d
+WHERE t.id = d.id;
+CREATE UNIQUE INDEX IF NOT EXISTS uq_trades_symbol_trade_id on trades (symbol, trade_id);
+
 CREATE OR REPLACE FUNCTION interval_generator(
     start_ts TIMESTAMP without TIME ZONE,
     end_ts TIMESTAMP without TIME ZONE,
