@@ -31,7 +31,7 @@ class SecurityConfig {
                     .pathMatchers(HttpMethod.GET,"/bank-account/owner").permitAll()// block in nginx
                     .pathMatchers("/admin/**").hasAuthority("ROLE_admin")
                     .pathMatchers(HttpMethod.GET,"/bank-account").permitAll()
-                    .pathMatchers("/bank-account/**").hasAuthority("PERM_bank_account:write")
+                    .pathMatchers("/bank-account/**").authenticated()
                     .pathMatchers("/actuator/**").permitAll()
                     .anyExchange().authenticated()
             }

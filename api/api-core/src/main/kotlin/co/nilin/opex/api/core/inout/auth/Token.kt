@@ -28,7 +28,7 @@ data class ResendOtpRequest(
     val username: String,
     val clientId: String,
     val resendToken: String,
-)
+): Device()
 
 
 data class RefreshTokenRequest(

@@ -118,7 +118,7 @@ app:
     api-key: ${PRICE_PROXY_API_KEY}
     secret-key: ${PRICE_PROXY_SECRET_KEY}
   wallet:
-    url: ${WALLET_URL:http://opex-wallet}
+    url: ${WALLET_URL:http://opex-wallet:8080}
   notifier:
     enabled: ${PRICE_MANAGEMENT_NOTIFIER_ENABLED:false}
     base-url: ${PRICE_MANAGEMENT_NOTIFIER_BASE_URL:}
