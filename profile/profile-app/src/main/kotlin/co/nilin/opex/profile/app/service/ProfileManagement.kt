@@ -2,6 +2,9 @@ package co.nilin.opex.profile.app.service
 
 
 import co.nilin.opex.common.OpexError
+import co.nilin.opex.profile.app.dto.ApproveNaturalAccountRequest
+import co.nilin.opex.profile.app.dto.NaturalAccountAvailabilityRequest
+import co.nilin.opex.profile.app.dto.RegisterNaturalAccountRequest
 import co.nilin.opex.profile.core.data.event.KycLevelUpdatedEvent
 import co.nilin.opex.profile.core.data.event.ProfileUpdatedEvent
 import co.nilin.opex.profile.core.data.event.UserCreatedEvent
@@ -58,6 +61,60 @@ class ProfileManagement(
                 )
             )
         }
+    }
+
+    suspend fun ensureNaturalAccountAvailable(request: NaturalAccountAvailabilityRequest) {
+        if (request.nationalCode.isBlank())
+            throw OpexError.InvalidRequestBody.exception("Missing required fields: nationalCode")
+        if (request.email.isNullOrBlank() && request.mobile.isNullOrBlank())
+            throw OpexError.InvalidRequestBody.exception("At least one of email or mobile must be provided")
+
+        profilePersister.ensureNaturalAccountAvailable(
+            NaturalAccountAvailability(request.nationalCode, request.email, request.mobile)
+        )
+    }
+
+
+    suspend fun registerNaturalAccount(request: RegisterNaturalAccountRequest, applicator: String): Profile {
+        return profilePersister.registerNaturalAccount(
+            NaturalAccountRegistration(
+                uuid = request.uuid,
+                firstName = request.firstName,
+                lastName = request.lastName,
+                nationalCode = request.nationalCode,
+                email = request.email,
+                mobile = request.mobile,
+                nationality = request.nationality,
+                gender = request.gender,
+                birthDate = request.birthDate,
+                address = request.address,
+                telephone = request.telephone,
+                postalCode = request.postalCode
+            ),
+            applicator
+        )
+    }
+
+
+    suspend fun approveNaturalAccount(
+        userId: String,
+        request: ApproveNaturalAccountRequest,
+        applicator: String
+    ): Profile {
+        val profile = profilePersister.approveNaturalAccount(
+            userId,
+            NaturalAccountApproval(
+                mobileIdentityMatch = request.mobileIdentityMatch,
+                personalIdentityMatch = request.personalIdentityMatch
+            ),
+            applicator
+        )
+
+        kycLevelUpdatedPublisher.publish(
+            KycLevelUpdatedEvent(userId, KycLevel.LEVEL_2, LocalDateTime.now())
+        )
+
+        return profile
     }
 
     suspend fun getAllProfiles(profileRequest: ProfileRequest): List<Profile> {

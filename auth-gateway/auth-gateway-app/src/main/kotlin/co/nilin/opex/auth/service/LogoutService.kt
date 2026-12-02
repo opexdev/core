@@ -3,7 +3,9 @@ package co.nilin.opex.auth.service
 import co.nilin.opex.auth.data.LogoutEvent
 import co.nilin.opex.auth.kafka.AuthEventProducer
 import co.nilin.opex.auth.proxy.KeycloakProxy
+import kotlinx.coroutines.reactor.awaitSingle
 import org.springframework.stereotype.Service
+import reactor.core.publisher.Mono
 
 @Service
 class LogoutService(
@@ -27,6 +29,8 @@ class LogoutService(
 
     suspend fun logoutAll(uuid: String) {
         keycloakProxy.logoutAll(uuid)
+        val event = LogoutEvent(uuid, sessionId = null, logoutOthers = true)
+        Mono.fromFuture(authEventProducer.send(event)).awaitSingle()
     }
 
 

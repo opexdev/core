@@ -480,6 +480,45 @@ class ProfileProxyImpl(@Qualifier("nlbWebClient") private val webClient: WebClie
     }
 
 
+    override suspend fun ensureNaturalAccountAvailable(token: String, request: NaturalAccountAvailabilityRequest) {
+        webClient.post()
+            .uri("$baseUrl/admin/profile/natural-account/availability")
+            .accept(MediaType.APPLICATION_JSON)
+            .header(HttpHeaders.AUTHORIZATION, "Bearer $token")
+            .body(Mono.just(request))
+            .retrieve()
+            .onStatus({ it.isError }) { response -> response.createException() }
+            .awaitBodilessEntity()
+    }
+
+    override suspend fun registerNaturalAccount(token: String, request: RegisterNaturalAccountRequest): Profile {
+        return webClient.post()
+            .uri("$baseUrl/admin/profile/natural-account")
+            .accept(MediaType.APPLICATION_JSON)
+            .header(HttpHeaders.AUTHORIZATION, "Bearer $token")
+            .body(Mono.just(request))
+            .retrieve()
+            .onStatus({ t -> t.isError }, { it.createException() })
+            .bodyToMono<Profile>()
+            .awaitFirstOrElse { throw OpexError.BadRequest.exception("Failed to register natural account") }
+    }
+
+    override suspend fun approveNaturalAccount(
+        token: String,
+        uuid: String,
+        request: ApproveNaturalAccountRequest
+    ): Profile {
+        return webClient.post()
+            .uri("$baseUrl/admin/profile/natural-account/$uuid/approve")
+            .accept(MediaType.APPLICATION_JSON)
+            .header(HttpHeaders.AUTHORIZATION, "Bearer $token")
+            .body(Mono.just(request))
+            .retrieve()
+            .onStatus({ t -> t.isError }, { it.createException() })
+            .bodyToMono<Profile>()
+            .awaitFirstOrElse { throw OpexError.BadRequest.exception("Failed to approve natural account $uuid") }
+    }
+
     override suspend fun getCompany(token: String): CompanyResponse {
         return webClient.get()
             .uri("$baseUrl/company")

@@ -45,8 +45,11 @@ interface AuthProxy {
     suspend fun forceChangePassword(request: ForceChangePasswordRequest)
 
     // Admin
-    suspend fun createLegalRepresentative(request: CreateLegalRepresentativeRequest, token: String): CreateLegalRepresentativeResponse
-    suspend fun sendRepresentativeCredentials(uuid: String, token: String): SendCredentialsResponse
+    suspend fun createLegalRepresentative(request: ProvisionUserRequest, token: String): ProvisionUserResponse
+    suspend fun createNaturalUser(request: ProvisionUserRequest, token: String): ProvisionUserResponse
     suspend fun deleteUser(uuid: String, token: String)
+    suspend fun sendCredentials(uuid: String, token: String): SendCredentialsResponse
+    suspend fun getUserSecurity(uuid: String, token: String): UserSecurityResponse
+    suspend fun updateUserSecurity(uuid: String, request: UpdateUserSecurityRequest, token: String): UserSecurityResponse
 
 }

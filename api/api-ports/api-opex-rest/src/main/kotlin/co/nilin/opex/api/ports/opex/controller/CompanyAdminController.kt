@@ -3,6 +3,7 @@ package co.nilin.opex.api.ports.opex.controller
 import co.nilin.opex.api.core.inout.CompanyAdminResponse
 import co.nilin.opex.api.core.inout.CompanySearchFilter
 import co.nilin.opex.api.core.inout.LegalAccountRegistrationResponse
+import co.nilin.opex.api.core.inout.OTPType
 import co.nilin.opex.api.core.spi.ProfileProxy
 import co.nilin.opex.api.core.spi.StorageProxy
 import co.nilin.opex.api.ports.opex.service.CompanyDocumentStorage
@@ -57,9 +58,12 @@ class CompanyAdminController(
         summary = "Register legal account",
         description = """POST /opex/v1/admin/company/legal-account.
 Security: Bearer admin-token required. Required authority: ROLE_admin.
-Validation: `firstName`, `lastName`, `nationalCode`, `email`, `mobile`, `companyName`, `companyRegistrationNumber` and `companyNationalId` are required. Every document part is optional. Allowed document formats: jpg, jpeg, png, webp, svg, pdf. Each file is capped at 5MB by the storage service.
-Behavior: Multipart registration of a whole corporate account. Generates the company UUID, uploads the documents under `company/{companyUuid}/v1/`, creates the representative's Keycloak user, persists the profile and the company in one transaction, raises the user to level 2, then emails a generated password to the representative.
-Response: The representative `uuid`, the company with its document keys, and `passwordEmailSent`. A false `passwordEmailSent` means the account is usable but the password was not delivered — resend the credentials rather than retrying the registration.
+Validation: `firstName`, `lastName`, `nationalCode`, `companyName`, `companyRegistrationNumber` and `companyNationalId` are required, and at least one of `email` and `mobile`. Every document part is optional. Allowed document formats: jpg, jpeg, png, webp, svg, pdf. Each file is capped at 5MB by the storage service.
+Allowed values: otpConfig: SMS, EMAIL, NONE. TOTP is refused because the representative has no authenticator yet.
+Defaults: `otpConfig` falls back to the contact the account is opened with, SMS when a mobile is given and EMAIL otherwise. An explicit choice is refused when the representative could not receive it.
+Password: with `password` the given value is stored, nothing is emailed, and `mustChangePassword` is the admin's choice (default false). Without `password` one is generated and emailed, which needs an email address and always forces a password change, so `mustChangePassword` false is refused.
+Behavior: Multipart registration of a whole corporate account. Generates the company UUID, uploads the documents under `company/{companyUuid}/v1/`, creates the representative's Keycloak user, persists the profile and the company in one transaction, raises the user to level 2, then delivers the password as described above.
+Response: The representative `uuid`, the company with its document keys, and `passwordEmailSent`. That flag is false whenever no email was due, which includes an admin-chosen password. When a generated password was not delivered, resend the credentials rather than retrying the registration.
 Rollback: A failure before the password email removes the Keycloak user and the uploaded documents, and leaves no database rows behind.""",
         security = [SecurityRequirement(name = "bearerAuth")],
         responses = [
@@ -99,16 +103,22 @@ Rollback: A failure before the password email removes the Keycloak user and the 
         @RequestPart("lastName") lastName: String,
         @Parameter(name = "nationalCode", description = "Representative national code.", required = true)
         @RequestPart("nationalCode") nationalCode: String,
-        @Parameter(name = "email", description = "Representative email. The generated password is sent here.", required = true)
-        @RequestPart("email") email: String,
-        @Parameter(name = "mobile", description = "Representative mobile number.", required = true)
-        @RequestPart("mobile") mobile: String,
+        @Parameter(name = "email", description = "Representative email. A generated password is sent here. Required unless a mobile number is given.", required = false)
+        @RequestPart(value = "email", required = false) email: String?,
+        @Parameter(name = "mobile", description = "Representative mobile number. Required unless an email is given.", required = false)
+        @RequestPart(value = "mobile", required = false) mobile: String?,
         @Parameter(name = "companyName", description = "Company name.", required = true)
         @RequestPart("companyName") companyName: String,
         @Parameter(name = "companyRegistrationNumber", description = "Company registration number.", required = true)
         @RequestPart("companyRegistrationNumber") companyRegistrationNumber: String,
         @Parameter(name = "companyNationalId", description = "Company national id.", required = true)
         @RequestPart("companyNationalId") companyNationalId: String,
+        @Parameter(name = "otpConfig", description = "Login OTP method: SMS, EMAIL or NONE. Defaults to the contact the account is opened with.", required = false)
+        @RequestPart(value = "otpConfig", required = false) otpConfig: String?,
+        @Parameter(name = "password", description = "Password chosen by the admin. When given, nothing is emailed. Leave it out to generate and email one.", required = false)
+        @RequestPart(value = "password", required = false) password: String?,
+        @Parameter(name = "mustChangePassword", description = "Force a password change on the first login. Only honoured together with password; defaults to false there.", required = false)
+        @RequestPart(value = "mustChangePassword", required = false) mustChangePassword: String?,
         @Parameter(name = "representativeNationalCard", description = "Representative national card image.", required = false)
         @RequestPart(value = "representativeNationalCard", required = false) representativeNationalCard: FilePart?,
         @Parameter(name = "introductionLetter", description = "Introduction letter image.", required = false)
@@ -130,7 +140,10 @@ Rollback: A failure before the password email removes the Keycloak user and the 
                 mobile = mobile,
                 companyName = companyName,
                 companyRegistrationNumber = companyRegistrationNumber,
-                companyNationalId = companyNationalId
+                companyNationalId = companyNationalId,
+                otpConfig = otpConfig.asOtpType(),
+                password = password,
+                mustChangePassword = mustChangePassword.asBoolean("mustChangePassword")
             ),
             CompanyDocumentStorage.CompanyDocuments(
                 representativeNationalCard = representativeNationalCard,
@@ -387,5 +400,22 @@ Behavior: Streams the stored document. Documents are uploaded private, so this i
             throw OpexError.NotFound.exception("Document does not belong to this company")
 
         return storageProxy.adminDownload(token, documentsBucket, key)
+    }
+
+    private fun String?.asOtpType(): OTPType? {
+        val value = this?.trim()?.ifEmpty { null } ?: return null
+        return OTPType.values().firstOrNull { it.name.equals(value, ignoreCase = true) }
+            ?: throw OpexError.InvalidRequestBody.exception(
+                "otpConfig must be one of ${OTPType.values().joinToString()}"
+            )
+    }
+
+    private fun String?.asBoolean(field: String): Boolean? {
+        val value = this?.trim()?.ifEmpty { null } ?: return null
+        return when (value.lowercase()) {
+            "true" -> true
+            "false" -> false
+            else -> throw OpexError.InvalidRequestBody.exception("$field must be true or false")
+        }
     }
 }

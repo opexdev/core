@@ -19,7 +19,7 @@ open class Profile {
     var nationality: NationalityType? = null
     var identifier: String? = null
     var gender: Gender? = null
-    lateinit var birthDate: LocalDateTime
+    var birthDate: LocalDateTime? = null
     var status: ProfileStatus? = null
     var createDate: LocalDateTime? = null
     var lastUpdateDate: LocalDateTime? = null
