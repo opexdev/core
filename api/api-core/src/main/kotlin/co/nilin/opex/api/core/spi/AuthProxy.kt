@@ -1,9 +1,9 @@
 package co.nilin.opex.api.core.spi
 
 import co.nilin.opex.api.core.inout.ConfirmTwoFactorRequest
-import co.nilin.opex.api.core.inout.OTPType
 import co.nilin.opex.api.core.inout.SetupTOTPResponse
 import co.nilin.opex.api.core.inout.TOTPCode
+import co.nilin.opex.api.core.inout.TwoFactorConfigResponse
 import co.nilin.opex.api.core.inout.TwoFactorRequest
 import co.nilin.opex.api.core.inout.TwoFactorResponse
 import co.nilin.opex.api.core.inout.auth.*
@@ -16,10 +16,12 @@ interface AuthProxy {
     suspend fun getToken(request: ExternalIdpTokenRequest): TokenResponse
     suspend fun refreshToken(request: RefreshTokenRequest): TokenResponse
     suspend fun registerUser(request: RegisterUserRequest): TempOtpResponse
+    suspend fun resendRegistrationOtp(request: ResendOtpRequest): TempOtpResponse
     suspend fun verifyRegister(request: VerifyOTPRequest): OTPActionTokenResponse
     suspend fun confirmRegister(request: ConfirmRegisterRequest): Token
     suspend fun registerExternalIdpUser(request: ExternalIdpUserRegisterRequest): TokenResponse
     suspend fun forgetPassword(request: ForgotPasswordRequest): TempOtpResponse
+    suspend fun resendForgetOtp(request: ResendOtpRequest): TempOtpResponse
     suspend fun verifyForget(request: VerifyOTPRequest): OTPActionTokenResponse
     suspend fun confirmForget(request: ConfirmForgetRequest)
     suspend fun logout(token: String)
@@ -28,7 +30,7 @@ interface AuthProxy {
     suspend fun logoutOthers(token: String)
     suspend fun logoutAll(token: String)
 
-    suspend fun getTwoFactorConfig(token: String): OTPType
+    suspend fun getTwoFactorConfig(token: String): TwoFactorConfigResponse
     suspend fun requestEnableTwoFactor(request: TwoFactorRequest, token: String): TwoFactorResponse
     suspend fun confirmEnableTwoFactor(request: ConfirmTwoFactorRequest, token: String): OTPVerifyResponse
     suspend fun requestDisableTwoFactor(request: TwoFactorRequest, token: String): TwoFactorResponse

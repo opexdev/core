@@ -3,6 +3,7 @@ package co.nilin.opex.wallet.core.service
 import co.nilin.opex.common.OpexError
 import co.nilin.opex.utility.error.data.OpexException
 import co.nilin.opex.wallet.core.inout.*
+import co.nilin.opex.wallet.core.inout.otp.OTPReceiver
 import co.nilin.opex.wallet.core.inout.otp.OTPResultType
 import co.nilin.opex.wallet.core.inout.otp.OTPType
 import co.nilin.opex.wallet.core.inout.otp.OTPVerifyResponse
@@ -591,7 +592,7 @@ class WithdrawServiceTest {
         fun `should request SMS OTP successfully`() = runBlocking {
             val withdraw = createWithdraw()
             val profile = createProfile()
-            val otpResponse = TempOtpResponse(VALID_OTP, listOf())
+            val otpResponse = TempOtpResponse(VALID_OTP)
 
             coEvery { withdrawPersister.findByWithdrawUuid(WITHDRAW_UUID) } returns withdraw
             coEvery { withdrawOtpPersister.findByWithdrawUuid(WITHDRAW_UUID) } returns emptyList()
@@ -601,6 +602,7 @@ class WithdrawServiceTest {
             val result = withdrawService.requestOTP(TOKEN, USER_UUID, WITHDRAW_UUID, OTPType.SMS)
 
             Assertions.assertEquals(VALID_OTP, result.otp)
+            Assertions.assertEquals(OTPReceiver(MOBILE, OTPType.SMS), result.otpReceiver)
             coVerify { otpProxy.requestOTP(match { it.userId == MOBILE }) }
         }
 
@@ -608,7 +610,7 @@ class WithdrawServiceTest {
         fun `should request EMAIL OTP successfully`() = runBlocking {
             val withdraw = createWithdraw()
             val profile = createProfile()
-            val otpResponse = TempOtpResponse(VALID_OTP, listOf())
+            val otpResponse = TempOtpResponse(VALID_OTP)
 
             coEvery { withdrawPersister.findByWithdrawUuid(WITHDRAW_UUID) } returns withdraw
             coEvery { withdrawOtpPersister.findByWithdrawUuid(WITHDRAW_UUID) } returns emptyList()
@@ -618,6 +620,7 @@ class WithdrawServiceTest {
             val result = withdrawService.requestOTP(TOKEN, USER_UUID, WITHDRAW_UUID, OTPType.EMAIL)
 
             Assertions.assertEquals(VALID_OTP, result.otp)
+            Assertions.assertEquals(OTPReceiver(EMAIL, OTPType.EMAIL), result.otpReceiver)
             coVerify { otpProxy.requestOTP(match { it.userId == EMAIL }) }
         }
     }
@@ -886,7 +889,7 @@ class WithdrawServiceTest {
         @Test
         fun `should reject withdraw successfully`() = runBlocking {
             val command = WithdrawRejectCommand(WITHDRAW_UUID, "Invalid address", null, "applicator")
-            val withdraw = createWithdraw(WithdrawStatus.CREATED)
+            val withdraw = createWithdraw(WithdrawStatus.ACCEPTED).copy(applicator = "accepting-admin")
             val owner = createOwner()
             val sourceWallet = createWallet(owner, WalletType.CASHOUT)
             val receiverWallet = createWallet(owner, WalletType.MAIN)
@@ -907,7 +910,10 @@ class WithdrawServiceTest {
 
             Assertions.assertEquals(WITHDRAW_UUID, result.withdrawId)
             Assertions.assertEquals(WithdrawStatus.REJECTED, result.status)
-            coVerify { withdrawPersister.persist(match { it.status == WithdrawStatus.REJECTED && it.statusReason == "Invalid address" }) }
+            coVerify { withdrawPersister.persist(match {
+                it.status == WithdrawStatus.REJECTED && it.statusReason == "Invalid address" &&
+                        it.applicator == command.applicator
+            }) }
         }
 
         @Test
@@ -928,6 +934,7 @@ class WithdrawServiceTest {
             withdrawService.rejectWithdraw(command)
 
             coVerify { walletManager.createWallet(owner, any(), any(), WalletType.MAIN) }
+            coVerify { withdrawPersister.persist(match { it.applicator == command.applicator }) }
         }
 
         @Test
@@ -1054,7 +1061,7 @@ class WithdrawServiceTest {
         @Test
         fun `should mark withdraw as done successfully`() = runBlocking {
             val command = WithdrawDoneCommand(WITHDRAW_UUID, BigDecimal.ONE, "tx-ref-123", "test", "test", "test")
-            val withdraw = createWithdraw(WithdrawStatus.ACCEPTED)
+            val withdraw = createWithdraw(WithdrawStatus.ACCEPTED).copy(applicator = "accepting-admin")
             val systemOwner = createSystemOwner()
             val sourceWallet = createWallet(createOwner(), WalletType.CASHOUT)
             val receiverWallet = createWallet(systemOwner, WalletType.MAIN)
@@ -1073,7 +1080,9 @@ class WithdrawServiceTest {
             Assertions.assertEquals(WITHDRAW_UUID, result.withdrawId)
             Assertions.assertEquals(WithdrawStatus.DONE, result.status)
             coVerify { transferManager.transfer(any()) }
-            coVerify { withdrawPersister.persist(match { it.status == WithdrawStatus.DONE }) }
+            coVerify { withdrawPersister.persist(match {
+                it.status == WithdrawStatus.DONE && it.applicator == command.applicator
+            }) }
         }
 
         @Test

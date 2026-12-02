@@ -142,7 +142,7 @@ class WithdrawService(
             receivers = listOf(OTPReceiver(receiver, otpType)),
             action = OTPAction.WITHDRAW.name
         )
-        return otpProxy.requestOTP(request).apply { receivers = listOf(OTPReceiver(receiver, otpType)) }
+        return otpProxy.requestOTP(request).apply { otpReceiver = OTPReceiver(receiver, otpType) }
     }
 
     suspend fun verifyOTP(token: String, withdrawId: String, otpType: OTPType, otpCode: String): WithdrawActionResult {
@@ -361,7 +361,7 @@ class WithdrawService(
                 null,
                 rejectCommand.statusReason,
                 WithdrawStatus.REJECTED,
-                withdraw.applicator,
+                rejectCommand.applicator,
                 withdraw.withdrawType,
                 withdraw.attachment,
                 withdraw.createDate,
@@ -420,7 +420,7 @@ class WithdrawService(
                 doneCommand.destTransactionRef,
                 null,
                 WithdrawStatus.DONE,
-                withdraw.applicator,
+                doneCommand.applicator,
                 withdraw.withdrawType,
                 doneCommand.attachment,
                 withdraw.createDate,

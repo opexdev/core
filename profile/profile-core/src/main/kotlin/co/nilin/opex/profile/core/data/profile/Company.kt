@@ -16,7 +16,14 @@ data class Company(
     var boardMemberDocumentKeys: List<String> = emptyList(),
     var createDate: LocalDateTime? = null,
     var updateDate: LocalDateTime? = null,
-    var creator: String? = null
+    var applicator: String? = null,
+    var representatives: List<CompanyRepresentativeInfo> = emptyList()
+)
+
+data class CompanyRepresentativeInfo(
+    val uuid: String,
+    val firstName: String,
+    val lastName: String
 )
 
 data class CompanyRepresentative(
@@ -24,5 +31,5 @@ data class CompanyRepresentative(
     var companyId: Long,
     var uuid: String,
     var createDate: LocalDateTime? = null,
-    var creator: String? = null
+    var applicator: String? = null
 )

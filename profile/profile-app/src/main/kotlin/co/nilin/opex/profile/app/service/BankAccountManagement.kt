@@ -79,7 +79,7 @@ class BankAccountManagement(
             bank = verified.bank,
             status = if (verified.needsReview) BankAccountStatus.WAITING else BankAccountStatus.VERIFIED,
             createDate = LocalDateTime.now(),
-            creator = "system"
+            applicator = "system"
         )
 
         val saved = bankAccountPersister.save(bankAccount)
@@ -127,6 +127,7 @@ class BankAccountManagement(
         if (request.cardNumber.isNullOrBlank() && request.iban.isNullOrBlank())
             throw OpexError.InvalidRequestBody.exception("Either Card Number or IBAN must be provided")
         profilePersister.getProfile(uuid)
+        validateBankAccountOwnership(uuid, request.cardNumber, request.iban)
 
         val saved = bankAccountPersister.save(
             BankAccount(
@@ -138,7 +139,7 @@ class BankAccountManagement(
                 bank = request.bank,
                 status = BankAccountStatus.VERIFIED,
                 createDate = LocalDateTime.now(),
-                creator = adminUuid
+                applicator = adminUuid
             )
         )
         return saved.toBankAccountAdminResponse()

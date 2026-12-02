@@ -9,6 +9,8 @@ import co.nilin.opex.profile.app.dto.UpdateCompanyRequest
 import co.nilin.opex.profile.core.data.event.KycLevelUpdatedEvent
 import co.nilin.opex.profile.core.data.kyc.KycLevel
 import co.nilin.opex.profile.core.data.profile.Company
+import co.nilin.opex.profile.core.data.profile.CompanyRepresentativeInfo
+import co.nilin.opex.profile.core.data.profile.CompanySearchFilter
 import co.nilin.opex.profile.core.data.profile.CompanyUpdate
 import co.nilin.opex.profile.core.data.profile.LegalAccountAvailability
 import co.nilin.opex.profile.core.data.profile.LegalAccountRegistration
@@ -46,7 +48,7 @@ class CompanyManagement(
         )
     }
 
-    suspend fun registerLegalAccount(request: RegisterLegalAccountRequest, creator: String): CompanyAdminResponse {
+    suspend fun registerLegalAccount(request: RegisterLegalAccountRequest, applicator: String): CompanyAdminResponse {
         val company = companyPersister.registerLegalAccount(
             LegalAccountRegistration(
                 companyUuid = request.companyUuid,
@@ -65,7 +67,7 @@ class CompanyManagement(
                 officialNewspaperKey = request.officialNewspaperKey,
                 boardMemberDocumentKeys = request.boardMemberDocumentKeys
             ),
-            creator
+            applicator
         )
 
         kycLevelUpdatedPublisher.publish(
@@ -93,7 +95,11 @@ class CompanyManagement(
             ?: throw OpexError.NotFound.exception("Company not found" )).toAdminResponse()
     }
 
-    suspend fun updateCompany(companyUuid: UUID, request: UpdateCompanyRequest): CompanyAdminResponse {
+    suspend fun updateCompany(
+        companyUuid: UUID,
+        request: UpdateCompanyRequest,
+        applicator: String
+    ): CompanyAdminResponse {
         val update = CompanyUpdate(
             name = request.name?.trim(),
             registrationNumber = request.registrationNumber?.trim(),
@@ -125,7 +131,16 @@ class CompanyManagement(
         if (blank.isNotEmpty())
             throw OpexError.InvalidRequestBody.exception("Fields must not be blank: ${blank.joinToString()}")
 
-        return companyPersister.updateByUuid(companyUuid, update).toAdminResponse()
+        return companyPersister.updateByUuid(companyUuid, update, applicator).toAdminResponse()
+    }
+
+    suspend fun searchCompanies(filter: CompanySearchFilter): List<CompanyAdminResponse> {
+        if (filter.companyName.isNullOrBlank() && filter.representativeName.isNullOrBlank() &&
+            filter.nationalId.isNullOrBlank() && filter.registrationNumber.isNullOrBlank() &&
+            filter.createDateFrom == null && filter.createDateTo == null
+        ) throw OpexError.InvalidRequestBody.exception("At least one search criterion must be provided")
+        return companyPersister.searchCompanies(filter)
+            .map { it.toAdminResponse() }
     }
 
     private suspend fun findCompany(uuid: String): Company {
@@ -148,6 +163,14 @@ class CompanyManagement(
         boardMemberDocumentKeys,
         createDate,
         updateDate,
-        companyUuid
+        companyUuid,
+        applicator,
+        representatives.map { it.toRepresentativeInfo() }
+    )
+
+    private fun CompanyRepresentativeInfo.toRepresentativeInfo() = co.nilin.opex.profile.app.dto.RepresentativeInfo(
+        uuid = uuid,
+        firstName = firstName,
+        lastName = lastName
     )
 }
