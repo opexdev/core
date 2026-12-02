@@ -21,34 +21,37 @@ class RegisterService(
     private val captchaProxy: CaptchaProxy,
     private val googleProxy: GoogleProxy,
     private val authProducer: AuthEventProducer,
-    private val tempTokenService: TempTokenService
+    private val tempTokenService: TempTokenService,
+    private val otpResendService: OtpResendService,
 
 ) {
     //TODO IMPORTANT: remove in production
     suspend fun registerUser(request: RegisterUserRequest): TempOtpResponse {
-        captchaProxy.validateCaptcha(
+        val captchaAcceptedAt = captchaProxy.validateCaptcha(
             request.captchaCode,
             request.captchaType ?: CaptchaType.INTERNAL
         )
         val username = Username.create(request.username)
-        val userStatus = isUserDuplicate(username)
-
         val otpType = username.type.otpType
         val otpReceiver = OTPReceiver(request.username, otpType)
-        val res = otpProxy.requestOTP(request.username, listOf(otpReceiver))
-// todo we have to check for duplication usernames after verifying the register otp
-        if (!userStatus)
-            keycloakProxy.createUser(
-                username,
-                request.firstName,
-                request.lastName,
-                false
-            )
-        return TempOtpResponse(res.otp, otpReceiver)
+        val resendToken = otpResendService.issue(OTPAction.REGISTER, otpReceiver, captchaAcceptedAt)
+        val res = otpProxy.requestOTP(request.username, listOf(otpReceiver), OTPAction.REGISTER)
+        return TempOtpResponse(res.otp, otpReceiver, resendToken)
+    }
+
+    suspend fun resendRegistrationOtp(request: ResendOtpRequest): TempOtpResponse {
+        val username = Username.create(request.username)
+        val otpType = username.type.otpType
+        val otpReceiver = OTPReceiver(request.username, otpType)
+        return otpResendService.resend(OTPAction.REGISTER, otpReceiver, request.resendToken) {
+            val res = otpProxy.requestOTP(request.username, listOf(otpReceiver), OTPAction.REGISTER)
+            TempOtpResponse(res.otp, otpReceiver)
+        }
     }
 
     suspend fun verifyRegister(request: VerifyOTPRequest): String {
         val username = Username.create(request.username)
+        val userStatus = isUserDuplicate(username)
         val otpRequest = OTPVerifyRequest(username.value, listOf(OTPCode(request.otp, username.type.otpType)))
         val otpResult = otpProxy.verifyOTP(otpRequest)
         if (!otpResult.result) {
@@ -57,6 +60,11 @@ class RegisterService(
                 else -> throw OpexError.InvalidOTP.exception()
             }
         }
+        if (!userStatus)
+            keycloakProxy.createUser(
+                username,
+                false
+            )
         return tempTokenService.generateToken(username.value, OTPAction.REGISTER)
     }
 
@@ -74,13 +82,15 @@ class RegisterService(
         keycloakProxy.assignRole(user.id, UserRole.LEVEL_1)
 
         // Send event to let other services know a user just registered
-        val event = UserCreatedEvent(user.id, user.username, user.email, user.mobile, user.firstName, user.lastName)
+        val event = UserCreatedEvent(user.id, user.username, user.email, user.mobile, user.firstName, user.lastName , request.referralCode)
         authProducer.send(event)
 
         return if (request.clientId.isNullOrBlank() || request.clientSecret.isNullOrBlank())
             null
         else {
             val token = keycloakProxy.getUserToken(username, request.password, request.clientId, request.clientSecret)
+            if (request.rememberMe == false)
+                token.refreshToken = null
             sendLoginEvent(user.id, token.sessionState, request, token.expiresIn)
             return token
         }
@@ -94,22 +104,33 @@ class RegisterService(
             ?: throw OpexError.UserIDNotFoundInToken.exception()
 
         val username = Username.create(email) // Use email as the username
-        isUserDuplicate(username)
 
         val userId = keycloakProxy.createExternalIdpUser(email, username, externalIdpUserRegisterRequest.password)
         keycloakProxy.linkGoogleIdentity(userId, email, googleUserId)
     }
 
-    private fun sendLoginEvent(userId: String, sessionState: String?, request: Device, expiresIn: Int) {
+    private fun sendLoginEvent(
+        userId: String,
+        sessionState: String?,
+        request: Device,
+        expiresIn: Int
+    ) {
         authProducer.send(
             LoginEvent(
-                userId,
-                sessionState,
-                request.deviceUuid,
-                request.appVersion,
-                request.osVersion,
-                LocalDateTime.now().plusSeconds(expiresIn.toLong()),
-                request.os
+                uuid = userId,
+                deviceUuid = request.deviceUuid,
+                appVersion = request.appVersion,
+                osVersion = request.osVersion,
+                pushToken = request.pushToken,
+                os = request.os,
+                brand = request.brand,
+                model = request.model,
+                platform = request.platform,
+                agent = request.agent,
+                buildNumber = request.buildNumber,
+                ipAddress = request.ipAddress,
+                sessionId = sessionState ?: "",
+                expireDate = LocalDateTime.now().plusSeconds(expiresIn.toLong())
             )
         )
     }

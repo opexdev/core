@@ -5,6 +5,9 @@ import co.nilin.opex.api.core.inout.ContactUpdateConfirmRequest
 import co.nilin.opex.api.core.inout.ContactUpdateRequest
 import co.nilin.opex.api.core.inout.ProfileApprovalRequestUser
 import co.nilin.opex.api.core.inout.*
+import co.nilin.opex.api.core.inout.auth.TempOtpResponse
+
+import java.util.UUID
 
 interface ProfileProxy {
     suspend fun getProfile(token: String): Profile
@@ -28,7 +31,10 @@ interface ProfileProxy {
         request: UpdateApprovalRequestBody
     ): ProfileApprovalAdminResponse
 
-    suspend fun resolveUsers(token: String, request: ResolveUsersRequest): Map<String, String?>
+    suspend fun resolveUsers(request: ResolveUsersRequest): Map<String, String?>
+    suspend fun ensureNaturalAccountAvailable(token: String, request: NaturalAccountAvailabilityRequest)
+    suspend fun registerNaturalAccount(token: String, request: RegisterNaturalAccountRequest): Profile
+    suspend fun approveNaturalAccount(token: String, uuid: String, request: ApproveNaturalAccountRequest): Profile
 
     // Address Book
     suspend fun addAddressBook(token: String, request: AddAddressBookItemRequest): AddressBookResponse
@@ -36,8 +42,66 @@ interface ProfileProxy {
     suspend fun deleteAddressBook(token: String, id: Long)
     suspend fun updateAddressBook(token: String, id: Long, request: AddAddressBookItemRequest): AddressBookResponse
 
+    //Company
+    suspend fun getCompany(token: String): CompanyResponse
+    suspend fun ensureLegalAccountAvailable(token: String, request: LegalAccountAvailabilityRequest)
+    suspend fun registerLegalAccount(token: String, request: RegisterLegalAccountRequest): CompanyAdminResponse
+    suspend fun getCompanyAdmin(token: String, uuid: String): CompanyAdminResponse
+    suspend fun getCompanyByUuid(token: String, companyUuid: UUID): CompanyAdminResponse
+    suspend fun getCompanyByNationalId(token: String, nationalId: String): CompanyAdminResponse
+    suspend fun updateCompany(token: String, companyUuid: UUID, request: UpdateCompanyRequest): CompanyAdminResponse
+    suspend fun searchCompanies(token: String, filter: CompanySearchFilter): List<CompanyAdminResponse>
+
     //Bank Account
     suspend fun addBankAccount(token: String, request: AddBankAccountRequest): BankAccountResponse
     suspend fun getBankAccounts(token: String): List<BankAccountResponse>
     suspend fun deleteBankAccount(token: String, id: Long)
+
+    suspend fun getUserBankAccountApprovalRequest(token: String, bankAccountId: Long): BankAccountApprovalUserResponse
+
+    //Bank Account admin management
+    suspend fun getBankAccountsOfUser(token: String, uuid: String): List<BankAccountAdminResponse>
+
+    suspend fun addBankAccountForUser(
+        token: String,
+        uuid: String,
+        request: AddBankAccountAdminRequest
+    ): BankAccountAdminResponse
+
+    suspend fun deleteBankAccountOfUser(token: String, uuid: String, id: Long)
+
+    //Bank Account approval requests
+    suspend fun getBankAccountApprovalRequests(
+        token: String,
+        request: BankAccountApprovalRequestFilter
+    ): List<BankAccountApprovalAdminResponse>
+
+    suspend fun getBankAccountApprovalRequest(token: String, requestId: Long): BankAccountApprovalAdminResponse
+
+    suspend fun updateBankAccountApprovalRequest(
+        token: String,
+        request: UpdateBankAccountApprovalBody
+    ): BankAccountApprovalAdminResponse
+
+    //Manual identity inquiries
+    suspend fun shahkarInquiry(token: String, request: ShahkarInquiryRequest): ShahkarInquiryResponse
+
+    suspend fun identitySimilarityInquiry(
+        token: String,
+        request: IdentitySimilarityInquiryRequest
+    ): IdentitySimilarityInquiryResponse
+
+    suspend fun cardOwnershipInquiry(
+        token: String,
+        request: CardOwnershipInquiryRequest
+    ): VerifyOwnershipInquiryResponse
+
+    suspend fun ibanOwnershipInquiry(
+        token: String,
+        request: IbanOwnershipInquiryRequest
+    ): VerifyOwnershipInquiryResponse
+
+    suspend fun cardInfoInquiry(token: String, request: CardInfoInquiryRequest): IbanInfoInquiryResponse
+
+    suspend fun ibanInfoInquiry(token: String, request: IbanInfoInquiryRequest): IbanInfoInquiryResponse
 }

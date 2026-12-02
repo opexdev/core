@@ -3,6 +3,7 @@ package co.nilin.opex.market.ports.postgres.impl
 import co.nilin.opex.common.utils.Interval
 import co.nilin.opex.common.utils.hours
 import co.nilin.opex.common.utils.minutes
+import co.nilin.opex.common.utils.seconds
 import co.nilin.opex.market.core.inout.*
 import co.nilin.opex.market.core.spi.MarketQueryHandler
 import co.nilin.opex.market.ports.postgres.dao.OrderRepository
@@ -35,19 +36,23 @@ class MarketQueryHandlerImpl(
 
     override suspend fun getTradeTickerData(interval: Interval): List<PriceChange> {
         return redisCacheHelper.getOrElse("tradeTickerData:${interval.label}", 2.minutes()) {
+            val closeTime = Date().time
+            val openTime = interval.getTime()
             tradeRepository.tradeTicker(interval.getLocalDateTime())
                 .collectList()
                 .awaitFirstOrElse { emptyList() }
-                .map { it.asPriceChangeResponse(Date().time, interval.getTime()) }
+                .map { it.asPriceChangeResponse(openTime, closeTime) }
         }
     }
 
     override suspend fun getTradeTickerDateBySymbol(symbol: String, interval: Interval): PriceChange? {
         val cacheId = "tradeTickerData:$symbol:${interval.label}"
         return redisCacheHelper.getOrElse(cacheId, 2.minutes()) {
+            val closeTime = Date().time
+            val openTime = interval.getTime()
             tradeRepository.tradeTickerBySymbol(symbol, interval.getLocalDateTime())
                 .awaitSingleOrNull()
-                ?.asPriceChangeResponse(Date().time, interval.getTime())
+                ?.asPriceChangeResponse(openTime, closeTime)
         }
     }
 
@@ -283,38 +288,34 @@ class MarketQueryHandlerImpl(
         endTime: Long?,
         limit: Int,
     ): List<CandleData> {
-        val st = if (startTime == null)
-            tradeRepository.findFirstByCreateDate().awaitSingleOrNull()?.createDate ?: LocalDateTime.now()
-        else
-            with(Instant.ofEpochMilli(startTime)) {
-                LocalDateTime.ofInstant(this, ZoneId.systemDefault())
-            }
-
-        val et = if (endTime == null)
-            tradeRepository.findLastByCreateDate().awaitSingleOrNull()?.createDate ?: LocalDateTime.now()
-        else
-            with(Instant.ofEpochMilli(endTime)) {
-                LocalDateTime.ofInstant(this, ZoneId.systemDefault())
-            }
-
-        return tradeRepository.candleData(symbol, interval, st, et, limit)
-            .collectList()
-            .awaitFirstOrElse { emptyList() }
-            .map {
-                CandleData(
-                    it.openTime,
-                    it.closeTime,
-                    it.open ?: BigDecimal.ZERO,
-                    it.close ?: BigDecimal.ZERO,
-                    it.high ?: BigDecimal.ZERO,
-                    it.low ?: BigDecimal.ZERO,
-                    it.volume ?: BigDecimal.ZERO,
-                    BigDecimal.ZERO,
-                    it.trades,
-                    BigDecimal.ZERO,
-                    BigDecimal.ZERO
-                )
-            }
+        val cacheKey = "candleInfo:${symbol.lowercase()}:$interval:${startTime ?: "-"}:${endTime ?: "-"}:$limit"
+        return redisCacheHelper.getOrElse(cacheKey, 5.minutes()) {
+            tradeRepository.candleData(
+                symbol,
+                interval,
+                startTime?.asLocalDateTime(),
+                endTime?.asLocalDateTime(),
+                LocalDateTime.now(),
+                limit,
+            )
+                .collectList()
+                .awaitFirstOrElse { emptyList() }
+                .map {
+                    CandleData(
+                        it.openTime,
+                        it.closeTime,
+                        it.open ?: BigDecimal.ZERO,
+                        it.close ?: BigDecimal.ZERO,
+                        it.high ?: BigDecimal.ZERO,
+                        it.low ?: BigDecimal.ZERO,
+                        it.volume ?: BigDecimal.ZERO,
+                        BigDecimal.ZERO,
+                        it.trades,
+                        BigDecimal.ZERO,
+                        BigDecimal.ZERO
+                    )
+                }
+        }
     }
 
     override suspend fun numberOfActiveUsers(interval: Interval): Long {
@@ -433,7 +434,7 @@ class MarketQueryHandlerImpl(
                     )
                 }
                     .onEach { redisCacheHelper.putListItem(cacheKey, it) }
-                    .also { redisCacheHelper.setExpiration(cacheKey, 1.hours()) }
+                    .also { redisCacheHelper.setExpiration(cacheKey, 5.minutes()) }
             }
     }
 
@@ -456,6 +457,10 @@ class MarketQueryHandlerImpl(
         lastId ?: -1,
         count ?: 0
     )
+
+    private fun Long.asLocalDateTime(): LocalDateTime = with(Instant.ofEpochMilli(this)) {
+        LocalDateTime.ofInstant(this, ZoneId.systemDefault())
+    }
 
     private fun Long.approximate(): Long {
         if (this < 10)

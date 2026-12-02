@@ -55,7 +55,30 @@ class OrderPersisterImpl(
             LocalDateTime.now(),
             LocalDateTime.now()
         )
-        orderRepository.save(orderModel).awaitFirstOrNull()
+        val inserted = orderRepository.insertOrderIfAbsent(
+            ouid = orderModel.ouid,
+            uuid = orderModel.uuid,
+            clientOrderId = orderModel.clientOrderId,
+            symbol = orderModel.symbol,
+            orderId = orderModel.orderId,
+            makerFee = orderModel.makerFee,
+            takerFee = orderModel.takerFee,
+            leftSideFraction = orderModel.leftSideFraction,
+            rightSideFraction = orderModel.rightSideFraction,
+            userLevel = orderModel.userLevel,
+            side = orderModel.direction?.name,
+            matchConstraint = orderModel.constraint?.name,
+            orderType = orderModel.type?.name,
+            price = orderModel.price,
+            quantity = orderModel.quantity,
+            quoteQuantity = orderModel.quoteQuantity,
+            createDate = orderModel.createDate,
+            updateDate = orderModel.updateDate
+        ).awaitFirstOrNull() != null
+        if (!inserted) {
+            logger.info("order ${order.ouid} is duplicate; skipping create flow")
+            return
+        }
         logger.info("order ${order.ouid} saved")
 
         orderStatusRepository.insert(
@@ -83,12 +106,18 @@ class OrderPersisterImpl(
 
     @Transactional
     override suspend fun update(orderUpdate: RichOrderUpdate) {
+
+        val updateTime = orderUpdate.updateDate ?: LocalDateTime.now()
+
+        orderRepository.touchUpdateDateByOuid(orderUpdate.ouid, updateTime).awaitFirstOrNull()
+
         orderStatusRepository.insert(
             orderUpdate.ouid,
             orderUpdate.executedQuantity(),
             orderUpdate.accumulativeQuoteQuantity(),
             orderUpdate.status.code,
-            orderUpdate.status.orderOfAppearance
+            orderUpdate.status.orderOfAppearance,
+            updateTime
         ).awaitFirstOrNull()
         logger.info("OrderStatus ${orderUpdate.ouid} updated with status of ${orderUpdate.status}")
 
@@ -101,7 +130,11 @@ class OrderPersisterImpl(
             openOrderRepository.delete(orderUpdate.ouid).awaitSingleOrNull()
             logger.info("Order ${orderUpdate.ouid} deleted from open orders")
         }
-        val order = orderRepository.findByOuid(orderUpdate.ouid).awaitFirstOrNull() ?: return
+        val order = orderRepository.findByOuid(orderUpdate.ouid).awaitFirstOrNull()
+            ?: run {
+                logger.info("Order ${orderUpdate.ouid} not found for update event, SKIPPED")
+                return
+            }
         marketOrderProducer.openOrderUpdate(order.uuid, order.symbol)
     }
 

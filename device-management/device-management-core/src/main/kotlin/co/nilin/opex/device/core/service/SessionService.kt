@@ -13,10 +13,14 @@ class SessionService(
     private val sessionPersister: SessionPersister
 ) {
     suspend fun logoutSession(logoutEvent: LogoutEvent) {
-        if (logoutEvent.logoutOthers == false) {
-            sessionPersister.logoutSessionByState(logoutEvent.uuid, logoutEvent.sessionId)
-        } else {
-            sessionPersister.logoutOtherSessions(logoutEvent.uuid, logoutEvent.sessionId)
+        val sessionId = logoutEvent.sessionId
+        when {
+            logoutEvent.logoutOthers == false ->
+                sessionPersister.logoutSessionByState(logoutEvent.uuid, requireNotNull(sessionId))
+            sessionId != null ->
+                sessionPersister.logoutOtherSessions(logoutEvent.uuid, sessionId)
+            else ->
+                sessionPersister.logoutAllSessions(logoutEvent.uuid, logoutEvent.time)
         }
     }
 }

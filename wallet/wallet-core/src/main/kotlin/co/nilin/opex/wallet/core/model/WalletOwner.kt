@@ -9,4 +9,6 @@ data class WalletOwner(
     val isWithdrawAllowed: Boolean,
     val isDepositAllowed: Boolean,
     val externalIdentifier: String? = null
-)
+) {
+    val isLegal: Boolean get() = level.equals(PersonType.LEGAL.name, ignoreCase = true)
+}

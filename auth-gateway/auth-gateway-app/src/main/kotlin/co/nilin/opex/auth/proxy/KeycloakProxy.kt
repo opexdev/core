@@ -6,6 +6,7 @@ import co.nilin.opex.auth.model.*
 import co.nilin.opex.auth.utils.generateRandomID
 import co.nilin.opex.common.OpexError
 import co.nilin.opex.common.utils.LoggerDelegate
+import jakarta.ws.rs.NotFoundException
 import kotlinx.coroutines.reactive.awaitFirstOrElse
 import kotlinx.coroutines.reactive.awaitSingle
 import kotlinx.coroutines.reactor.awaitSingleOrNull
@@ -102,7 +103,7 @@ class KeycloakProxy(
                     val password = password
                 }
             ).retrieve()
-            .onStatus({ it == HttpStatus.valueOf(401) }) { throw OpexError.InvalidUserCredentials.exception() }
+            .onStatus({ it == HttpStatus.valueOf(401) }) { throw OpexError.UsernameOrPasswordIsIncorrect.exception() }
             .awaitBodilessEntity()
     }
 
@@ -155,6 +156,28 @@ class KeycloakProxy(
         return users[0].id
     }
 
+    suspend fun findUserByUuid(uuid: String): KeycloakUser? {
+        return try {
+            opexRealm.users()
+                .get(uuid)
+                .toRepresentation()
+                .let { representation ->
+                    KeycloakUser(
+                        id = representation.id,
+                        username = representation.username,
+                        email = representation.email,
+                        firstName = representation.firstName,
+                        lastName = representation.lastName,
+                        emailVerified = representation.isEmailVerified,
+                        enabled = representation.isEnabled,
+                        attributes = representation.attributes
+                    )
+                }
+        } catch (e: Exception) {
+            null
+        }
+    }
+
     suspend fun findUserByUsername(username: Username): KeycloakUser? {
         val users = findUserByAttribute(username.asAttribute())
         return if (users.isEmpty()) null else users[0]
@@ -177,8 +200,6 @@ class KeycloakProxy(
 
     suspend fun createUser(
         username: Username,
-        firstName: String?,
-        lastName: String?,
         enabled: Boolean
     ) {
         val keycloakUrl = "${keycloakConfig.url}/admin/realms/${keycloakConfig.realm}/users"
@@ -192,15 +213,13 @@ class KeycloakProxy(
                 hashMapOf(
                     "username" to internalID,
                     "emailVerified" to enabled,
-                    "firstName" to firstName,
-                    "lastName" to lastName,
                     "enabled" to enabled,
                     "attributes" to hashMapOf(
                         "kycLevel" to "0"
                     ).apply {
                         if (username.type == UsernameType.MOBILE)
                             put("mobile", username.value)
-                        put(Attributes.OTP, OTPType.EMAIL.name + "," + OTPType.SMS.name)
+                        put(Attributes.OTP, OTPType.NONE.name)
                     }
                 ).apply { if (username.type == UsernameType.EMAIL) put("email", username.value) }
             )
@@ -315,6 +334,88 @@ class KeycloakProxy(
             .awaitSingleOrNull()
     }
 
+    suspend fun setMustChangePassword(userId: String, value: Boolean) {
+        updateUserFields(
+            userId = userId,
+            updates = mapOf(
+                "attributes" to mapOf(
+                    Attributes.MUST_CHANGE_PASSWORD to value.toString()
+                )
+            )
+        )
+    }
+
+
+    suspend fun createProvisionedUser(
+        firstName: String,
+        lastName: String,
+        email: String?,
+        mobile: String?,
+        otpConfig: OTPType,
+        mustChangePassword: Boolean,
+        password: String? = null
+    ): String {
+        val url = "${keycloakConfig.url}/admin/realms/${keycloakConfig.realm}/users"
+        val internalId = generateRandomInternalID()
+
+        val attributes = buildMap {
+            put("kycLevel", "0")
+            put(Attributes.OTP, otpConfig.name)
+            put(Attributes.MUST_CHANGE_PASSWORD, mustChangePassword.toString())
+            mobile?.let { put(Attributes.MOBILE, it) }
+        }
+
+        val body = buildMap<String, Any> {
+            put("username", internalId)
+            put("firstName", firstName)
+            put("lastName", lastName)
+            put("enabled", true)
+            put("attributes", attributes)
+            email?.let {
+                put("email", it)
+                put("emailVerified", true)
+            }
+            password?.let {
+                put("credentials", listOf(mapOf("type" to "password", "value" to it, "temporary" to false)))
+            }
+        }
+
+        val response = keycloakClient.post()
+            .uri(url)
+            .contentType(MediaType.APPLICATION_JSON)
+            .withAdminToken()
+            .bodyValue(body)
+            .retrieve()
+            .onStatus({ it == HttpStatus.valueOf(409) }) {
+                throw OpexError.UserAlreadyExists.exception()
+            }
+            .toBodilessEntity()
+            .awaitSingle()
+
+        return response.headers.location?.path?.substringAfterLast('/')?.takeIf { it.isNotBlank() }
+            ?: email?.let { findUserByEmail(it) }
+            ?: throw OpexError.InternalServerError.exception("Keycloak did not report the id of the new user")
+    }
+
+    suspend fun updateSecurityAttributes(userId: String, otpConfig: OTPType?, mustChangePassword: Boolean?) {
+        val attributes = buildMap {
+            otpConfig?.let { put(Attributes.OTP, it.name) }
+            mustChangePassword?.let { put(Attributes.MUST_CHANGE_PASSWORD, it.toString()) }
+        }
+        if (attributes.isEmpty()) return
+        updateUserFields(userId = userId, updates = mapOf("attributes" to attributes))
+    }
+
+    suspend fun deleteUser(userId: String) {
+        val url = "${keycloakConfig.url}/admin/realms/${keycloakConfig.realm}/users/${userId}"
+        keycloakClient.delete()
+            .uri(url)
+            .withAdminToken()
+            .retrieve()
+            .toBodilessEntity()
+            .awaitSingleOrNull()
+    }
+
     suspend fun resetPassword(userId: String, newPassword: String) {
         val url = "${keycloakConfig.url}/admin/realms/${keycloakConfig.realm}/users/${userId}/reset-password"
         val request = object {
@@ -399,6 +500,20 @@ class KeycloakProxy(
         }
     }
 
+    suspend fun updateOtpConfig(
+        userId: String,
+        otpConfig: String
+    ) {
+        updateUserFields(
+            userId = userId,
+            updates = mapOf(
+                "attributes" to mapOf(
+                    Attributes.OTP to otpConfig
+                )
+            )
+        )
+    }
+
     private suspend fun updateUserFields(userId: String, updates: Map<String, Any>) {
         val url = "${keycloakConfig.url}/admin/realms/${keycloakConfig.realm}/users/$userId"
 
@@ -411,7 +526,20 @@ class KeycloakProxy(
             .toMutableMap()
 
         updates.forEach { (key, value) ->
-            existingUser[key] = value
+            if (key == "attributes" && value is Map<*, *>) {
+                val currentAttributes = (existingUser["attributes"] as? Map<String, Any>)
+                    ?.toMutableMap() ?: mutableMapOf()
+
+                value.forEach { (attrKey, attrValue) ->
+                    if (attrKey is String && attrValue != null) {
+                        currentAttributes[attrKey] = attrValue
+                    }
+                }
+
+                existingUser["attributes"] = currentAttributes
+            } else {
+                existingUser[key] = value
+            }
         }
 
         keycloakClient.put()
@@ -461,7 +589,7 @@ class KeycloakProxy(
             )
             .retrieve()
             .onStatus({ it == HttpStatus.valueOf(401) }) {
-                throw OpexError.InvalidUserCredentials.exception()
+                throw OpexError.UsernameOrPasswordIsIncorrect.exception()
             }
             .awaitBody<Token>()
 

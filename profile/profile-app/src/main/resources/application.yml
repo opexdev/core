@@ -14,12 +14,12 @@ spring:
     consumer:
       group-id: profile
   r2dbc:
-    url: r2dbc:postgresql://${DB_IP_PORT:localhost}/opex
+    url: r2dbc:postgresql://${DB_IP_PORT:localhost}/${DB_NAME:opex}
     username: ${dbusername:opex}
     password: ${dbpassword:hiopex}
     initialization-mode: always
   datasource:
-    url: jdbc:postgresql://${DB_IP_PORT:localhost}/opex
+    url: jdbc:postgresql://${DB_IP_PORT:localhost}/${DB_NAME:opex}
     username: ${dbusername:opex}
     password: ${dbpassword:hiopex}
   cloud:
@@ -46,25 +46,26 @@ spring:
         instance-id: ${spring.application.name}:${server.port}
         healthCheckInterval: 20s
         prefer-ip-address: true
-  config:
-    import: vault://secret/${spring.application.name}
 swagger.authUrl: ${SWAGGER_AUTH_URL:https://api.opex.dev/auth}/realms/opex/protocol/openid-connect/token
 app:
   admin-approval:
     profile-completion-request: ${ADMIN_APPROVAL_PROFILE_COMPLETION_REQUEST:false}
     bank-account: ${ADMIN_APPROVAL_BANK_ACCOUNT:false}
   auth:
-    cert-url: http://keycloak:8080/realms/opex/protocol/openid-connect/certs
+    cert-url: ${KEYCLOAK_BASE_URL:http://keycloak:8080}/realms/opex/protocol/openid-connect/certs
     iss-url: ${TOKEN_ISSUER_URL:http://keycloak:8080/realms/opex}
   kyc:
-    url: lb://opex-kyc/v2/admin/kyc/internal
+    url: ${KYC_URL:lb://opex-kyc/v2/admin/kyc/internal}
   otp:
-    url: lb://opex-otp/v1
+    url: ${OTP_URL:lb://opex-otp/v1}
   auth-gateway:
-    url: lb://opex-auth-gateway
+    url: ${AUTH_GATEWAY_URL:lb://opex-auth-gateway}
+  config:
+    url: ${CONFIG_URL:lb://opex-config/v1}
   inquiry:
     mobile-identity: ${MOBILE_IDENTITY_INQUIRY}
     personal-identity: ${PERSONAL_IDENTITY_INQUIRY}
+    bank-account: ${BANK_ACCOUNT_INQUIRY:true}
     url: ${JIBIT_URL}
     api-key: ${JIBIT_API_KEY}
     secret-key: ${JIBIT_SECRET_KEY}
@@ -87,4 +88,9 @@ management:
       enabled: true
     prometheus:
       enabled: true
-
+---
+spring:
+  config:
+    activate:
+      on-profile: '!no-vault'
+    import: optional:vault://secret/${spring.application.name}

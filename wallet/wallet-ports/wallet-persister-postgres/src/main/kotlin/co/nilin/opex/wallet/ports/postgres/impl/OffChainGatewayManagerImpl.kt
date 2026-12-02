@@ -73,6 +73,10 @@ class OffChainGatewayManagerImpl(
         TODO("Not yet implemented")
     }
 
+    override suspend fun getAddressRegex(network: String): String? {
+        TODO("Not yet implemented")
+    }
+
 
     private suspend fun _save(currencyGateway: CurrencyGatewayCommand): OffChainGatewayView? {
         return transactionalOperator.executeAndAwait {
@@ -87,7 +91,8 @@ class OffChainGatewayManagerImpl(
                         gatewayId = gateway.id!!,
                         depositDescription = currencyGateway.depositDescription,
                         withdrawDescription = currencyGateway.withdrawDescription,
-                        language = getDefaultUserLanguage()
+                        language = getDefaultUserLanguage(),
+                        applicator = currencyGateway.applicator
                     )
                 ).awaitSingleOrNull()
             }

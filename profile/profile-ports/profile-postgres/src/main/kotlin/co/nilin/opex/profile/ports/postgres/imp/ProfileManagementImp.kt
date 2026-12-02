@@ -17,6 +17,7 @@ import co.nilin.opex.profile.ports.postgres.dao.ProfileHistoryRepository
 import co.nilin.opex.profile.ports.postgres.dao.ProfileRepository
 import co.nilin.opex.profile.ports.postgres.model.entity.ProfileModel
 import co.nilin.opex.profile.ports.postgres.utils.RegexPatterns
+import co.nilin.opex.profile.ports.postgres.utils.asLocalDateTime
 import co.nilin.opex.profile.ports.postgres.utils.toProfileModel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.map
@@ -54,7 +55,7 @@ class ProfileManagementImp(
         val latestProfileByIdentifier = profileRepository.findLatestByIdentifier(data.identifier).awaitFirstOrNull()
         if (latestProfileByIdentifier != null && (latestProfileByIdentifier.status !=
                     ProfileStatus.PROFILE_COMPLETED && latestProfileByIdentifier.status !=
-                    ProfileStatus.ADMIN_REJECTED)
+                    ProfileStatus.ADMIN_REJECTED) && latestProfileByIdentifier.userId != id
         ) throw OpexError.InvalidProfileData.exception()
 
         val newProfileModel = data.toProfileModel(
@@ -108,6 +109,8 @@ class ProfileManagementImp(
                 gender = profileRequest.gender,
                 status = profileRequest.status,
                 kycLevel = profileRequest.kycLevel,
+                personType = profileRequest.personType,
+                companyName = profileRequest.companyName,
                 createDateFrom = createDateFrom,
                 createDateTo = createDateTo,
                 limit = profileRequest.limit,
@@ -125,6 +128,8 @@ class ProfileManagementImp(
                 gender = profileRequest.gender,
                 status = profileRequest.status,
                 kycLevel = profileRequest.kycLevel,
+                personType = profileRequest.personType,
+                companyName = profileRequest.companyName,
                 createDateFrom = createDateFrom,
                 createDateTo = createDateTo,
                 limit = profileRequest.limit,
@@ -196,7 +201,7 @@ class ProfileManagementImp(
     }
 
     override suspend fun validateMobileForUpdate(userId: String, mobile: String) {
-        validateMobileFormat(mobile)
+//        validateMobileFormat(mobile)
 
         val profile = profileRepository.findByUserId(userId)?.awaitFirstOrNull()
             ?: throw OpexError.ProfileNotfound.exception()
@@ -227,11 +232,16 @@ class ProfileManagementImp(
 
     override suspend fun updateStatus(
         userId: String,
-        status: ProfileStatus
+        status: ProfileStatus,
+        applicator: String?
     ): Profile {
         val profile = profileRepository.findByUserId(userId)?.awaitFirstOrNull()
             ?: throw OpexError.ProfileNotfound.exception()
         profile.status = status
+        applicator?.let {
+            profile.applicator = it
+            profile.lastUpdateDate = LocalDateTime.now()
+        }
         val saved = profileRepository.save(profile).awaitSingle()
         return saved.convert(Profile::class.java)
     }
@@ -295,5 +305,68 @@ class ProfileManagementImp(
 
     private fun validateMobileFormat(mobile: String) {
         if (!RegexPatterns.MOBILE.matches(mobile)) throw OpexError.InvalidMobile.exception()
+    }
+
+    override suspend fun ensureNaturalAccountAvailable(availability: NaturalAccountAvailability) {
+        profileRepository.findLatestByIdentifier(availability.nationalCode).awaitFirstOrNull()?.let {
+            throw OpexError.NationalCodeAlreadyExists.exception()
+        }
+        availability.email?.let { email ->
+            profileRepository.findByEmail(email)?.awaitFirstOrNull()?.let {
+                throw OpexError.EmailAlreadyExists.exception()
+            }
+        }
+        availability.mobile?.let { mobile ->
+            profileRepository.findByMobile(mobile)?.awaitFirstOrNull()?.let {
+                throw OpexError.MobileAlreadyExists.exception()
+            }
+        }
+    }
+
+
+    override suspend fun registerNaturalAccount(registration: NaturalAccountRegistration, applicator: String): Profile {
+        profileRepository.upsertNaturalAccount(
+            userId = registration.uuid,
+            email = registration.email,
+            mobile = registration.mobile,
+            firstName = registration.firstName,
+            lastName = registration.lastName,
+            identifier = registration.nationalCode,
+            nationality = registration.nationality.name,
+            gender = registration.gender.name,
+            birthDate = registration.birthDate.asLocalDateTime(),
+            address = registration.address,
+            telephone = registration.telephone,
+            postalCode = registration.postalCode,
+            personType = PersonType.NATURAL.name,
+            kycLevel = KycLevel.LEVEL_1.name,
+            status = registration.initialStatus().name,
+            applicator = applicator,
+        ).awaitFirstOrNull()
+
+        return getProfile(registration.uuid)
+    }
+
+    private fun NaturalAccountRegistration.initialStatus(): ProfileStatus =
+        if (email == null || mobile == null) ProfileStatus.CREATED else ProfileStatus.PROFILE_COMPLETED
+
+    override suspend fun approveNaturalAccount(
+        userId: String,
+        approval: NaturalAccountApproval,
+        applicator: String
+    ): Profile {
+        val profile = profileRepository.findByUserId(userId).awaitFirstOrNull()
+            ?: throw OpexError.ProfileNotfound.exception()
+        if (profile.personType != PersonType.NATURAL) throw OpexError.NotANaturalProfile.exception()
+        if (profile.status == ProfileStatus.ADMIN_APPROVED) throw OpexError.ProfileAlreadyApproved.exception()
+
+        profile.status = ProfileStatus.ADMIN_APPROVED
+        approval.mobileIdentityMatch?.let { profile.mobileIdentityMatch = it }
+        approval.personalIdentityMatch?.let { profile.personalIdentityMatch = it }
+        profile.applicator = applicator
+        profile.lastUpdateDate = LocalDateTime.now()
+
+        profileRepository.save(profile).awaitSingle()
+        return getProfile(profile.userId)
     }
 }

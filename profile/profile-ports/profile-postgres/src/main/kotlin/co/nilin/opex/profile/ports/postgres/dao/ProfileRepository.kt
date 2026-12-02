@@ -3,6 +3,7 @@ package co.nilin.opex.profile.ports.postgres.dao
 import co.nilin.opex.profile.core.data.kyc.KycLevel
 import co.nilin.opex.profile.core.data.profile.Gender
 import co.nilin.opex.profile.core.data.profile.NationalityType
+import co.nilin.opex.profile.core.data.profile.PersonType
 import co.nilin.opex.profile.core.data.profile.ProfileStatus
 import co.nilin.opex.profile.ports.postgres.ProfileFullNameProjection
 import co.nilin.opex.profile.ports.postgres.model.entity.ProfileModel
@@ -38,6 +39,14 @@ interface ProfileRepository : ReactiveCrudRepository<ProfileModel, Long> {
       AND (:gender IS NULL OR p.gender = :gender)
       AND (:status IS NULL OR p.status = :status)
       AND (:kycLevel IS NULL OR p.kyc_level = :kycLevel)
+      AND (:personType IS NULL OR p.person_type = :personType)
+      AND (:companyName IS NULL OR EXISTS (
+          SELECT 1
+          FROM company_representative cr
+                   JOIN company c ON c.id = cr.company_id
+          WHERE cr.uuid = p.user_id
+            AND c.name ILIKE CONCAT('%', :companyName, '%')
+      ))
       AND (:createDateFrom IS NULL OR p.create_date >= :createDateFrom)
       AND (:createDateTo IS NULL OR p.create_date <= :createDateTo)
     ORDER BY p.create_date DESC
@@ -55,6 +64,8 @@ interface ProfileRepository : ReactiveCrudRepository<ProfileModel, Long> {
         gender: Gender?,
         status: ProfileStatus?,
         kycLevel: KycLevel?,
+        personType: PersonType?,
+        companyName: String?,
         createDateFrom: LocalDateTime?,
         createDateTo: LocalDateTime?,
         limit: Int,
@@ -75,6 +86,14 @@ interface ProfileRepository : ReactiveCrudRepository<ProfileModel, Long> {
       AND (:gender IS NULL OR p.gender = :gender)
       AND (:status IS NULL OR p.status = :status)
       AND (:kycLevel IS NULL OR p.kyc_level = :kycLevel)
+      AND (:personType IS NULL OR p.person_type = :personType)
+      AND (:companyName IS NULL OR EXISTS (
+          SELECT 1
+          FROM company_representative cr
+                   JOIN company c ON c.id = cr.company_id
+          WHERE cr.uuid = p.user_id
+            AND c.name ILIKE CONCAT('%', :companyName, '%')
+      ))
       AND (:createDateFrom IS NULL OR p.create_date >= :createDateFrom)
       AND (:createDateTo IS NULL OR p.create_date <= :createDateTo)
     ORDER BY p.create_date
@@ -92,6 +111,8 @@ interface ProfileRepository : ReactiveCrudRepository<ProfileModel, Long> {
         gender: Gender?,
         status: ProfileStatus?,
         kycLevel: KycLevel?,
+        personType: PersonType?,
+        companyName: String?,
         createDateFrom: LocalDateTime?,
         createDateTo: LocalDateTime?,
         limit: Int,
@@ -114,5 +135,90 @@ interface ProfileRepository : ReactiveCrudRepository<ProfileModel, Long> {
 
     @Query("UPDATE profile SET kyc_level = :level WHERE user_id = :userId")
     fun updateKycLevelByUserId(userId: String, level: String): Mono<Void>
+
+    @Query(
+        """
+        INSERT INTO profile (user_id, email, mobile, first_name, last_name, identifier,
+                             person_type, kyc_level, status, create_date, last_update_date, applicator)
+        VALUES (:userId, :email, :mobile, :firstName, :lastName, :identifier,
+                :personType, :kycLevel, :status, now(), now(), :applicator)
+        ON CONFLICT (user_id) DO UPDATE
+            SET email            = EXCLUDED.email,
+                mobile           = EXCLUDED.mobile,
+                first_name       = EXCLUDED.first_name,
+                last_name        = EXCLUDED.last_name,
+                identifier       = EXCLUDED.identifier,
+                person_type      = EXCLUDED.person_type,
+                kyc_level        = EXCLUDED.kyc_level,
+                status           = EXCLUDED.status,
+                applicator       = EXCLUDED.applicator,
+                last_update_date = now()
+            WHERE profile.identifier IS NULL
+              AND profile.status = 'CREATED'
+              AND profile.person_type = EXCLUDED.person_type
+    """
+    )
+    fun upsertLegalRepresentative(
+        userId: String,
+        email: String?,
+        mobile: String?,
+        firstName: String,
+        lastName: String,
+        identifier: String,
+        personType: String,
+        kycLevel: String,
+        status: String,
+        applicator: String,
+    ): Mono<Void>
+
+
+    @Query(
+        """
+        INSERT INTO profile (user_id, email, mobile, first_name, last_name, identifier, nationality, gender,
+                             birth_date, address, telephone, postal_code, person_type, kyc_level, status,
+                             create_date, last_update_date, applicator)
+        VALUES (:userId, :email, :mobile, :firstName, :lastName, :identifier, :nationality, :gender,
+                :birthDate, :address, :telephone, :postalCode, :personType, :kycLevel, :status,
+                now(), now(), :applicator)
+        ON CONFLICT (user_id) DO UPDATE
+            SET email            = EXCLUDED.email,
+                mobile           = EXCLUDED.mobile,
+                first_name       = EXCLUDED.first_name,
+                last_name        = EXCLUDED.last_name,
+                identifier       = EXCLUDED.identifier,
+                nationality      = EXCLUDED.nationality,
+                gender           = EXCLUDED.gender,
+                birth_date       = EXCLUDED.birth_date,
+                address          = EXCLUDED.address,
+                telephone        = EXCLUDED.telephone,
+                postal_code      = EXCLUDED.postal_code,
+                person_type      = EXCLUDED.person_type,
+                kyc_level        = EXCLUDED.kyc_level,
+                status           = EXCLUDED.status,
+                applicator       = EXCLUDED.applicator,
+                last_update_date = now()
+            WHERE profile.identifier IS NULL
+              AND profile.status = 'CREATED'
+              AND profile.person_type = EXCLUDED.person_type
+    """
+    )
+    fun upsertNaturalAccount(
+        userId: String,
+        email: String?,
+        mobile: String?,
+        firstName: String,
+        lastName: String,
+        identifier: String,
+        nationality: String,
+        gender: String,
+        birthDate: LocalDateTime,
+        address: String?,
+        telephone: String?,
+        postalCode: String?,
+        personType: String,
+        kycLevel: String,
+        status: String,
+        applicator: String,
+    ): Mono<Void>
 
 }

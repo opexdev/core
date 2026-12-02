@@ -11,7 +11,7 @@ spring:
     consumer:
       group-id: accountant
   r2dbc:
-    url: r2dbc:postgresql://${DB_IP_PORT:localhost}/opex
+    url: r2dbc:postgresql://${DB_IP_PORT:localhost}/${DB_NAME:opex}
     username: ${dbusername:opex}
     password: ${dbpassword:hiopex}
     initialization-mode: always
@@ -47,8 +47,7 @@ spring:
         instance-id: ${spring.application.name}:${server.port}
         healthCheckInterval: 20s
         prefer-ip-address: true
-  config:
-    import: vault://secret/${spring.application.name}
+        query-passing: true
 management:
   health:
     db:
@@ -98,13 +97,25 @@ logging:
     org.zalando.logbook: TRACE
 app:
   address: 1
+  config:
+    url: ${CONFIG_URL:http://opex-config}
   wallet:
-    url: lb://opex-wallet/
+    url: ${WALLET_URL:lb://opex-wallet/}
+    http:
+      retry:
+        count: 2
+        delay-millis: 250
+      timeout-seconds: 10
   fi-action:
     retry:
       count: 10
       delay-seconds: 5
       delay-multiplier: 3
+    archive:
+      enabled: true
+      retention-days: 30
+      batch-size: 1000
+      fixed-delay-ms: 300000
   zone-offset: +03:30
   trade-volume-calculation-currency: ${TRADE_VOLUME_CALCULATION_CURRENCY:USDT}
   withdraw-volume-calculation-currency: ${WITHDRAW_VOLUME_CALCULATION_CURRENCY:USDT}
@@ -123,3 +134,9 @@ springdoc:
   swagger-ui:
     enabled: ${SWAGGER_UI_ENABLED:false}
     path: ${SWAGGER_UI_PATH:/swagger-ui.html}
+---
+spring:
+  config:
+    activate:
+      on-profile: '!no-vault'
+    import: optional:vault://secret/${spring.application.name}

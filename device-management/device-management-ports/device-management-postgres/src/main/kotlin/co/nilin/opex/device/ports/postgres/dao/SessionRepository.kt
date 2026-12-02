@@ -1,10 +1,12 @@
 package co.nilin.opex.device.ports.postgres.dao
 
 
+import co.nilin.opex.device.core.data.DailyLoginStat
 import co.nilin.opex.device.core.data.SessionStatus
 import co.nilin.opex.device.core.data.UserSessionDevice
 import co.nilin.opex.device.ports.postgres.model.SessionModel
 import org.springframework.data.domain.Pageable
+import org.springframework.data.r2dbc.repository.Modifying
 import org.springframework.data.r2dbc.repository.Query
 import org.springframework.data.r2dbc.repository.R2dbcRepository
 import org.springframework.data.repository.query.Param
@@ -23,6 +25,17 @@ interface SessionRepository : R2dbcRepository<SessionModel, Long> {
 
     @Query("update sessions set status='TERMINATED' where uuid=:userId and session_state !=:currentSessionState and status='ACTIVE'")
     fun logoutAllUserSessionExceptCurrent(userId: String, currentSessionState: String): Mono<Void>
+
+    @Modifying
+    @Query(
+        """
+        UPDATE sessions
+        SET status = 'TERMINATED', version = COALESCE(version, 0) + 1
+        WHERE uuid = :userId AND status = 'ACTIVE' AND create_date <= :before
+        """
+    )
+    fun logoutAllSessions(userId: String, before: LocalDateTime): Mono<Int>
+
     fun findAllByStatusAndExpireDateLessThan(
         status: SessionStatus,
         dateTime: LocalDateTime
@@ -30,13 +43,30 @@ interface SessionRepository : R2dbcRepository<SessionModel, Long> {
 
     @Query(
         """
-           SELECT 
+    SELECT CAST(s.create_date AS DATE) AS date,
+           COUNT(DISTINCT s.uuid)      AS user_count
+    FROM sessions s
+    WHERE s.create_date >= :from
+      AND s.create_date <= :to
+    GROUP BY CAST(s.create_date AS DATE)
+    ORDER BY CAST(s.create_date AS DATE)
+"""
+    )
+    fun countDailyLogins(
+        @Param("from") from: LocalDateTime,
+        @Param("to") to: LocalDateTime
+    ): Flux<DailyLoginStat>
+
+    @Query(
+        """
+           SELECT
         d.device_uuid,
         d.os,
         d.os_version,
         d.app_version,
         ud.first_login_date,
         ud.last_login_date,
+        s.ip_address as ip_address,
         s.session_state,
         s.status as session_status,
         s.create_date as session_create_date,

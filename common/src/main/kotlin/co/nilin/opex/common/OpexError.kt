@@ -50,7 +50,6 @@ enum class OpexError(val code: Int, val message: String?, val status: HttpStatus
     AlreadyInKYC(5007, "KYC flow for this user has executed", HttpStatus.BAD_REQUEST),
     UserKYCBlocked(5008, "User is blocked from KYC", HttpStatus.BAD_REQUEST),
     InvalidPassword(5009, "Password is not valid", HttpStatus.BAD_REQUEST),
-    UserAlreadyExists(5009, "User is already registered", HttpStatus.BAD_REQUEST),
     LoginIsLimited(5010, "Your email is not in whitelist", HttpStatus.BAD_REQUEST),
     RegisterIsLimited(5011, "Your email is not in whitelist", HttpStatus.BAD_REQUEST),
     GmailNotFoundInToken(5012, "Email not found in Google token", HttpStatus.NOT_FOUND),
@@ -63,6 +62,9 @@ enum class OpexError(val code: Int, val message: String?, val status: HttpStatus
     InternalIdGenerateFailed(5019, "Internal id generate failed", HttpStatus.INTERNAL_SERVER_ERROR),
     CaptchaRequired(5020, "Captcha required", HttpStatus.BAD_REQUEST),
     UsernameOrPasswordIsIncorrect(5021, "Username or password is incorrect", HttpStatus.BAD_REQUEST),
+    UserAlreadyExists(5022, "User is already registered", HttpStatus.BAD_REQUEST),
+    PasswordChangeRequired(5023, "Password must be changed before continuing", HttpStatus.FORBIDDEN),
+    PasswordChangeNotRequired(5024, "This user is not required to change their password", HttpStatus.FORBIDDEN),
 
     // code 6000: wallet
     WalletOwnerNotFound(6001, null, HttpStatus.NOT_FOUND),
@@ -115,11 +117,17 @@ enum class OpexError(val code: Int, val message: String?, val status: HttpStatus
     WithdrawCannotBeDone(6048, "Withdraw cannot be done", HttpStatus.BAD_REQUEST),
     WithdrawCannotBeRequested(6049, "Withdraw cannot be requested", HttpStatus.BAD_REQUEST),
     OTPCannotBeRequested(6050, "OTP cannot be requested", HttpStatus.BAD_REQUEST),
-    WithdrawRequestExpired(6051,"Withdraw request expired", HttpStatus.BAD_REQUEST),
+    WithdrawRequestExpired(6051, "Withdraw request expired", HttpStatus.BAD_REQUEST),
     ForbiddenSwapPair(6052, null, HttpStatus.BAD_REQUEST),
     TerminalLocalizationNotFound(6053, "Terminal localization not found", HttpStatus.NOT_FOUND),
-    CurrencyLocalizationNotFound(6051, "Currency localization not found", HttpStatus.NOT_FOUND),
-    IdentifierNotFound(6052, "Identifier not found", HttpStatus.NOT_FOUND),
+    CurrencyLocalizationNotFound(6054, "Currency localization not found", HttpStatus.NOT_FOUND),
+    IdentifierNotFound(6055, "Identifier not found", HttpStatus.NOT_FOUND),
+    InvalidWithdrawAddress(
+        6056,
+        "Destination address does not match the expected format for this network",
+        HttpStatus.BAD_REQUEST
+    ),
+    DuplicateDepositRef(6057, "A deposit with this reference already exists", HttpStatus.BAD_REQUEST),
 
 
     // code 7000: api
@@ -127,7 +135,7 @@ enum class OpexError(val code: Int, val message: String?, val status: HttpStatus
     SymbolNotFound(7002, "No symbol found", HttpStatus.NOT_FOUND),
     InvalidLimitForOrderBook(7003, "Valid limits: [5, 10, 20, 50, 100, 500, 1000, 5000]", HttpStatus.BAD_REQUEST),
     InvalidLimitForRecentTrades(7004, "Valid limits: 1 min - 1000 max", HttpStatus.BAD_REQUEST),
-    InvalidPriceChangeDuration(7005, "Valid durations: [24h, 7d, 1m]", HttpStatus.BAD_REQUEST),
+    InvalidPriceChangeDuration(7005, "Valid durations: [24h, 7d, 1M]", HttpStatus.BAD_REQUEST),
     CancelOrderNotAllowed(7006, "Canceling this order is not allowed", HttpStatus.FORBIDDEN),
     InvalidInterval(7007, "Invalid interval", HttpStatus.BAD_REQUEST),
     APIKeyLimitReached(7007, "Reached API key limit. Maximum number of API key is 10", HttpStatus.BAD_REQUEST),
@@ -139,6 +147,11 @@ enum class OpexError(val code: Int, val message: String?, val status: HttpStatus
     CurrencyNotFoundBC(8004, "Currency not found", HttpStatus.NOT_FOUND),
     TokenNotFound(8005, "Coin/Token not found", HttpStatus.NOT_FOUND),
     InvalidAddressType(8006, "Address type is invalid", HttpStatus.NOT_FOUND),
+    AddressAlreadyAssigned(
+        8007,
+        "This address is already assigned with the same expiration time",
+        HttpStatus.CONFLICT
+    ),
 
     // code 10000: bc-gateway
     InvalidCaptcha(10001, "Captcha is not valid", HttpStatus.BAD_REQUEST),
@@ -154,9 +167,10 @@ enum class OpexError(val code: Int, val message: String?, val status: HttpStatus
     TOTPSetupIncomplete(12006, "TOTP setup is incomplete", HttpStatus.BAD_REQUEST),
     TOTPAlreadyRegistered(12007, "User already registered for TOTP", HttpStatus.BAD_REQUEST),
     OTPDisabled(12008, "OTP for this receiver type is disabled", HttpStatus.INTERNAL_SERVER_ERROR),
+    InvalidOTPType(12009, "Invalid OTP type", HttpStatus.BAD_REQUEST),
 
 
-    //code 12000 profile
+    //code 13000 profile
     UserIdAlreadyExists(13001, "User with this id or email is already registered", HttpStatus.BAD_REQUEST),
     InvalidLinkedAccount(13002, "Irrelevant account", HttpStatus.BAD_REQUEST),
     AccountNotFound(13003, " Account not found", HttpStatus.BAD_REQUEST),
@@ -205,7 +219,122 @@ enum class OpexError(val code: Int, val message: String?, val status: HttpStatus
     BankAccountAlreadyExist(13046, "Bank account already exist", HttpStatus.BAD_REQUEST),
     BankAccountNotFound(13047, "Bank account not found", HttpStatus.NOT_FOUND),
     AddressBookNotFound(13048, "Address book not found", HttpStatus.NOT_FOUND),
-    InvalidProfileData(13049, "Invalid profile data", HttpStatus.BAD_REQUEST)
+    InvalidProfileData(13049, "Invalid profile data", HttpStatus.BAD_REQUEST),
+    NationalCodeAlreadyExists(13050, "National code already belongs to another profile", HttpStatus.CONFLICT),
+    CompanyAlreadyRegistered(13051, "Company is already registered", HttpStatus.CONFLICT),
+    CompanyIdentifiersMismatch(
+        13052,
+        "Registration number and national id belong to different companies",
+        HttpStatus.CONFLICT
+    ),
+    BankAccountApprovalRequestNotFound(
+        13053,
+        "Bank account approval request not found",
+        HttpStatus.NOT_FOUND
+    ),
+    InvalidBankAccountApprovalRequestStatus(
+        13054,
+        "Invalid bank account approval request status",
+        HttpStatus.BAD_REQUEST
+    ),
+    BankAccountApprovalRequestAlreadyExists(
+        13055,
+        "Bank account approval request already exists",
+        HttpStatus.BAD_REQUEST
+    ),
+    BankAccountVerificationNotConfigured(
+        13056,
+        "Bank account verification is not configured",
+        HttpStatus.SERVICE_UNAVAILABLE
+    ),
+    BankAccountInquiryNotApplicable(
+        13057,
+        "Bank account cannot be verified for this profile",
+        HttpStatus.BAD_REQUEST
+    ),
+    InquiryServiceUnavailable(
+        13058,
+        "Identity inquiry service is unavailable",
+        HttpStatus.SERVICE_UNAVAILABLE
+    ),
+    NotANaturalProfile(
+        13059,
+        "This operation is only available for a natural person profile",
+        HttpStatus.BAD_REQUEST
+    ),
+    ProfileAlreadyApproved(
+        13060,
+        "Profile is already approved",
+        HttpStatus.BAD_REQUEST
+    ),
+
+    //Storage 14000
+    BucketNotFound(14001, "Bucket not found", HttpStatus.NOT_FOUND),
+    UploadFailed(14002, "Upload failed", HttpStatus.BAD_REQUEST),
+    DownloadFailed(14003, "Download failed", HttpStatus.BAD_REQUEST),
+    DeleteFailed(14004, "Delete failed", HttpStatus.BAD_REQUEST),
+
+    //code 15000 support
+    TicketNotFound(15001, "Ticket not found", HttpStatus.NOT_FOUND),
+    TicketAlreadyClosed(15002, "Ticket is already closed", HttpStatus.BAD_REQUEST),
+    InvalidAttachmentFormat(15007, "Invalid attachment format", HttpStatus.BAD_REQUEST),
+    TooManyAttachments(15008, "Too many attachments on this ticket", HttpStatus.BAD_REQUEST),
+    InvalidTicketSubject(15009, "Invalid ticket subject code", HttpStatus.BAD_REQUEST),
+    TicketNotClosedForRating(15010, "Ticket must be closed before it can be rated", HttpStatus.BAD_REQUEST),
+    TicketAlreadyRated(15011, "Ticket has already been rated", HttpStatus.BAD_REQUEST),
+    InvalidRating(15012, "Rating must be between 1 and 5", HttpStatus.BAD_REQUEST),
+    EmptyMessage(15013, "Message must contain text or at least one attachment", HttpStatus.BAD_REQUEST),
+    TooManyOpenTickets(
+        15014,
+        "You have too many open tickets, close one before opening a new one",
+        HttpStatus.BAD_REQUEST
+    ),
+    TooManyConsecutiveMessages(
+        15015,
+        "Too many messages sent without an admin reply, please wait for a response",
+        HttpStatus.BAD_REQUEST
+    ),
+
+    //code 16000 price-management
+    RateConfigNotFound(16001, "Rate config not found", HttpStatus.NOT_FOUND),
+    PriceNotFound(16002, "No price found for this symbol", HttpStatus.NOT_FOUND),
+    InvalidTimeRange(16003, "startTime must be before endTime", HttpStatus.BAD_REQUEST),
+    StrategyRequired(16004, "strategy is required when priceMode is AUTO", HttpStatus.BAD_REQUEST),
+    InvalidMargin(16005, "margin must be between 0 and 1 when priceMode is AUTO", HttpStatus.BAD_REQUEST),
+    PriceNotAllowedForAutoMode(16006, "price can only be set when priceMode is MANUAL", HttpStatus.BAD_REQUEST),
+    ProvidersRequired(16007, "at least one provider must be selected", HttpStatus.BAD_REQUEST),
+    StrategyNotAllowedForManualMode(16008, "strategy is not used when priceMode is MANUAL", HttpStatus.BAD_REQUEST),
+    MarginNotAllowedForManualMode(16009, "margin is not used when priceMode is MANUAL", HttpStatus.BAD_REQUEST),
+
+    //Referral
+    InvalidReferralCommissionShare(
+        17001,
+        "Referral commission share must be one of the valid steps",
+        HttpStatus.BAD_REQUEST
+    ),
+    TooManyReferralCodes(17002, "You have reached the maximum number of referral codes", HttpStatus.FORBIDDEN),
+    DuplicateReferralCommissionShare(
+        17003,
+        "You already have a referral code with this commission share",
+        HttpStatus.BAD_REQUEST
+    ),
+    ReferralCodeGenerationFailed(17004, "Unable to generate a unique referral code", HttpStatus.INTERNAL_SERVER_ERROR),
+    ReferralCodeNotFound(17005, "Referral code not found", HttpStatus.NOT_FOUND),
+    CannotReferSelf(17006, "Can't assign a referral code to its own owner", HttpStatus.BAD_REQUEST),
+    UserAlreadyReferred(17007, "User has already been referred", HttpStatus.BAD_REQUEST),
+    CyclicReferral(17008, "Referrer can't be a child of the referent", HttpStatus.BAD_REQUEST),
+    MissingReferenceQueryParam(17009, "One of (uuid, code) parameters must be provided", HttpStatus.BAD_REQUEST),
+    InvalidTradeOrder(17010, "Order is not correct", HttpStatus.BAD_REQUEST),
+    RewardClaimSaveFailed(17011, "Failed to save reward claim", HttpStatus.BAD_REQUEST),
+    RewardClaimNotFound(17012, "Reward claim not found", HttpStatus.NOT_FOUND),
+    RewardClaimUpdateFailed(17013, "Failed to update reward claim", HttpStatus.BAD_REQUEST),
+    RewardClaimDetailSaveFailed(17014, "Failed to save reward claim detail", HttpStatus.BAD_REQUEST),
+    RewardClaimCheckoutErrorSaveFailed(17015, "Failed to save reward claim checkout error", HttpStatus.BAD_REQUEST),
+    RewardClaimCheckoutDetailsNotFound(17016, "Reward claim checkout details not found", HttpStatus.NOT_FOUND),
+    RewardClaimNotRetryable(17017, "Only failed reward claims can be retried", HttpStatus.BAD_REQUEST),
+    RewardConfigCreateFailed(17018, "Failed to create reward config", HttpStatus.BAD_REQUEST),
+    RewardConfigNotFound(17019, "Reward config not found", HttpStatus.NOT_FOUND),
+    RewardConfigUpdateFailed(17020, "Failed to update reward config", HttpStatus.BAD_REQUEST),
     ;
 
     override fun code() = this.code

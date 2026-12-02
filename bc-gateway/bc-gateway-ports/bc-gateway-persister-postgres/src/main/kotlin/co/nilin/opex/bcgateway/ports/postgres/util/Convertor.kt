@@ -1,8 +1,11 @@
 package co.nilin.opex.bcgateway.ports.postgres.util
 
+import co.nilin.opex.bcgateway.core.model.AddressAssignmentRecord
+import co.nilin.opex.bcgateway.core.model.AddressType
 import co.nilin.opex.bcgateway.core.model.CryptoCurrencyCommand
 import co.nilin.opex.bcgateway.core.model.CurrencyOnChainGatewayLocalizationCommand
 import co.nilin.opex.bcgateway.core.model.CurrencyOnChainGatewayView
+import co.nilin.opex.bcgateway.ports.postgres.model.AssignedAddressModel
 import co.nilin.opex.bcgateway.ports.postgres.model.CurrencyOnChainGatewayLocalizationModel
 import co.nilin.opex.bcgateway.ports.postgres.model.CurrencyOnChainGatewayModel
 
@@ -27,6 +30,7 @@ fun CryptoCurrencyCommand.toModel(): CurrencyOnChainGatewayModel {
         isDepositActive,
         isWithdrawActive,
         displayOrder,
+        applicator,
     )
 }
 
@@ -53,6 +57,7 @@ fun CurrencyOnChainGatewayModel.toDto(): CryptoCurrencyCommand {
         null,//todo
         null,//todo
         displayOrder,
+        applicator = applicator,
     )
 
 }
@@ -80,6 +85,7 @@ fun CurrencyOnChainGatewayView.toDto(): CryptoCurrencyCommand {
         depositDescription,
         withdrawDescription,
         displayOrder,
+        applicator = applicator,
     )
 
 }
@@ -89,6 +95,20 @@ fun CurrencyOnChainGatewayLocalizationModel.toCommand(): CurrencyOnChainGatewayL
         id = id,
         depositDescription = depositDescription,
         withdrawDescription = withdrawDescription,
-        language = language
+        language = language,
+        applicator = applicator
     )
 }
+
+fun AssignedAddressModel.toRecord(addressTypeMap: Map<Long, AddressType>) = AddressAssignmentRecord(
+    id = id!!,
+    uuid = uuid,
+    address = address,
+    memo = memo,
+    addressType = addressTypeMap[addressTypeId],
+    assignedDate = assignedDate,
+    expTime = expTime,
+    revokedDate = revokedDate,
+    status = status,
+    applicator = applicator
+)

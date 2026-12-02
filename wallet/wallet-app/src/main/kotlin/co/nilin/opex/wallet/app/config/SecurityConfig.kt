@@ -18,7 +18,7 @@ import org.springframework.web.reactive.function.client.WebClient
 
 @EnableWebFluxSecurity
 @Profile("!test")
-class SecurityConfig(private val webClient: WebClient) {
+class SecurityConfig {
 
     @Value("\${app.auth.cert-url}")
     private lateinit var certUrl: String
@@ -57,6 +57,7 @@ class SecurityConfig(private val webClient: WebClient) {
             .pathMatchers("/storage/**").hasAuthority("ROLE_admin")
             .pathMatchers("/deposit/**").permitAll()
             .pathMatchers("/internal/deposit/**").permitAll()
+            .pathMatchers("/internal/otc/**").permitAll()
             .pathMatchers("/payment/internal/**").permitAll()
             .pathMatchers("/inquiry/**").permitAll()
             .pathMatchers("/v2/transfer/**").permitAll()

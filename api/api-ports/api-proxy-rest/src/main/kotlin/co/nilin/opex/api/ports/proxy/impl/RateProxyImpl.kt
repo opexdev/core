@@ -21,7 +21,7 @@ import org.springframework.web.reactive.function.client.bodyToMono
 import reactor.core.publisher.Mono
 
 @Component
-class RateProxyImpl(@Qualifier("generalWebClient") private val webClient: WebClient) : RateProxy {
+class RateProxyImpl(@Qualifier("nlbWebClient") private val webClient: WebClient) : RateProxy {
 
     private val logger by LoggerDelegate()
 
@@ -117,6 +117,41 @@ class RateProxyImpl(@Qualifier("generalWebClient") private val webClient: WebCli
                     .uri("$baseUrl/otc/forbidden-pairs")
                     .retrieve()
                     .bodyToMono<ForbiddenPairs>()
+                    .awaitSingle()
+        }
+    }
+
+    // Forbidden swap pairs
+    override suspend fun addForbiddenSwapPair(token: String, request: CurrencyPair) {
+        withContext(ProxyDispatchers.wallet) {
+            webClient.post()
+                    .uri("$baseUrl/otc/forbidden-swap-pairs")
+                    .header(HttpHeaders.AUTHORIZATION, "Bearer $token")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body(Mono.just(request))
+                    .retrieve()
+                    .toBodilessEntity()
+                    .awaitFirstOrElse { null }
+        }
+    }
+
+    override suspend fun deleteForbiddenSwapPair(token: String, sourceSymbol: String, destSymbol: String): ForbiddenSwapPairs {
+        return withContext(ProxyDispatchers.wallet) {
+            webClient.delete()
+                    .uri("$baseUrl/otc/forbidden-swap-pairs/$sourceSymbol/$destSymbol")
+                    .header(HttpHeaders.AUTHORIZATION, "Bearer $token")
+                    .retrieve()
+                    .bodyToMono<ForbiddenSwapPairs>()
+                    .awaitSingle()
+        }
+    }
+
+    override suspend fun fetchForbiddenSwapPairs(): ForbiddenSwapPairs {
+        return withContext(ProxyDispatchers.wallet) {
+            webClient.get()
+                    .uri("$baseUrl/otc/forbidden-swap-pairs")
+                    .retrieve()
+                    .bodyToMono<ForbiddenSwapPairs>()
                     .awaitSingle()
         }
     }

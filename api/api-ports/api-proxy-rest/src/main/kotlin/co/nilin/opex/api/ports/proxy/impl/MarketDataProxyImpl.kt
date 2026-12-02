@@ -21,7 +21,7 @@ import reactor.core.publisher.Mono
 import java.util.*
 
 @Component
-class MarketDataProxyImpl(@Qualifier("generalWebClient") private val webClient: WebClient) : MarketDataProxy {
+class MarketDataProxyImpl(@Qualifier("nlbWebClient") private val webClient: WebClient) : MarketDataProxy {
 
     private val logger by LoggerDelegate()
 
@@ -56,7 +56,7 @@ class MarketDataProxyImpl(@Qualifier("generalWebClient") private val webClient: 
                 .onStatus({ t -> t.isError }, { it.createException() })
                 .bodyToMono<PriceChange>()
                 .awaitSingleOrNull()
-                ?: PriceChange(symbol, openTime = Date().time, closeTime = interval.getTime())
+                ?: PriceChange(symbol, openTime = interval.getTime(), closeTime = Date().time)
         }
     }
 

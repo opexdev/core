@@ -4,8 +4,6 @@ import co.nilin.opex.auth.data.Device
 
 data class RegisterUserRequest(
     val username: String,
-    val firstName: String? = null,
-    val lastName: String? = null,
     val captchaType: CaptchaType? = CaptchaType.INTERNAL,
     val captchaCode: String,
 )
@@ -24,6 +22,8 @@ data class ConfirmRegisterRequest(
     val token: String,
     val clientId: String?,
     val clientSecret: String?,
+    val rememberMe: Boolean? = false,
+    val referralCode: String?
 ) : Device()
 
 data class TokenData(
@@ -50,11 +50,13 @@ data class KeycloakUser(
     val attributes: Map<String, List<String>>?,
 ) {
     val mobile: String? = attributes?.get(Attributes.MOBILE)?.get(0)
+    val mustChangePassword: Boolean = attributes?.get(Attributes.MUST_CHANGE_PASSWORD)?.firstOrNull().toBoolean()
+
+    internal fun totpLabel(appName: String): String = "$appName : $username"
 }
 
 data class ConfirmForgetRequest(
     val newPassword: String,
-    val newPasswordConfirmation: String,
     val token: String,
 )
 

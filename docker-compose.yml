@@ -253,20 +253,27 @@ services:
     <<: *postgres-db
     volumes:
       - device-management-data:/var/lib/postgresql/data/
+  postgres-price-management:
+    <<: *postgres-db
+    volumes:
+      - price-management-data:/var/lib/postgresql/data/
   accountant:
     image: ghcr.io/opexdev/accountant
     environment:
       - JAVA_OPTS=-Xmx512m -agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=*:5005
-      - SPRING_PROFILES_ACTIVE=scheduled
+      - SPRING_PROFILES_ACTIVE=${ACCOUNTANT_SPRING_PROFILES_ACTIVE:-scheduled}
+      - CONFIG_URL=${CONFIG_URL:-http://config:8080}
+      - WALLET_URL=${WALLET_URL:-http://wallet:8080}
+      - SPRING_CLOUD_VAULT_ENABLED=${SPRING_CLOUD_VAULT_ENABLED:-true}
       - KAFKA_IP_PORT=kafka-1:29092,kafka-2:29092,kafka-3:29092
       - CONSUL_HOST=consul
       - DB_IP_PORT=postgres-accountant
       - BACKEND_USER=${BACKEND_USER}
-      - VAULT_HOST=vault
+      - VAULT_HOST=${VAULT_HOST:-vault}
       - SWAGGER_AUTH_URL=$KEYCLOAK_FRONTEND_URL
       - TRADE_VOLUME_CALCULATION_CURRENCY=${TRADE_VOLUME_CALCULATION_CURRENCY}
       - WITHDRAW_VOLUME_CALCULATION_CURRENCY=${WITHDRAW_VOLUME_CALCULATION_CURRENCY}
-      - CUSTOM_MESSAGE_URL=${CUSTOM_MESSAGE_URL}
+      - CUSTOM_MESSAGE_URL=${CUSTOM_MESSAGE_URL:-http://config:8080/messages}
       - CUSTOM_MESSAGE_ENABLED=${CUSTOM_MESSAGE_ENABLED}
       - CUSTOM_USER_LANGUAGE_ENABLED=${CUSTOM_USER_LANGUAGE_ENABLED}
     networks:
@@ -276,7 +283,6 @@ services:
       - kafka-2
       - kafka-3
       - consul
-      - vault
       - postgres-accountant
     labels:
       collect_logs: "true"
@@ -287,11 +293,13 @@ services:
     image: ghcr.io/opexdev/eventlog
     environment:
       - JAVA_OPTS=-Xmx256m
+      - SPRING_PROFILES_ACTIVE=${EVENTLOG_SPRING_PROFILES_ACTIVE:-}
+      - SPRING_CLOUD_VAULT_ENABLED=${SPRING_CLOUD_VAULT_ENABLED:-true}
       - KAFKA_IP_PORT=kafka-1:29092,kafka-2:29092,kafka-3:29092
       - CONSUL_HOST=consul
       - DB_IP_PORT=postgres-eventlog
       - BACKEND_USER=${BACKEND_USER}
-      - VAULT_HOST=vault
+      - VAULT_HOST=${VAULT_HOST:-vault}
     networks:
       - default
     depends_on:
@@ -299,7 +307,6 @@ services:
       - kafka-2
       - kafka-3
       - consul
-      - vault
       - postgres-eventlog
     labels:
       collect_logs: "true"
@@ -313,7 +320,7 @@ services:
       - KAFKA_IP_PORT=kafka-1:29092,kafka-2:29092,kafka-3:29092
       - REDIS_HOST=redis
       - SYMBOLS=BTC_USDT,ETH_USDT,BTC_IRT,ETH_IRT,USDT_IRT,ETH_BUSD,BTC_BUSD,BNB_BUSD
-      - CUSTOM_MESSAGE_URL=${CUSTOM_MESSAGE_URL}
+      - CUSTOM_MESSAGE_URL=${CUSTOM_MESSAGE_URL:-http://config:8080/messages}
       - CUSTOM_MESSAGE_ENABLED=${CUSTOM_MESSAGE_ENABLED}
       - CUSTOM_USER_LANGUAGE_ENABLED=${CUSTOM_USER_LANGUAGE_ENABLED}
     networks:
@@ -334,8 +341,8 @@ services:
       - JAVA_OPTS=-Xmx256m -agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=*:5005
       - KAFKA_IP_PORT=kafka-1:29092,kafka-2:29092,kafka-3:29092
       - REDIS_HOST=redis-duo
-      - SYMBOLS=SOL_USDT,DOGE_USDT,TON_USDT
-      - CUSTOM_MESSAGE_URL=${CUSTOM_MESSAGE_URL}
+      - SYMBOLS=SOL_USDT,DOGE_USDT,GRAM_USDT
+      - CUSTOM_MESSAGE_URL=${CUSTOM_MESSAGE_URL:-http://config:8080/messages}
       - CUSTOM_MESSAGE_ENABLED=${CUSTOM_MESSAGE_ENABLED}
       - CUSTOM_USER_LANGUAGE_ENABLED=${CUSTOM_USER_LANGUAGE_ENABLED}
     networks:
@@ -354,14 +361,19 @@ services:
     image: ghcr.io/opexdev/matching-gateway
     environment:
       - JAVA_OPTS=-Xmx256m -agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=*:5005
+      - SPRING_PROFILES_ACTIVE=${MATCHING_GATEWAY_SPRING_PROFILES_ACTIVE:-}
+      - ACCOUNTANT_URL=${ACCOUNTANT_URL:-http://accountant:8080}
+      - CONFIG_URL=${CONFIG_URL:-http://config:8080}
+      - KEYCLOAK_BASE_URL=${KEYCLOAK_BASE_URL:-http://keycloak:8080}
+      - SPRING_CLOUD_VAULT_ENABLED=${SPRING_CLOUD_VAULT_ENABLED:-true}
       - KAFKA_IP_PORT=kafka-1:29092,kafka-2:29092,kafka-3:29092
       - CONSUL_HOST=consul
       - DB_IP_PORT=postgres-matching-gateway
       - BACKEND_USER=${BACKEND_USER}
-      - VAULT_HOST=vault
+      - VAULT_HOST=${VAULT_HOST:-vault}
       - SYMBOLS=BTC_USDT,ETH_USDT,BTC_IRT,ETH_IRT,USDT_IRT,ETH_BUSD,BTC_BUSD,BNB_BUSD
-      - TOKEN_ISSUER_URL=${KC_ISSUER_URL}
-      - CUSTOM_MESSAGE_URL=${CUSTOM_MESSAGE_URL}
+      - TOKEN_ISSUER_URL=${KC_ISSUER_URL:-http://keycloak:8080/realms/opex}
+      - CUSTOM_MESSAGE_URL=${CUSTOM_MESSAGE_URL:-http://config:8080/messages}
       - CUSTOM_MESSAGE_ENABLED=${CUSTOM_MESSAGE_ENABLED}
       - CUSTOM_USER_LANGUAGE_ENABLED=${CUSTOM_USER_LANGUAGE_ENABLED}
     networks:
@@ -377,38 +389,6 @@ services:
     deploy:
       restart_policy:
         condition: on-failure
-  auth:
-    image: ghcr.io/opexdev/auth
-    environment:
-      - JAVA_OPTS=-Xmx256m -agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=*:5005
-      - KAFKA_IP_PORT=kafka-1:29092,kafka-2:29092,kafka-3:29092
-      - CONSUL_HOST=consul
-      - DB_IP_PORT=postgres-auth
-      - BACKEND_USER=$BACKEND_USER
-      - ADMIN_URL=$KEYCLOAK_ADMIN_URL
-      - FRONTEND_URL=$KEYCLOAK_FRONTEND_URL
-      - VERIFY_REDIRECT_URL=$KEYCLOAK_VERIFY_REDIRECT_URL
-      - FORGOT_REDIRECT_URL=$KEYCLOAK_FORGOT_REDIRECT_URL
-      - VAULT_URL=http://vault:8200
-      - VAULT_HOST=vault
-      - APP_NAME=$APP_NAME
-      - APP_BASE_URL=$APP_BASE_URL
-      - WHITELIST_REGISTER_ENABLED=$WHITELIST_REGISTER_ENABLED
-      - WHITELIST_LOGIN_ENABLED=$WHITELIST_LOGIN_ENABLED
-    depends_on:
-      - kafka-1
-      - kafka-2
-      - kafka-3
-      - consul
-      - vault
-      - postgres-auth
-    networks:
-      - default
-    labels:
-      collect_logs: "true"
-    deploy:
-      restart_policy:
-        condition: on-failure
   auth-gateway:
     image: ghcr.io/opexdev/auth-gateway
     environment:
@@ -417,9 +397,18 @@ services:
       - CONSUL_HOST=consul
       - ADMIN_CLIENT_SECRET=${KC_ADMIN_CLIENT_SECRET}
       - PRE_AUTH_CLIENT_SECRET=${KC_PRE_AUTH_CLIENT_SECRET}
-      - TOKEN_ISSUER_URL=${KC_ISSUER_URL}
+      - TOKEN_ISSUER_URL=${KC_ISSUER_URL:-http://keycloak:8080/realms/opex}
+      - CAPTCHA_URL=${CAPTCHA_URL:-http://captcha:8080}
+      - CONFIG_URL=${CONFIG_URL:-http://config:8080}
+      - DEVICE_MANAGEMENT_URL=${DEVICE_MANAGEMENT_URL:-http://device-management:8080}
+      - KEYCLOAK_BASE_URL=${KEYCLOAK_BASE_URL:-http://keycloak:8080}
+      - OTP_URL=${OTP_URL:-http://otp:8080/v1}
       - CAPTCHA_ENABLED=${CAPTCHA_ENABLED}
-      - CUSTOM_MESSAGE_URL=${CUSTOM_MESSAGE_URL}
+      - REDIS_HOST=${AUTH_REDIS_HOST:-redis-cache}
+      - REDIS_PORT=${AUTH_REDIS_PORT:-6379}
+      - OTP_RESEND_LIMIT=${OTP_RESEND_LIMIT:-3}
+      - OTP_RESEND_WINDOW_SECONDS=${OTP_RESEND_WINDOW_SECONDS:-300}
+      - CUSTOM_MESSAGE_URL=${CUSTOM_MESSAGE_URL:-http://config:8080/messages}
       - CUSTOM_MESSAGE_ENABLED=${CUSTOM_MESSAGE_ENABLED}
       - CUSTOM_USER_LANGUAGE_ENABLED=${CUSTOM_USER_LANGUAGE_ENABLED}
       - SWAGGER_API_DOCS_ENABLED=${SWAGGER_API_DOCS_ENABLED}
@@ -428,10 +417,20 @@ services:
       - SWAGGER_AUTH_AUTHORITY=${SWAGGER_AUTH_AUTHORITY}
       - ALLOWED_ORIGINS=${ALLOWED_ORIGINS}
       - OPEN_API_SERVER_URL=${OPEN_API_SERVER_URL_AUTH}
+      - APP_NAME=${APP_NAME}
+      - SMTP_HOST=${SMTP_HOST}
+      - SMTP_PORT=${SMTP_PORT}
+      - SMTP_USER=${SMTP_USER}
+      - SMTP_PASS=${SMTP_PASS}
+      - SMTP_FROM=${SMTP_FROM}
+      - SMTP_PROXY_HOST=${SMTP_PROXY_HOST}
+      - SMTP_PROXY_PORT=${SMTP_PROXY_PORT}
+      - SMTP_PROXY_ENABLED=${SMTP_PROXY_ENABLED}
     volumes:
       - auth-gateway-keys:/app/keys
     depends_on:
       - keycloak
+      - redis-cache
     networks:
       - default
     labels:
@@ -443,11 +442,22 @@ services:
     image: ghcr.io/opexdev/wallet
     environment:
       - JAVA_OPTS=-Xmx512m -agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=*:5005
+      - SPRING_PROFILES_ACTIVE=${WALLET_SPRING_PROFILES_ACTIVE:-}
+      - ACCOUNTANT_URL=${ACCOUNTANT_URL:-http://accountant:8080}
+      - AUTH_URL=${AUTH_URL}
+      - BC_GATEWAY_URL=${BC_GATEWAY_URL:-http://bc-gateway:8080}
+      - CONFIG_URL=${CONFIG_URL:-http://config:8080}
+      - KEYCLOAK_BASE_URL=${KEYCLOAK_BASE_URL:-http://keycloak:8080}
+      - MARKET_URL=${MARKET_URL:-http://market:8080}
+      - OTP_URL=${OTP_URL:-http://otp:8080/v1}
+      - PROFILE_URL=${PROFILE_URL:-http://profile:8080}
+      - STORAGE_URL=${STORAGE_URL:-http://storage:8080}
+      - SPRING_CLOUD_VAULT_ENABLED=${SPRING_CLOUD_VAULT_ENABLED:-true}
       - KAFKA_IP_PORT=kafka-1:29092,kafka-2:29092,kafka-3:29092
       - CONSUL_HOST=consul
       - DB_IP_PORT=postgres-wallet
       - BACKEND_USER=${BACKEND_USER}
-      - VAULT_HOST=vault
+      - VAULT_HOST=${VAULT_HOST:-vault}
       - SWAGGER_AUTH_URL=$KEYCLOAK_FRONTEND_URL
       - DRIVE_FOLDER_ID=$DRIVE_FOLDER_ID
       - STORAGE_FOLDER_ID=$STORAGE_FOLDER_ID
@@ -458,16 +468,21 @@ services:
       - WITHDRAW_OTP_REQUIRED_COUNT=${WITHDRAW_OTP_REQUIRED_COUNT}
       - WITHDRAW_BANK_ACCOUNT_VALIDATION=${WITHDRAW_BANK_ACCOUNT_VALIDATION}
       - TOTAL_ASSET_CALCULATION_CURRENCY=${TOTAL_ASSET_CALCULATION_CURRENCY}
-      - TOKEN_ISSUER_URL=${KC_ISSUER_URL}
-      - CUSTOM_MESSAGE_URL=${CUSTOM_MESSAGE_URL}
+      - TOKEN_ISSUER_URL=${KC_ISSUER_URL:-http://keycloak:8080/realms/opex}
+      - CUSTOM_MESSAGE_URL=${CUSTOM_MESSAGE_URL:-http://config:8080/messages}
       - CUSTOM_MESSAGE_ENABLED=${CUSTOM_MESSAGE_ENABLED}
       - CUSTOM_USER_LANGUAGE_ENABLED=${CUSTOM_USER_LANGUAGE_ENABLED}
+      - WALLET_NOTIFIER_BASE_URL=${WALLET_NOTIFIER_BASE_URL}
+      - WALLET_NOTIFIER_BOT_TOKEN=${WALLET_NOTIFIER_BOT_TOKEN}
+      - WALLET_NOTIFIER_CHAT_ID=${WALLET_NOTIFIER_CHAT_ID}
+      - WALLET_NOTIFIER_ENABLED=${WALLET_NOTIFIER_ENABLED}
+      - WALLET_RATE_STALE_ALERT_AGE_SECONDS=${WALLET_RATE_STALE_ALERT_AGE_SECONDS}
+      - WALLET_RATE_FRESHNESS_CHECK_INTERVAL=${WALLET_RATE_FRESHNESS_CHECK_INTERVAL}
     depends_on:
       - kafka-1
       - kafka-2
       - kafka-3
       - consul
-      - vault
       - postgres-wallet
     networks:
       - default
@@ -480,14 +495,18 @@ services:
     image: ghcr.io/opexdev/market
     environment:
       - JAVA_OPTS=-Xmx512m -agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=*:5005
+      - SPRING_PROFILES_ACTIVE=${MARKET_SPRING_PROFILES_ACTIVE:-}
+      - CONFIG_URL=${CONFIG_URL:-http://config:8080}
+      - KEYCLOAK_BASE_URL=${KEYCLOAK_BASE_URL:-http://keycloak:8080}
+      - SPRING_CLOUD_VAULT_ENABLED=${SPRING_CLOUD_VAULT_ENABLED:-true}
       - KAFKA_IP_PORT=kafka-1:29092,kafka-2:29092,kafka-3:29092
       - CONSUL_HOST=consul
       - DB_IP_PORT=postgres-market
       - BACKEND_USER=${BACKEND_USER}
-      - VAULT_HOST=vault
+      - VAULT_HOST=${VAULT_HOST:-vault}
       - SWAGGER_AUTH_URL=$KEYCLOAK_FRONTEND_URL
-      - TOKEN_ISSUER_URL=${KC_ISSUER_URL}
-      - CUSTOM_MESSAGE_URL=${CUSTOM_MESSAGE_URL}
+      - TOKEN_ISSUER_URL=${KC_ISSUER_URL:-http://keycloak:8080/realms/opex}
+      - CUSTOM_MESSAGE_URL=${CUSTOM_MESSAGE_URL:-http://config:8080/messages}
       - CUSTOM_MESSAGE_ENABLED=${CUSTOM_MESSAGE_ENABLED}
       - CUSTOM_USER_LANGUAGE_ENABLED=${CUSTOM_USER_LANGUAGE_ENABLED}
     depends_on:
@@ -495,7 +514,6 @@ services:
       - kafka-2
       - kafka-3
       - consul
-      - vault
       - postgres-market
       - redis-cache
     networks:
@@ -509,18 +527,32 @@ services:
     image: ghcr.io/opexdev/api
     environment:
       - JAVA_OPTS=-Xmx512m -agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=*:5005
+      - SPRING_PROFILES_ACTIVE=${API_SPRING_PROFILES_ACTIVE:-}
+      - ACCOUNTANT_URL=${ACCOUNTANT_URL:-http://accountant:8080}
+      - BC_GATEWAY_URL=${BC_GATEWAY_URL:-http://bc-gateway:8080}
+      - CONFIG_URL=${CONFIG_URL:-http://config:8080}
+      - KEYCLOAK_BASE_URL=${KEYCLOAK_BASE_URL:-http://keycloak:8080}
+      - MARKET_URL=${MARKET_URL:-http://market:8080}
+      - MATCHING_GATEWAY_URL=${MATCHING_GATEWAY_URL:-http://matching-gateway:8080}
+      - PRICE_MANAGEMENT_URL=${PRICE_MANAGEMENT_URL:-http://price-management:8080}
+      - PROFILE_URL=${PROFILE_URL:-http://profile:8080}
+      - REFERRAL_URL=${REFERRAL_URL:-http://referral:8080}
+      - STORAGE_URL=${STORAGE_URL:-http://storage:8080}
+      - SUPPORT_URL=${SUPPORT_URL:-http://support:8080}
+      - WALLET_URL=${WALLET_URL:-http://wallet:8080}
+      - SPRING_CLOUD_VAULT_ENABLED=${SPRING_CLOUD_VAULT_ENABLED:-true}
       - CONSUL_HOST=consul
       - DB_IP_PORT=postgres-api
       - BACKEND_USER=${BACKEND_USER}
-      - VAULT_HOST=vault
+      - VAULT_HOST=${VAULT_HOST:-vault}
       - SWAGGER_AUTH_URL=$KEYCLOAK_FRONTEND_URL
       - API_KEY_CLIENT_SECRET=$API_KEY_CLIENT_SECRET
       - TRADE_VOLUME_CALCULATION_CURRENCY=${TRADE_VOLUME_CALCULATION_CURRENCY}
       - WITHDRAW_VOLUME_CALCULATION_CURRENCY=${WITHDRAW_VOLUME_CALCULATION_CURRENCY}
       - TOTAL_ASSET_CALCULATION_CURRENCY=${TOTAL_ASSET_CALCULATION_CURRENCY}
-      - TOKEN_ISSUER_URL=${KC_ISSUER_URL}
+      - TOKEN_ISSUER_URL=${KC_ISSUER_URL:-http://keycloak:8080/realms/opex}
       - APP_BASE_URL=${APP_BASE_URL}
-      - CUSTOM_MESSAGE_URL=${CUSTOM_MESSAGE_URL}
+      - CUSTOM_MESSAGE_URL=${CUSTOM_MESSAGE_URL:-http://config:8080/messages}
       - CUSTOM_MESSAGE_ENABLED=${CUSTOM_MESSAGE_ENABLED}
       - CUSTOM_USER_LANGUAGE_ENABLED=${CUSTOM_USER_LANGUAGE_ENABLED}
       - SWAGGER_API_DOCS_ENABLED=${SWAGGER_API_DOCS_ENABLED}
@@ -529,9 +561,15 @@ services:
       - SWAGGER_AUTH_AUTHORITY=${SWAGGER_AUTH_AUTHORITY}
       - ALLOWED_ORIGINS=${ALLOWED_ORIGINS}
       - OPEN_API_SERVER_URL=${OPEN_API_SERVER_URL_API}
+      - SUPPORT_ATTACHMENTS_BUCKET=${SUPPORT_ATTACHMENTS_BUCKET}
+      - COMPANY_DOCUMENTS_BUCKET=${COMPANY_DOCUMENTS_BUCKET}
+      - DEVICE_MANAGEMENT_URL=${DEVICE_MANAGEMENT_URL:-http://device-management:8080}
+      - AUTH_GATEWAY_URL=${AUTH_GATEWAY_URL:-http://auth-gateway:8080}
+      - FIAT_SCANNER_URL=${FIAT_SCANNER_URL:-http://scanner-subscription:8080}
+      - FIAT_SCANNER_API_KEY=${FIAT_SCANNER_API_KEY}
+      - FIAT_SCANNER_SECRET_KEY=${FIAT_SCANNER_SECRET_KEY}
     depends_on:
       - consul
-      - vault
       - postgres-api
     networks:
       - default
@@ -544,15 +582,21 @@ services:
     image: ghcr.io/opexdev/bc-gateway
     environment:
       - JAVA_OPTS=-Xmx256m -agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=*:5005
+      - SPRING_PROFILES_ACTIVE=${BC_GATEWAY_SPRING_PROFILES_ACTIVE:-}
+      - CONFIG_URL=${CONFIG_URL:-http://config:8080}
+      - KEYCLOAK_BASE_URL=${KEYCLOAK_BASE_URL:-http://keycloak:8080}
+      - OMNI_WALLET_URL=${OMNI_WALLET_URL:-http://api:8080}
+      - WALLET_URL=${WALLET_URL:-http://wallet:8080}
+      - SPRING_CLOUD_VAULT_ENABLED=${SPRING_CLOUD_VAULT_ENABLED:-true}
       - CONSUL_HOST=consul
       - KAFKA_IP_PORT=kafka-1:29092,kafka-2:29092,kafka-3:29092
       - DB_IP_PORT=postgres-bc-gateway
       - BACKEND_USER=${BACKEND_USER}
-      - VAULT_HOST=vault
+      - VAULT_HOST=${VAULT_HOST:-vault}
       - SWAGGER_AUTH_URL=$KEYCLOAK_FRONTEND_URL
-      - ADDRESS_EXP_TIME=100
-      - TOKEN_ISSUER_URL=${KC_ISSUER_URL}
-      - CUSTOM_MESSAGE_URL=${CUSTOM_MESSAGE_URL}
+      - ADDRESS_EXP_TIME=${ADDRESS_EXP_TIME}
+      - TOKEN_ISSUER_URL=${KC_ISSUER_URL:-http://keycloak:8080/realms/opex}
+      - CUSTOM_MESSAGE_URL=${CUSTOM_MESSAGE_URL:-http://config:8080/messages}
       - CUSTOM_MESSAGE_ENABLED=${CUSTOM_MESSAGE_ENABLED}
       - CUSTOM_USER_LANGUAGE_ENABLED=${CUSTOM_USER_LANGUAGE_ENABLED}
     depends_on:
@@ -560,7 +604,6 @@ services:
       - kafka-2
       - kafka-3
       - consul
-      - vault
       - postgres-bc-gateway
     networks:
       - default
@@ -573,10 +616,13 @@ services:
     image: ghcr.io/opexdev/otp
     environment:
       - JAVA_OPTS=-Xmx256m -agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=*:5005
+      - SPRING_PROFILES_ACTIVE=${OTP_SPRING_PROFILES_ACTIVE:-}
+      - KEYCLOAK_BASE_URL=${KEYCLOAK_BASE_URL:-http://keycloak:8080}
+      - SPRING_CLOUD_VAULT_ENABLED=${SPRING_CLOUD_VAULT_ENABLED:-true}
       - CONSUL_HOST=consul
       - DB_IP_PORT=postgres-otp
-      - DB_USER=${DB_USER:-opex}
-      - DB_PASS=${DB_PASS:-hiopex}
+      - VAULT_HOST=${VAULT_HOST:-vault}
+      - BACKEND_USER=${BACKEND_USER}
       - SMS_PROVIDER_URL=${SMS_PROVIDER_URL}
       - SMS_PROVIDER_API_KEY=${SMS_PROVIDER_API_KEY}
       - SMS_PROVIDER_TEMPLATE=${SMS_PROVIDER_TEMPLATE}
@@ -588,11 +634,13 @@ services:
       - SMTP_PROXY_HOST=${SMTP_PROXY_HOST}
       - SMTP_PROXY_PORT=${SMTP_PROXY_PORT}
       - SMTP_PROXY_ENABLED=${SMTP_PROXY_ENABLED}
-      - TOKEN_ISSUER_URL=${KC_ISSUER_URL}
+      - TOKEN_ISSUER_URL=${KC_ISSUER_URL:-http://keycloak:8080/realms/opex}
       - OTP_CODE_RESPONSE_ENABLED=${OTP_CODE_RESPONSE_ENABLED}
-      - CUSTOM_MESSAGE_URL=${CUSTOM_MESSAGE_URL}
+      - CUSTOM_MESSAGE_URL=${CUSTOM_MESSAGE_URL:-http://config:8080/messages}
       - CUSTOM_MESSAGE_ENABLED=${CUSTOM_MESSAGE_ENABLED}
       - CUSTOM_USER_LANGUAGE_ENABLED=${CUSTOM_USER_LANGUAGE_ENABLED}
+      - DEFAULT_SMS_PROVIDER=${DEFAULT_SMS_PROVIDER}
+      - APP_NAME=${APP_NAME}
     depends_on:
       - consul
       - postgres-otp
@@ -607,21 +655,29 @@ services:
     image: ghcr.io/opexdev/profile
     environment:
       - JAVA_OPTS=-Xmx256m -agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=*:5005
+      - SPRING_PROFILES_ACTIVE=${PROFILE_SPRING_PROFILES_ACTIVE:-}
+      - AUTH_GATEWAY_URL=${AUTH_GATEWAY_URL:-http://auth-gateway:8080}
+      - CONFIG_URL=${CONFIG_URL:-http://config:8080}
+      - KEYCLOAK_BASE_URL=${KEYCLOAK_BASE_URL:-http://keycloak:8080}
+      - KYC_URL=${KYC_URL:-http://kyc:8080/v2/admin/kyc/internal}
+      - OTP_URL=${OTP_URL:-http://otp:8080/v1}
+      - SPRING_CLOUD_VAULT_ENABLED=${SPRING_CLOUD_VAULT_ENABLED:-true}
       - CONSUL_HOST=consul
       - DB_IP_PORT=postgres-profile
       - KAFKA_IP_PORT=kafka-1:29092,kafka-2:29092,kafka-3:29092
       - BACKEND_USER=${BACKEND_USER}
-      - VAULT_HOST=vault
+      - VAULT_HOST=${VAULT_HOST:-vault}
       - SWAGGER_AUTH_URL=$KEYCLOAK_FRONTEND_URL
       - JIBIT_URL=${JIBIT_URL}
       - JIBIT_API_KEY=${JIBIT_API_KEY}
       - JIBIT_SECRET_KEY=${JIBIT_SECRET_KEY}
       - ADMIN_APPROVAL_PROFILE_COMPLETION_REQUEST=${ADMIN_APPROVAL_PROFILE_COMPLETION_REQUEST}
       - ADMIN_APPROVAL_BANK_ACCOUNT=${ADMIN_APPROVAL_BANK_ACCOUNT}
-      - TOKEN_ISSUER_URL=${KC_ISSUER_URL}
+      - TOKEN_ISSUER_URL=${KC_ISSUER_URL:-http://keycloak:8080/realms/opex}
       - MOBILE_IDENTITY_INQUIRY=${MOBILE_IDENTITY_INQUIRY}
       - PERSONAL_IDENTITY_INQUIRY=${PERSONAL_IDENTITY_INQUIRY}
-      - CUSTOM_MESSAGE_URL=${CUSTOM_MESSAGE_URL}
+      - BANK_ACCOUNT_INQUIRY=${BANK_ACCOUNT_INQUIRY}
+      - CUSTOM_MESSAGE_URL=${CUSTOM_MESSAGE_URL:-http://config:8080/messages}
       - CUSTOM_MESSAGE_ENABLED=${CUSTOM_MESSAGE_ENABLED}
       - CUSTOM_USER_LANGUAGE_ENABLED=${CUSTOM_USER_LANGUAGE_ENABLED}
     depends_on:
@@ -630,7 +686,6 @@ services:
       - kafka-3
       - consul
       - postgres-profile
-      - vault
     labels:
       collect_logs: "true"
     deploy:
@@ -640,15 +695,19 @@ services:
     image: ghcr.io/opexdev/device-management
     environment:
       - JAVA_OPTS=-Xmx256m -agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=*:5005
+      - SPRING_PROFILES_ACTIVE=${DEVICE_MANAGEMENT_SPRING_PROFILES_ACTIVE:-}
+      - CONFIG_URL=${CONFIG_URL:-http://config:8080}
+      - KEYCLOAK_BASE_URL=${KEYCLOAK_BASE_URL:-http://keycloak:8080}
+      - SPRING_CLOUD_VAULT_ENABLED=${SPRING_CLOUD_VAULT_ENABLED:-true}
       - CONSUL_HOST=consul
       - DB_USER=${DB_USER:-opex}
       - DB_PASS=${DB_PASS:-hiopex}
       - DB_IP_PORT=postgres-device-management
       - KAFKA_IP_PORT=kafka-1:29092,kafka-2:29092,kafka-3:29092
       - BACKEND_USER=${BACKEND_USER}
-      - VAULT_HOST=vault
+      - VAULT_HOST=${VAULT_HOST:-vault}
       - SWAGGER_AUTH_URL=$KEYCLOAK_FRONTEND_URL
-      - CUSTOM_MESSAGE_URL=${CUSTOM_MESSAGE_URL}
+      - CUSTOM_MESSAGE_URL=${CUSTOM_MESSAGE_URL:-http://config:8080/messages}
       - CUSTOM_MESSAGE_ENABLED=${CUSTOM_MESSAGE_ENABLED}
       - CUSTOM_USER_LANGUAGE_ENABLED=${CUSTOM_USER_LANGUAGE_ENABLED}
     depends_on:
@@ -657,7 +716,48 @@ services:
       - kafka-3
       - consul
       - postgres-device-management
-      - vault
+    labels:
+      collect_logs: "true"
+    networks:
+      - default
+    deploy:
+      restart_policy:
+        condition: on-failure
+  price-management:
+    image: ghcr.io/opexdev/price-management
+    environment:
+      - JAVA_OPTS=-Xmx256m -agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=*:5005
+      - SPRING_PROFILES_ACTIVE=${PRICE_MANAGEMENT_SPRING_PROFILES_ACTIVE:-}
+      - KEYCLOAK_BASE_URL=${KEYCLOAK_BASE_URL:-http://keycloak:8080}
+      - WALLET_URL=${WALLET_URL:-http://wallet:8080}
+      - SPRING_CLOUD_VAULT_ENABLED=${SPRING_CLOUD_VAULT_ENABLED:-true}
+      - CONSUL_HOST=consul
+      - DB_USER=${DB_USER:-opex}
+      - DB_PASS=${DB_PASS:-hiopex}
+      - DB_IP_PORT=postgres-price-management
+      - KAFKA_IP_PORT=kafka-1:29092,kafka-2:29092,kafka-3:29092
+      - BACKEND_USER=${BACKEND_USER}
+      - VAULT_HOST=${VAULT_HOST:-vault}
+      - SWAGGER_AUTH_URL=$KEYCLOAK_FRONTEND_URL
+      - CUSTOM_MESSAGE_URL=${CUSTOM_MESSAGE_URL:-http://config:8080/messages}
+      - CUSTOM_MESSAGE_ENABLED=${CUSTOM_MESSAGE_ENABLED}
+      - CUSTOM_USER_LANGUAGE_ENABLED=${CUSTOM_USER_LANGUAGE_ENABLED}
+      - PRICE_PROXY_URL=${PRICE_PROXY_URL}
+      - PRICE_PROXY_API_KEY=${PRICE_PROXY_API_KEY}
+      - PRICE_PROXY_SECRET_KEY=${PRICE_PROXY_SECRET_KEY}
+      - PRICE_UPDATE_INTERVAL=${PRICE_UPDATE_INTERVAL}
+      - MAX_PRICE_AGE_SECONDS=${MAX_PRICE_AGE_SECONDS}
+      - PRICE_OUTLIER_THRESHOLD_PERCENT=${PRICE_OUTLIER_THRESHOLD_PERCENT}
+      - PRICE_STALE_ALERT_AGE_SECONDS=${PRICE_STALE_ALERT_AGE_SECONDS}
+      - PRICE_FRESHNESS_CHECK_INTERVAL=${PRICE_FRESHNESS_CHECK_INTERVAL}
+      - PRICE_MANAGEMENT_NOTIFIER_BASE_URL=${PRICE_MANAGEMENT_NOTIFIER_BASE_URL}
+      - PRICE_MANAGEMENT_NOTIFIER_BOT_TOKEN=${PRICE_MANAGEMENT_NOTIFIER_BOT_TOKEN}
+      - PRICE_MANAGEMENT_NOTIFIER_CHAT_ID=${PRICE_MANAGEMENT_NOTIFIER_CHAT_ID}
+      - PRICE_MANAGEMENT_NOTIFIER_ENABLED=${PRICE_MANAGEMENT_NOTIFIER_ENABLED}
+    depends_on:
+      - consul
+      - postgres-price-management
+      - redis-cache
     labels:
       collect_logs: "true"
     networks:
@@ -703,6 +803,7 @@ volumes:
   auth-gateway-keys:
   profile-data:
   device-management-data:
+  price-management-data:
 networks:
   opex:
     external: true

@@ -7,8 +7,8 @@ import co.nilin.opex.wallet.app.dto.PaymentDepositRequest
 import co.nilin.opex.wallet.app.dto.PaymentDepositResponse
 import co.nilin.opex.wallet.core.inout.*
 import co.nilin.opex.wallet.core.model.*
-import co.nilin.opex.wallet.core.model.DepositType
 import co.nilin.opex.wallet.core.spi.*
+import co.nilin.opex.wallet.ports.kafka.listener.model.PersonType
 import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.stereotype.Service
@@ -28,6 +28,7 @@ class DepositService(
     private val depositEventSubmitter: DepositEventSubmitter,
     private val transferManager: TransferManager,
     private val currencyService: CurrencyServiceManager,
+    private val profileProxy: ProfileProxy,
     @Value("\${app.deposit.snapshot.enabled:true}")
     private val depositSnapshotEnabled: Boolean
 ) {
@@ -76,6 +77,9 @@ class DepositService(
             "deposit manually: $senderUuid to $receiverUuid on $symbol at ${LocalDateTime.now()}"
         )
 
+        if (depositPersister.existsByTransactionRef(request.ref))
+            throw OpexError.DuplicateDepositRef.exception()
+
         val gateway = currencyServiceV2
             .fetchCurrencyGateway(request.gatewayUuid, symbol)
             ?: throw OpexError.GatewayNotFount.exception()
@@ -90,7 +94,7 @@ class DepositService(
 
         walletOwnerManager.findWalletOwner(receiverUuid)
             ?.level
-            ?: walletOwnerManager.createWalletOwner(receiverUuid, "not set", "1").level
+            ?: walletOwnerManager.createWalletOwner(receiverUuid, "not set", PersonType.NATURAL.name).level
 
         return deposit(
             symbol = symbol,
@@ -104,7 +108,8 @@ class DepositService(
             attachment = request.attachment,
             depositType = DepositType.OFF_CHAIN,
             gatewayUuid = request.gatewayUuid,
-            transferMethod = TransferMethod.MANUALLY
+            transferMethod = TransferMethod.MANUALLY,
+            applicator = senderUuid
         )
     }
     // -------------------------------------------------------------------------
@@ -116,12 +121,35 @@ class DepositService(
         request: DepositWebhookRequest
     ): DepositWebhookResponse {
 
+        val sourceDescription = when {
+            !request.sourceIban.isNullOrBlank() -> "iban: ${request.sourceIban}"
+            !request.sourceDepositNumber.isNullOrBlank() -> "source: ${request.sourceDepositNumber}"
+            !request.externalIdentifier.isNullOrBlank() -> "payId: ${request.externalIdentifier}"
+            else -> null
+        }
         logger.info(
-            "New incoming deposit request : $ to ${request.externalIdentifier} on ${request.symbol} at ${LocalDateTime.now()}"
+            "New incoming deposit request : $ to $sourceDescription on ${request.symbol} at ${LocalDateTime.now()}"
         )
+        val receiverUuid = when {
 
-        val receiverUuid = walletOwnerManager.findWalletOwnerByExternalIdentifier(request.externalIdentifier)?.uuid
-            ?: throw OpexError.IdentifierNotFound.exception("Identifier ${request.externalIdentifier} not found")
+            !request.sourceIban.isNullOrBlank() -> profileProxy.findAccountOwner(iban = request.sourceIban)
+                ?: throw OpexError.IdentifierNotFound.exception(
+                    "Deposit IBAN ${request.sourceIban} not found"
+                )
+
+            !request.sourceDepositNumber.isNullOrBlank() -> profileProxy.findAccountOwner(request.sourceDepositNumber!!)
+                ?: throw OpexError.IdentifierNotFound.exception(
+                    "Deposit account ${request.sourceDepositNumber} not found"
+                )
+
+            !request.externalIdentifier.isNullOrBlank() -> walletOwnerManager.findWalletOwnerByExternalIdentifier(
+                request.externalIdentifier!!
+            )?.uuid ?: throw OpexError.IdentifierNotFound.exception(
+                "Identifier ${request.externalIdentifier} not found"
+            )
+
+            else -> throw OpexError.IdentifierNotFound.exception("Deposit identifier not found")
+        }
         //todo to have meaningful transfer labels in deposits section we have added BANK_DEPOSIT to cover sheba and account transfers in this service
         with(request) {
             deposit(
@@ -130,14 +158,14 @@ class DepositService(
                 receiverWalletType = WalletType.MAIN,
                 senderUuid = walletOwnerManager.systemUuid,
                 amount = amount,
-                description = "Transfer to $depositNumber at $date, payId: $externalIdentifier",
+                description = "Transfer to $destDepositNumber at $date, $sourceDescription",
                 transferRef = referenceNumber,
                 chain = null,
                 attachment = null,
                 depositType = DepositType.OFF_CHAIN,
                 gatewayUuid = null,
                 transferMethod = TransferMethod.BANK_DEPOSIT,
-                persistInvalidDeposit = false
+                applicator = null,
             )
         }
         return DepositWebhookResponse(request.referenceNumber, DepositStatus.DONE.name, false)
@@ -162,7 +190,7 @@ class DepositService(
         depositType: DepositType,
         gatewayUuid: String?,
         transferMethod: TransferMethod?,
-        persistInvalidDeposit: Boolean = true,
+        applicator: String?,
     ): TransferResult? {
 
         logger.info(
@@ -180,7 +208,8 @@ class DepositService(
             depositType = depositType,
             network = chain,
             attachment = attachment,
-            transferMethod = transferMethod
+            transferMethod = transferMethod,
+            applicator = applicator
         )
 
         val gatewayData = fetchDepositData(
@@ -202,14 +231,11 @@ class DepositService(
             depositCommand.status = DepositStatus.INVALID
         }
 
-        if (persistInvalidDeposit)
-            traceDepositService.saveDepositInNewTransaction(depositCommand)
-        else
-            depositPersister.persist(depositCommand)
-
         if (!isValid) {
+            traceDepositService.saveDepositInNewTransaction(depositCommand)
             return null
         }
+        depositPersister.persist(depositCommand)
 
         logger.info(
             "Going to charge wallet on a ${depositType.name} deposit event :" +
@@ -219,7 +245,7 @@ class DepositService(
         val (actualSenderUuid, transferCategory) =
             if (
                 senderUuid != null &&
-                depositType == co.nilin.opex.wallet.core.model.DepositType.OFF_CHAIN &&
+                depositType == DepositType.OFF_CHAIN &&
                 transferMethod == TransferMethod.MANUALLY
             ) {
                 senderUuid to TransferCategory.DEPOSIT_MANUALLY
@@ -271,7 +297,7 @@ class DepositService(
         return when (gateway) {
 
             is OnChainGatewayCommand -> {
-                depositCommand.depositType = co.nilin.opex.wallet.core.model.DepositType.ON_CHAIN
+                depositCommand.depositType = DepositType.ON_CHAIN
                 depositCommand.currency = gateway.currencySymbol!!
                 depositCommand.network = gateway.chain
 
@@ -284,7 +310,7 @@ class DepositService(
             }
 
             is OffChainGatewayCommand -> {
-                depositCommand.depositType = co.nilin.opex.wallet.core.model.DepositType.OFF_CHAIN
+                depositCommand.depositType = DepositType.OFF_CHAIN
                 depositCommand.currency = gateway.currencySymbol!!
                 depositCommand.network = null
                 depositCommand.transferMethod = gateway.transferMethod

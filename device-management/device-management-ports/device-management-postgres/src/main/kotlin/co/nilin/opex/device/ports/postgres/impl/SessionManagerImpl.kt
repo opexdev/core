@@ -1,6 +1,7 @@
 package co.nilin.opex.device.ports.postgres.impl
 
 
+import co.nilin.opex.device.core.data.DailyLoginStat
 import co.nilin.opex.device.core.data.Session
 import co.nilin.opex.device.core.data.SessionStatus
 import co.nilin.opex.device.core.data.SessionsRequest
@@ -26,11 +27,13 @@ class SessionManagerImpl(
     private val logger = LoggerFactory.getLogger(SessionManagerImpl::class.java)
 
     override suspend fun createOrUpdateSession(session: Session): Session? {
-        val newOrUpdatedSession = sessionRepository.findBySessionState(session.sessionState)
-            .awaitFirstOrNull()?.copy(
-                expireDate = session.expireDate,
-                status = SessionStatus.ACTIVE
-            ) ?: session.toModel()
+        val existingSession = sessionRepository.findBySessionState(session.sessionState).awaitFirstOrNull()
+        if (existingSession?.status == SessionStatus.TERMINATED) return existingSession.toDto()
+        val newOrUpdatedSession = existingSession?.copy(
+            expireDate = session.expireDate,
+            ipAddress = session.ipAddress ?: existingSession.ipAddress,
+            status = SessionStatus.ACTIVE
+        ) ?: session.toModel()
         sessionRepository.save(newOrUpdatedSession).awaitSingle()
         return newOrUpdatedSession.toDto()
     }
@@ -92,6 +95,10 @@ class SessionManagerImpl(
         sessionRepository.logoutAllUserSessionExceptCurrent(userId, currentSessionState).awaitFirstOrNull()
     }
 
+    override suspend fun logoutAllSessions(userId: String, before: LocalDateTime) {
+        sessionRepository.logoutAllSessions(userId, before).awaitSingle()
+    }
+
     override suspend fun markExpiredSessions(): Int {
         val now = LocalDateTime.now()
 //need an interval
@@ -108,5 +115,12 @@ class SessionManagerImpl(
 
         logger.info("Expired ${expiredSessions.size} sessions")
         return expiredSessions.size
+    }
+
+    override suspend fun countDailyLogins(from: LocalDateTime, to: LocalDateTime): List<DailyLoginStat> {
+        return sessionRepository.countDailyLogins(from, to)
+            .collectList()
+            .awaitFirstOrNull()
+            ?: emptyList()
     }
 }

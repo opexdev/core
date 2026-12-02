@@ -3,9 +3,11 @@ package co.nilin.opex.api.ports.binance.config
 import co.nilin.opex.api.core.spi.APIKeyFilter
 import co.nilin.opex.api.ports.binance.util.AudienceValidator
 import co.nilin.opex.common.security.ReactiveCustomJwtConverter
+import org.springframework.beans.factory.annotation.Qualifier
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
+import org.springframework.context.annotation.Primary
 import org.springframework.core.annotation.Order
 import org.springframework.http.HttpMethod
 import org.springframework.security.config.annotation.web.reactive.EnableWebFluxSecurity
@@ -28,6 +30,7 @@ class SecurityConfig(
     private val certUrl: String,
     @Value("\${app.auth.iss-url}")
     private val issUrl: String,
+    @Qualifier("keycloakWebClient") private val webClient: WebClient,
 ) {
     @Value("\${swagger.auth.enabled:false}")
     private var swaggerAuthEnabled: Boolean = false
@@ -66,6 +69,34 @@ class SecurityConfig(
 
     @Bean
     @Order(1)
+    fun preAuthSecurityChain(http: ServerHttpSecurity): SecurityWebFilterChain {
+        return http
+            .securityMatcher(
+                ServerWebExchangeMatchers.pathMatchers(
+                    "/opex/v1/oauth/protocol/openid-connect/token/resend-otp"
+                )
+            )
+            .csrf { it.disable() }
+            .authorizeExchange { it.anyExchange().authenticated() }
+            .oauth2ResourceServer { it.jwt { jwt -> jwt.jwtDecoder(preAuthJwtDecoder()) } }
+            .build()
+    }
+
+    // Reachable with either a full token or the restricted pre-auth token a
+    // must-change-password login hands out
+    @Bean
+    @Order(2)
+    fun changePasswordSecurityChain(http: ServerHttpSecurity): SecurityWebFilterChain {
+        return http
+            .securityMatcher(ServerWebExchangeMatchers.pathMatchers("/opex/v1/user/password/change/**"))
+            .csrf { it.disable() }
+            .authorizeExchange { it.anyExchange().authenticated() }
+            .oauth2ResourceServer { it.jwt { jwt -> jwt.jwtDecoder(changePasswordJwtDecoder()) } }
+            .build()
+    }
+
+    @Bean
+    @Order(3)
     fun apiSecurityFilterChain(http: ServerHttpSecurity): SecurityWebFilterChain {
 
         return http.csrf { it.disable() }
@@ -86,11 +117,24 @@ class SecurityConfig(
                     .pathMatchers(HttpMethod.DELETE, "/v3/order").hasAuthority("PERM_order:write")
 
                     // Opex endpoints
+                    .pathMatchers("/opex/v1/oauth/protocol/openid-connect/**").permitAll()
+                    .pathMatchers("/opex/v1/oauth.***").permitAll()
+                    .pathMatchers("/opex/v1/user/2fa/**").authenticated()
+                    .pathMatchers(HttpMethod.POST, "/opex/v1/user/password/force-change").permitAll()
+                    .pathMatchers("/opex/v1/user/password/**").authenticated()
+                    .pathMatchers("/opex/v1/user/public/**").permitAll()
+                    .pathMatchers("/opex/v1/user/update/**").permitAll()
                     .pathMatchers("/v1/deposit/webhook").permitAll()
+                    .pathMatchers("/v1/otc/").permitAll()
                     .pathMatchers("/opex/v1/admin/transactions/**").hasAnyAuthority("ROLE_monitoring", "ROLE_admin")
                     .pathMatchers("/opex/v1/storage/**").permitAll()
+                    .pathMatchers(HttpMethod.GET, "/opex/v1/referral/codes/commission-share-steps").permitAll()
+                    .pathMatchers("/opex/v1/referral/**").authenticated()
+                    .pathMatchers("/opex/v1/support/**").authenticated()
                     .pathMatchers("/opex/v1/web/config/**").permitAll()
+                    .pathMatchers("/opex/v1/app/config/**").permitAll()
                     .pathMatchers("/opex/v1/user-level/config/**").permitAll()
+                    .pathMatchers("/opex/v1/page-messages/**").permitAll()
                     .pathMatchers("/opex/v1/user/config/**").authenticated()
                     .pathMatchers("/opex/v1/admin/**").hasAuthority("ROLE_admin")
                     .pathMatchers("/opex/v1/deposit/**").hasAuthority("PERM_deposit:write")
@@ -107,6 +151,7 @@ class SecurityConfig(
                     .pathMatchers(HttpMethod.PUT, "/opex/v1/otc/rate").hasAnyAuthority("ROLE_admin", "ROLE_rate_bot")
                     .pathMatchers(HttpMethod.GET, "/opex/v1/otc/**").permitAll()
                     .pathMatchers("/opex/v1/otc/**").hasAuthority("ROLE_admin")
+                    .pathMatchers("/opex/v1/company").authenticated()
                     .pathMatchers(HttpMethod.GET, "/opex/v1/bank-account").authenticated()
                     .pathMatchers("/opex/v1/bank-account/**").hasAuthority("PERM_bank_account:write")
                     .anyExchange().authenticated()
@@ -118,6 +163,7 @@ class SecurityConfig(
 
     @Bean
     @Throws(Exception::class)
+    @Primary
     fun reactiveJwtDecoder(): ReactiveJwtDecoder? {
         val decoder = NimbusReactiveJwtDecoder.withJwkSetUri(certUrl)
             .webClient(WebClient.create())
@@ -129,6 +175,50 @@ class SecurityConfig(
                 "web-app",
                 "android-app",
                 "opex-api-key"
+            )
+        )
+        decoder.setJwtValidator(
+            DelegatingOAuth2TokenValidator(
+                issuerValidator,
+                audienceValidator
+            )
+        )
+        return decoder
+    }
+
+    @Bean("changePasswordJwtDecoder")
+    @Throws(Exception::class)
+    fun changePasswordJwtDecoder(): ReactiveJwtDecoder {
+        val decoder = NimbusReactiveJwtDecoder.withJwkSetUri(certUrl)
+            .webClient(webClient)
+            .build()
+        decoder.setJwtValidator(
+            DelegatingOAuth2TokenValidator(
+                JwtValidators.createDefaultWithIssuer(issUrl),
+                AudienceValidator(
+                    setOf(
+                        "ios-app",
+                        "web-app",
+                        "android-app",
+                        "opex-api-key",
+                        "pre-auth-client",
+                    )
+                )
+            )
+        )
+        return decoder
+    }
+
+    @Bean("preAuthJwtDecoder")
+    @Throws(Exception::class)
+    fun preAuthJwtDecoder(): ReactiveJwtDecoder? {
+        val decoder = NimbusReactiveJwtDecoder.withJwkSetUri(certUrl)
+            .webClient(webClient)
+            .build()
+        val issuerValidator = JwtValidators.createDefaultWithIssuer(issUrl)
+        val audienceValidator = AudienceValidator(
+            setOf(
+                "pre-auth-client",
             )
         )
         decoder.setJwtValidator(

@@ -43,6 +43,7 @@ Security: Public endpoint. No Bearer token is required.
         @Parameter(name = "key", description = "Storage object key.", required = true)
         @RequestParam("key") key: String
     ): ResponseEntity<ByteArray> {
+
         return storageProxy.publicDownload(bucket, key)
     }
 

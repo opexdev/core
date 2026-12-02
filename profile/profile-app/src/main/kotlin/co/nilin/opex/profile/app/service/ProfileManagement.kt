@@ -2,6 +2,9 @@ package co.nilin.opex.profile.app.service
 
 
 import co.nilin.opex.common.OpexError
+import co.nilin.opex.profile.app.dto.ApproveNaturalAccountRequest
+import co.nilin.opex.profile.app.dto.NaturalAccountAvailabilityRequest
+import co.nilin.opex.profile.app.dto.RegisterNaturalAccountRequest
 import co.nilin.opex.profile.core.data.event.KycLevelUpdatedEvent
 import co.nilin.opex.profile.core.data.event.ProfileUpdatedEvent
 import co.nilin.opex.profile.core.data.event.UserCreatedEvent
@@ -13,7 +16,7 @@ import co.nilin.opex.profile.core.data.profile.*
 import co.nilin.opex.profile.core.spi.*
 import co.nilin.opex.profile.core.utils.handleComparativeError
 import co.nilin.opex.profile.core.utils.handleShahkarError
-import co.nilin.opex.utility.error.data.OpexException
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.reactive.awaitFirst
 import org.slf4j.LoggerFactory
@@ -52,11 +55,66 @@ class ProfileManagement(
                     status = ProfileStatus.CREATED,
                     createDate = LocalDateTime.now(),
                     lastUpdateDate = LocalDateTime.now(),
-                    creator = "system",
-                    kycLevel = KycLevel.LEVEL_1
+                    applicator = "system",
+                    kycLevel = KycLevel.LEVEL_1,
+                    personType = personType
                 )
             )
         }
+    }
+
+    suspend fun ensureNaturalAccountAvailable(request: NaturalAccountAvailabilityRequest) {
+        if (request.nationalCode.isBlank())
+            throw OpexError.InvalidRequestBody.exception("Missing required fields: nationalCode")
+        if (request.email.isNullOrBlank() && request.mobile.isNullOrBlank())
+            throw OpexError.InvalidRequestBody.exception("At least one of email or mobile must be provided")
+
+        profilePersister.ensureNaturalAccountAvailable(
+            NaturalAccountAvailability(request.nationalCode, request.email, request.mobile)
+        )
+    }
+
+
+    suspend fun registerNaturalAccount(request: RegisterNaturalAccountRequest, applicator: String): Profile {
+        return profilePersister.registerNaturalAccount(
+            NaturalAccountRegistration(
+                uuid = request.uuid,
+                firstName = request.firstName,
+                lastName = request.lastName,
+                nationalCode = request.nationalCode,
+                email = request.email,
+                mobile = request.mobile,
+                nationality = request.nationality,
+                gender = request.gender,
+                birthDate = request.birthDate,
+                address = request.address,
+                telephone = request.telephone,
+                postalCode = request.postalCode
+            ),
+            applicator
+        )
+    }
+
+
+    suspend fun approveNaturalAccount(
+        userId: String,
+        request: ApproveNaturalAccountRequest,
+        applicator: String
+    ): Profile {
+        val profile = profilePersister.approveNaturalAccount(
+            userId,
+            NaturalAccountApproval(
+                mobileIdentityMatch = request.mobileIdentityMatch,
+                personalIdentityMatch = request.personalIdentityMatch
+            ),
+            applicator
+        )
+
+        kycLevelUpdatedPublisher.publish(
+            KycLevelUpdatedEvent(userId, KycLevel.LEVEL_2, LocalDateTime.now())
+        )
+
+        return profile
     }
 
     suspend fun getAllProfiles(profileRequest: ProfileRequest): List<Profile> {
@@ -132,18 +190,34 @@ class ProfileManagement(
 
         val isIranian = request.nationality == NationalityType.IRANIAN
 
-        val shahkarResponse = if (isIranian && mobileIdentityEnabled) {
-            inquiryProxy.getShahkarInquiryResult(request.identifier, profile.mobile!!)
-        } else null
+        val shahkarRequested = isIranian && mobileIdentityEnabled
+        val comparativeRequested = isIranian && personalIdentityEnabled
 
-        val comparativeResponse = if (isIranian && personalIdentityEnabled) {
-            inquiryProxy.getComparativeInquiryResult(
-                request.identifier,
-                request.birthDate,
-                request.firstName,
-                request.lastName
-            )
-        } else null
+        // A provider that could not answer — timeout, refused connection, 5xx, 429 — is a problem
+        // on their side, not a verdict on the user, so it comes back null instead of throwing and
+        // falls back to an admin below. Anything the provider does answer is judged as before.
+        val shahkarResponse = if (shahkarRequested)
+            callInquiry { inquiryProxy.getShahkarInquiryResult(request.identifier, profile.mobile!!) }
+        else null
+
+        val comparativeResponse = if (comparativeRequested)
+            callInquiry {
+                inquiryProxy.getComparativeInquiryResult(
+                    request.identifier,
+                    request.birthDate,
+                    request.firstName,
+                    request.lastName
+                )
+            }
+        else null
+
+        val inquiryUnavailable = (shahkarRequested && shahkarResponse == null) ||
+                (comparativeRequested && comparativeResponse == null)
+
+        // With no admin to fall back on there is nothing that could verify this profile, and
+        // auto-approving an unverified profile is not an option. Fail before anything is written.
+        if (inquiryUnavailable && !isAdminApprovalRequired)
+            throw OpexError.InquiryServiceUnavailable.exception()
 
         val isMobileIdentityMatch = shahkarResponse?.let {
             !it.isError() && it.matched == true
@@ -166,28 +240,39 @@ class ProfileManagement(
             )
         )
 
-        try {
-            validateInquiryResponses(shahkarResponse, comparativeResponse)
-        } catch (e: OpexException) {
-            if (!isAdminApprovalRequired ||
-                (e.error != OpexError.ShahkarInquiryError && e.error != OpexError.ComparativeInquiryError)
-            ) throw e
-        }
+        // Anything the provider answered against the user stops here, including an error code we
+        // have not mapped yet. An admin is only a fallback for a provider that never answered.
+        validateInquiryResponses(shahkarResponse, comparativeResponse)
 
-        val shahkarRequested = isIranian && mobileIdentityEnabled
-        val comparativeRequested = isIranian && personalIdentityEnabled
-
-        val shahkarOk = !shahkarRequested || (shahkarResponse != null && !shahkarResponse.isError())
-        val comparativeOk = !comparativeRequested || (comparativeResponse != null && !comparativeResponse.isError())
+        // A response that survived validation passed, so only an unavailable inquiry is left
+        val shahkarOk = !shahkarRequested || shahkarResponse != null
+        val comparativeOk = !comparativeRequested || comparativeResponse != null
 
         val allRequestedInquiriesOk = shahkarOk && comparativeOk
         val anyInquiryRequested = shahkarRequested || comparativeRequested
 
         return when {
             !isAdminApprovalRequired -> approveProfileAutomatically(userId, completedProfile)
-            isAdminApprovalRequired && !anyInquiryRequested -> requestAdminApproval(userId)
-            isAdminApprovalRequired && allRequestedInquiriesOk -> approveProfileAutomatically(userId, completedProfile)
-            else -> requestAdminApproval(userId) // At least one active inquiry has failed.
+            !anyInquiryRequested -> requestAdminApproval(userId)
+            allRequestedInquiriesOk -> approveProfileAutomatically(userId, completedProfile)
+            else -> requestAdminApproval(userId) // An active inquiry could not be reached.
+        }
+    }
+
+    /**
+     * Runs an inquiry and returns null when the provider never answered. Only the call itself is
+     * wrapped: the proxy raises [OpexError.InquiryServiceUnavailable] for a server-side failure and
+     * transport errors for a timeout, while an answer about the user comes back as a response and
+     * is judged by [validateInquiryResponses].
+     */
+    private suspend fun <T> callInquiry(block: suspend () -> T): T? {
+        return try {
+            block()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            logger.warn("Inquiry provider did not answer: ${e.javaClass.simpleName} ${e.message}")
+            null
         }
     }
 
@@ -195,12 +280,12 @@ class ProfileManagement(
         kycLevelUpdatedPublisher.publish(
             KycLevelUpdatedEvent(userId, KycLevel.LEVEL_2, LocalDateTime.now())
         )
-        return profilePersister.updateStatus(userId, ProfileStatus.SYSTEM_APPROVED)
+        return profilePersister.updateStatus(userId, ProfileStatus.SYSTEM_APPROVED, applicator = "system")
     }
 
     private suspend fun requestAdminApproval(userId: String): Profile {
         saveProfileApprovalRequest(userId)
-        return profilePersister.updateStatus(userId, ProfileStatus.PENDING_ADMIN_APPROVAL)
+        return profilePersister.updateStatus(userId, ProfileStatus.PENDING_ADMIN_APPROVAL, applicator = "system")
     }
 
     suspend fun updateProfile(

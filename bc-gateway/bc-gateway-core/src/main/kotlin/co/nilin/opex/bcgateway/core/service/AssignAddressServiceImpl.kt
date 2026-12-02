@@ -30,8 +30,6 @@ open class AssignAddressServiceImpl(
     @Transactional
     override suspend fun assignAddress(user: String, currency: String, gatewayUuid: String): List<AssignedAddress> {
 
-        addressLifeTime = 7200
-
         val requestedGateway = currencyHandler.fetchOnChainGateway(currency = currency, gatewayUuid = gatewayUuid)
             ?: throw OpexError.CurrencyNotFound.exception()
 
@@ -48,7 +46,7 @@ open class AssignAddressServiceImpl(
             if (assigned != null) {
                 result.add(assigned)
             } else {
-                val reservedAddress = reservedAddressHandler.peekReservedAddress(addressType)
+                val reservedAddress = reservedAddressHandler.claimNext(addressType)
                 if (reservedAddress != null) {
                     val newAssigned = AssignedAddress(
                         user,
@@ -63,7 +61,6 @@ open class AssignAddressServiceImpl(
                         AddressStatus.Assigned,
                         null
                     )
-                    reservedAddressHandler.remove(reservedAddress)
                     result.add(newAssigned)
                 } else {
                     logger.info("No reserved address available for $addressType")

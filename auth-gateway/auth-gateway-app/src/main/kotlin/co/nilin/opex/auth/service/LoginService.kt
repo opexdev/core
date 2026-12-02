@@ -22,95 +22,157 @@ class LoginService(
     private val googleProxy: GoogleProxy,
     private val captchaProxy: CaptchaProxy,
     private val authEventProducer: AuthEventProducer,
+    private val tempTokenService: TempTokenService,
+    private val otpResendService: OtpResendService,
     @Value("\${app.pre-auth-client-secret}")
     private val preAuthClientSecretKey: String,
+    @Value("\${app.name}")
+    private val appName: String,
 ) {
     private val logger by LoggerDelegate()
 
     private val PRE_AUTH_CLIENT_ID = "pre-auth-client"
 
     suspend fun requestGetToken(request: PasswordFlowTokenRequest): TokenResponse {
-        captchaProxy.validateCaptcha(
+        val captchaAcceptedAt = captchaProxy.validateCaptcha(
             request.captchaCode,
             request.captchaType ?: CaptchaType.INTERNAL
         )
-        val username = Username.create(request.username)
-        val user =
-            keycloakProxy.findUserByUsername(username) ?: throw OpexError.UsernameOrPasswordIsIncorrect.exception()
-        val otpTypes = (user.attributes?.get(Attributes.OTP)?.get(0) ?: OTPType.NONE.name).split(",")
 
-        if (otpTypes.contains(OTPType.NONE.name)) {
+        val username = Username.create(request.username)
+        val user = keycloakProxy.findUserByUsername(username)
+            ?: throw OpexError.UsernameOrPasswordIsIncorrect.exception()
+
+        val otpType = user.attributes?.get(Attributes.OTP)?.firstOrNull()
+            ?.let { runCatching { OTPType.valueOf(it) }.getOrNull() }
+            ?: OTPType.NONE
+
+        if (user.mustChangePassword && otpType == OTPType.NONE) {
+            keycloakProxy.checkUserCredentials(user, request.password)
+            return TokenResponse(
+                token = changePasswordToken(user.id),
+                otpReceiver = null,
+                otpCode = null,
+                mustChangePassword = true
+            )
+        }
+
+        if (otpType == OTPType.NONE) {
             val token = keycloakProxy.getUserToken(
                 username,
                 request.password,
                 request.clientId,
                 request.clientSecret
             ).apply { if (!request.rememberMe) refreshToken = null }
+
             sendLoginEvent(user.id, token.sessionState, request, token.expiresIn)
             return TokenResponse(token, null, null)
         }
 
         keycloakProxy.checkUserCredentials(user, request.password)
 
-        val token = keycloakProxy.getUserToken(
-            username,
-            request.password,
-            PRE_AUTH_CLIENT_ID,
-            preAuthClientSecretKey,
-        ).apply {
-            refreshToken = null
-            refreshExpiresIn = 0
+        val token = preAuthToken(username, request.password)
+
+        return when (otpType) {
+            OTPType.EMAIL, OTPType.SMS -> {
+                val destination = when (otpType) {
+                    OTPType.EMAIL -> user.email
+                    OTPType.SMS -> user.mobile
+                    else -> null
+                } ?: throw OpexError.BadRequest.exception()
+
+                val receiver = OTPReceiver(destination, otpType)
+                val resendToken = otpResendService.issue(OTPAction.LOGIN, receiver, captchaAcceptedAt, user.id)
+                val res = otpProxy.requestOTP(destination, listOf(receiver), OTPAction.LOGIN)
+
+                TokenResponse(
+                    token = token,
+                    otpReceiver = RequiredOTP(otpType, destination),
+                    otpCode = res.otp,
+                    mustChangePassword = user.mustChangePassword,
+                    resendToken = resendToken,
+                )
+            }
+
+            OTPType.TOTP -> {
+                TokenResponse(
+                    token = token,
+                    otpReceiver = RequiredOTP(OTPType.TOTP, user.totpLabel(appName)),
+                    otpCode = null,
+                    mustChangePassword = user.mustChangePassword
+                )
+            }
+
+            OTPType.NONE -> throw OpexError.InvalidOTPType.exception()
         }
-
-
-        val usernameType = username.type.otpType
-        if (!otpTypes.contains((usernameType.name))) throw OpexError.OTPCannotBeRequested.exception()
-        val requiredOtpTypes = listOf(OTPReceiver(username.value, usernameType))
-        val res = otpProxy.requestOTP(username.value, requiredOtpTypes)
-        val receiver = when (usernameType) {
-            OTPType.EMAIL -> user.email
-            OTPType.SMS -> user.mobile
-            else -> null
-        }
-
-
-
-        return TokenResponse(token, RequiredOTP(usernameType, receiver), res.otp)
     }
 
-    suspend fun resendLoginOtp(request: ResendOtpRequest, uuid: String): ResendOtpResponse {
+    suspend fun resendLoginOtp(request: ResendOtpRequest,uuid: String): ResendOtpResponse {
+        if (request.resendToken.isBlank()) throw OpexError.CaptchaRequired.exception()
         val username = Username.create(request.username)
-        val usernameType = username.type.otpType
-        val user = keycloakProxy.findUserByUsername(username) ?: throw OpexError.UserNotFound.exception()
+        val user = keycloakProxy.findUserByUsername(username)
+            ?: throw OpexError.UserNotFound.exception()
         if (user.id != uuid) throw OpexError.UnAuthorized.exception()
-        val requiredOtpTypes = listOf(OTPReceiver(username.value, usernameType))
-        val res = otpProxy.requestOTP(request.username, requiredOtpTypes)
-        val receiver = when (usernameType) {
+
+        val otpType = user.currentOtpMethod
+        val destination = when (otpType) {
             OTPType.EMAIL -> user.email
             OTPType.SMS -> user.mobile
             else -> null
+        } ?: throw OpexError.CaptchaRequired.exception()
+
+        val receiver = OTPReceiver(destination, otpType)
+        return otpResendService.resend(OTPAction.LOGIN, receiver, request.resendToken, user.id) {
+            val res = otpProxy.requestOTP(destination, listOf(receiver), OTPAction.LOGIN)
+            ResendOtpResponse(otpReceiver = RequiredOTP(otpType, destination), otpCode = res.otp)
         }
-        return ResendOtpResponse(RequiredOTP(usernameType, receiver), res.otp)
-
     }
-
 
     suspend fun confirmGetToken(request: ConfirmPasswordFlowTokenRequest): TokenResponse {
         val username = Username.create(request.username)
-        val otpRequest = OTPVerifyRequest(username.value, listOf(OTPCode(request.otp, username.type.otpType)))
-        val otpResult = otpProxy.verifyOTP(otpRequest)
-        if (!otpResult.result) {
-            when (otpResult.type) {
-                OTPResultType.EXPIRED -> throw OpexError.ExpiredOTP.exception()
-                else -> throw OpexError.InvalidOTP.exception()
+        val user = keycloakProxy.findUserByUsername(username)
+            ?: throw OpexError.UserNotFound.exception()
+
+        when (val otpType = user.currentOtpMethod) {
+            OTPType.EMAIL, OTPType.SMS -> {
+                val destination = when (otpType) {
+                    OTPType.EMAIL -> user.email
+                    OTPType.SMS -> user.mobile
+                    else -> null
+                } ?: throw OpexError.BadRequest.exception()
+
+                val otpRequest = OTPVerifyRequest(
+                    userId = destination,
+                    otpCodes = listOf(OTPCode(request.otp, otpType))
+                )
+                val otpResult = otpProxy.verifyOTP(otpRequest)
+
+                if (!otpResult.result) {
+                    throw when (otpResult.type) {
+                        OTPResultType.EXPIRED -> OpexError.ExpiredOTP.exception()
+                        else -> OpexError.InvalidOTP.exception()
+                    }
+                }
             }
+
+            OTPType.TOTP -> {
+                val totpResult = otpProxy.verifyTOTP(userId = user.id, code = request.otp)
+                if (!totpResult.result) {
+                    throw OpexError.InvalidTOTPCode.exception()
+                }
+            }
+
+            OTPType.NONE -> throw OpexError.InvalidOTPType.exception()
         }
 
-//        val token = keycloakProxy.exchangeUserToken(
-//            request.token, request.clientId,
-//            request.clientSecret,
-//            request.clientId
-//        ).apply { if (!request.rememberMe) refreshToken = null }
+        if (user.mustChangePassword)
+            return TokenResponse(
+                token = changePasswordToken(user.id),
+                otpReceiver = null,
+                otpCode = null,
+                mustChangePassword = true
+            )
+
         val token = keycloakProxy.getClientBTokenWithBootstrap(
             bootstrapToken = request.token,
             clientId = request.clientId,
@@ -122,6 +184,36 @@ class LoginService(
 
         return TokenResponse(token, null, null)
     }
+
+    private fun changePasswordToken(userId: String) = Token(
+        accessToken = tempTokenService.generateToken(userId, OTPAction.FORCE_CHANGE_PASSWORD),
+        expiresIn = TempTokenService.ACTION_TOKEN_LIFETIME_SECONDS.toInt(),
+        refreshExpiresIn = 0,
+        refreshToken = null,
+        tokenType = "Bearer",
+        notBeforePolicy = null,
+        sessionState = null,
+        scope = null
+    )
+
+    private suspend fun preAuthToken(username: Username, password: String): Token {
+        return keycloakProxy.getUserToken(
+            username,
+            password,
+            PRE_AUTH_CLIENT_ID,
+            preAuthClientSecretKey
+        ).apply {
+            refreshToken = null
+            refreshExpiresIn = 0
+        }
+    }
+
+    // --- Helper Extension ---
+    private val KeycloakUser.currentOtpMethod: OTPType
+        get() = attributes?.get(Attributes.OTP)
+            ?.firstOrNull()
+            ?.let { runCatching { OTPType.valueOf(it) }.getOrNull() }
+            ?: OTPType.NONE
 
     suspend fun getToken(tokenRequest: ExternalIdpTokenRequest): TokenResponse {
         val idToken = tokenRequest.idToken
@@ -146,16 +238,28 @@ class LoginService(
         return TokenResponse(token, null, null)
     }
 
-    private fun sendLoginEvent(userId: String, sessionState: String?, request: Device, expiresIn: Int) {
+    private fun sendLoginEvent(
+        userId: String,
+        sessionState: String?,
+        request: Device,
+        expiresIn: Int
+    ) {
         authEventProducer.send(
             LoginEvent(
-                userId,
-                sessionState,
-                request.deviceUuid,
-                request.appVersion,
-                request.osVersion,
-                LocalDateTime.now().plusSeconds(expiresIn.toLong()),
-                request.os
+                uuid = userId,
+                deviceUuid = request.deviceUuid,
+                appVersion = request.appVersion,
+                osVersion = request.osVersion,
+                pushToken = request.pushToken,
+                os = request.os,
+                brand = request.brand,
+                model = request.model,
+                platform = request.platform,
+                agent = request.agent,
+                buildNumber = request.buildNumber,
+                ipAddress = request.ipAddress,
+                sessionId = sessionState ?: "",
+                expireDate = LocalDateTime.now().plusSeconds(expiresIn.toLong())
             )
         )
     }

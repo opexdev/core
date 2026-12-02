@@ -36,9 +36,39 @@ services:
   postgres-otp:
     ports:
       - "127.0.0.1:5462:5432"
+  postgres-accountant:
+    ports:
+      - "5432:5432"
+  postgres-eventlog:
+    ports:
+      - "5433:5432"
+  postgres-auth:
+    ports:
+      - "5434:5432"
+  postgres-wallet:
+    ports:
+      - "5435:5432"
+  postgres-api:
+    ports:
+      - "5436:5432"
   postgres-market:
     ports:
-      - "127.0.0.1:5438:5432"
+      - "5438:5432"
+  postgres-bc-gateway:
+    ports:
+      - "5437:5432"
+  postgres-matching-gateway:
+    ports:
+      - "5439:5432"
+  postgres-profile:
+    ports:
+      - "5440:5432"
+  postgres-device-management:
+    ports:
+      - "5441:5432"
+  postgres-price-management:
+    ports:
+      - "5442:5432"
   accountant:
     ports:
       - "127.0.0.1:8089:8080"
@@ -86,6 +116,10 @@ services:
     ports:
       - "0.0.0.0:8099:8080"
       - "127.0.0.1:1057:5005"
+  price-management:
+    ports:
+      - "0.0.0.0:8101:8080"
+      - "127.0.0.1:1058:5005"
   swagger-docs:
     ports:
       - "0.0.0.0:8110:8080"

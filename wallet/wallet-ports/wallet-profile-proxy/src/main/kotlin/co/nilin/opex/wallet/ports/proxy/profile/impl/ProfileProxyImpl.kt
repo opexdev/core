@@ -3,16 +3,19 @@ package co.nilin.opex.wallet.ports.proxy.profile.impl
 import co.nilin.opex.wallet.core.inout.profile.Profile
 import co.nilin.opex.wallet.core.spi.ProfileProxy
 import kotlinx.coroutines.reactive.awaitFirst
+import kotlinx.coroutines.reactive.awaitFirstOrNull
+import org.springframework.beans.factory.annotation.Qualifier
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.http.HttpHeaders
 import org.springframework.http.MediaType
 import org.springframework.stereotype.Component
 import org.springframework.web.reactive.function.client.WebClient
 import org.springframework.web.reactive.function.client.awaitBody
+import org.springframework.web.util.UriComponentsBuilder
 import java.net.URI
 
 @Component
-class ProfileProxyImpl(private val webClient: WebClient) : ProfileProxy {
+class ProfileProxyImpl(@Qualifier("nlbWebClient") private val webClient: WebClient) : ProfileProxy {
 
     @Value("\${app.profile.url}")
     private lateinit var baseUrl: String
@@ -48,5 +51,23 @@ class ProfileProxyImpl(private val webClient: WebClient) : ProfileProxy {
             .onStatus({ it.isError }, { it.createException() })
             .bodyToMono(Boolean::class.java)
             .awaitFirst()
+    }
+
+    override suspend fun findAccountOwner(accountNumber: String?, iban: String?): String? {
+        val uri = UriComponentsBuilder.fromUriString("$baseUrl/bank-account/owner")
+            .apply {
+                accountNumber?.takeIf { it.isNotBlank() }?.let { queryParam("accountNumber", it) }
+                iban?.takeIf { it.isNotBlank() }?.let { queryParam("iban", it) }
+            }
+            .build()
+            .encode()
+            .toUri()
+        return webClient.get()
+            .uri(uri)
+            .header(HttpHeaders.ACCEPT, MediaType.APPLICATION_JSON_VALUE)
+            .retrieve()
+            .onStatus({ it.isError }, { it.createException() })
+            .bodyToMono(String::class.java)
+            .awaitFirstOrNull()
     }
 }

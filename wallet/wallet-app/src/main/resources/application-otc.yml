@@ -26,18 +26,18 @@ spring:
   #    consumer:
   #      group-id: wallet
   r2dbc:
-    url: r2dbc:postgresql://${DB_IP_PORT:localhost}/opex
+    url: r2dbc:postgresql://${DB_IP_PORT:localhost}/${DB_NAME:opex}
     username: ${dbusername:opex}
     password: ${dbpassword:hiopex}
     initialization-mode: always
   datasource:
-    url: jdbc:postgresql://${DB_IP_PORT:localhost}/opex
+    url: jdbc:postgresql://${DB_IP_PORT:localhost}/${DB_NAME:opex}
     username: ${dbusername:opex}
     password: ${dbpassword:hiopex}
   cache:
     type: redis
   redis:
-    host: redis-cache
+    host: ${REDIS_HOST:redis-cache}
     port: 6379
   cloud:
     bootstrap:
@@ -76,8 +76,6 @@ spring:
   #        healthCheckInterval: 20s
   #        prefer-ip-address: true
 
-  config:
-    import: vault://secret/${spring.application.name}
 app:
   auth:
     url: ${AUTH_URL}
@@ -95,17 +93,17 @@ app:
       enabled: ${BACKUP_ENABLED_GOOGLE_DRIVE:false}
       folder: ${DRIVE_FOLDER_ID:-}
   bc-gateway:
-    url: http://bc-gateway:8080
+    url: ${BC_GATEWAY_URL:http://bc-gateway:8080}
   market:
-    url: http://market:8080
+    url: ${MARKET_URL:http://market:8080}
   accountant:
-    url: http://accountant:8080
+    url: ${ACCOUNTANT_URL:http://accountant:8080}
   otp:
-    url: http://opex-otp:8080/v1
+    url: ${OTP_URL:http://opex-otp:8080/v1}
   profile:
-    url: http://profile:8080
+    url: ${PROFILE_URL:http://profile:8080}
   storage:
-    url: http://storage:8080
+    url: ${STORAGE_URL:http://storage:8080}
   reserved-transfer:
     life-time: 15 #minutes
   zone-offset: +03:30
@@ -132,3 +130,9 @@ logging:
     org.hibernate.SQL: DEBUG
     logging.level.org.hibernate.type.descriptor.sql.BasicBinder: TRACE
 swagger.authUrl: ${SWAGGER_AUTH_URL:https://api.opex.dev/auth}/realms/opex/protocol/openid-connect/token
+---
+spring:
+  config:
+    activate:
+      on-profile: '!no-vault'
+    import: optional:vault://secret/${spring.application.name}

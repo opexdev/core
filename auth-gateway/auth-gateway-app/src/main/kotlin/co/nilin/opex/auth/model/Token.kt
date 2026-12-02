@@ -1,6 +1,7 @@
 package co.nilin.opex.auth.model
 
 import co.nilin.opex.auth.data.Device
+import com.fasterxml.jackson.annotation.JsonInclude
 import com.fasterxml.jackson.annotation.JsonProperty
 
 data class PasswordFlowTokenRequest(
@@ -24,7 +25,8 @@ data class ConfirmPasswordFlowTokenRequest(
 
 data class ResendOtpRequest(
     val username: String,
-    val clientId: String
+    val clientId: String,
+    val resendToken: String,
 )
 
 
@@ -70,9 +72,12 @@ data class Token(
 
 data class TokenResponse(
     val token: Token?,
-    val otp: RequiredOTP?,
+    val otpReceiver: RequiredOTP?,
     //TODO IMPORTANT: remove in production
     val otpCode: String?,
+    val mustChangePassword: Boolean = false,
+    @get:JsonInclude(JsonInclude.Include.NON_NULL)
+    val resendToken: String? = null,
 )
 
 data class RequiredOTP(
@@ -81,7 +86,7 @@ data class RequiredOTP(
 )
 
 data class ResendOtpResponse(
-    val otp: RequiredOTP?,
+    val otpReceiver: RequiredOTP?,
     //TODO IMPORTANT: remove in production
     val otpCode: String?,
 )

@@ -103,7 +103,7 @@ class FinancialActionPersisterImpl(
                 faRetryRepository.scheduleNext(
                     id!!,
                     retries + 1,
-                    LocalDateTime.now().plusSeconds(retries * delayMultiplier * delaySeconds),
+                    LocalDateTime.now().plusSeconds((retries + 1L) * delayMultiplier * delaySeconds),
                     giveUp
                 ).awaitSingleOrNull()
 
@@ -129,6 +129,10 @@ class FinancialActionPersisterImpl(
 
     override suspend fun retrySuccessful(financialAction: FinancialAction) {
         faRetryRepository.updateResolvedTrue(financialAction.id!!).awaitSingleOrNull()
+    }
+
+    override suspend fun archiveProcessedActions(before: LocalDateTime, limit: Int): Int {
+        return (repository.archiveProcessedActions(before, limit).awaitSingleOrNull() ?: 0).toInt()
     }
 
     override suspend fun updateStatus(faUuid: String, status: FinancialActionStatus) {
