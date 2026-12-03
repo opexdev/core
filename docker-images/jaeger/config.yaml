@@ -1,0 +1,54 @@
+# Jaeger v2 — receives traces over OTLP, stores them in Badger (local disk), serves the UI.
+# Jaeger v2 is built on the OpenTelemetry Collector, so this file has the usual collector layout.
+#
+#   opex JVM services ──OTLP/HTTP :4318──▶ jaeger ──▶ Badger (/badger) ◀── UI :16686
+
+extensions:
+  jaeger_storage:
+    backends:
+      traces:
+        badger:
+          directories:
+            keys: /badger/keys
+            values: /badger/values
+          ephemeral: false
+          ttl:
+            # how long traces are kept (JAEGER_SPANS_TTL in .env)
+            spans: ${env:JAEGER_SPANS_TTL:-168h}
+
+  jaeger_query:
+    storage:
+      traces: traces
+
+  healthcheckv2:
+    use_v2: true
+    http:
+      endpoint: 0.0.0.0:13133
+
+receivers:
+  otlp:
+    protocols:
+      grpc:
+        endpoint: 0.0.0.0:4317
+      http:
+        endpoint: 0.0.0.0:4318
+
+processors:
+  batch:
+
+exporters:
+  jaeger_storage_exporter:
+    trace_storage: traces
+
+service:
+  extensions: [ jaeger_storage, jaeger_query, healthcheckv2 ]
+  pipelines:
+    traces:
+      receivers: [ otlp ]
+      processors: [ batch ]
+      exporters: [ jaeger_storage_exporter ]
+  telemetry:
+    resource:
+      service.name: jaeger
+    logs:
+      level: info

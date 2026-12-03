@@ -1,0 +1,179 @@
+# Overlay for opex-core: distributed tracing for every JVM service, WITHOUT changing core's code or images.
+#
+# Copy this file into opex-core and put it LAST:
+#   docker compose -f docker-compose.yml [-f your other files ...] -f docker-compose.otel.yml up -d
+# Remove the last -f to run core without tracing.
+#
+# What it does
+#   * otel-javaagent  — one-shot container (image from ghcr.io) that copies the OpenTelemetry Java agent jar
+#                       into a shared volume
+#   * jaeger          — Jaeger v2 (collector + storage + UI) on core's default network.
+#                       Needs ./jaeger/config.yaml next to core's docker-compose.yml.
+#                       UI: http://localhost:16686   traces are kept in the jaeger-data volume (lost only with `down -v`)
+#   * JVM services    — load the agent through JAVA_TOOL_OPTIONS (JAVA_OPTS is left untouched) and send traces
+#                       over OTLP/HTTP straight to `jaeger`
+#
+# Only traces are exported (Jaeger stores traces only). The agent still puts trace_id / span_id into the
+# logback MDC, so logs can be matched to traces by printing %X{trace_id} in the log pattern.
+#
+# Settings (core's .env, all optional):
+#   OPEX_ENV=production            deployment.environment tag on every trace
+#   OTEL_TRACES_SAMPLER_ARG=1.0    fraction of traces kept (0.2 = 20 %)
+#   OTEL_JAVAAGENT_ENABLED=true    false = agent loaded but switched off
+#   OTEL_JAVAAGENT_VERSION=2.34.0  agent image tag on ghcr.io
+#   OPEX_TRACING_BODY_ENABLED=true request/response bodies on spans (needs TraceBodyWebFilter in common)
+#   OPEX_TRACING_BODY_MAXSIZE=4096 max bytes kept per body
+#   JAEGER_VERSION=2.23.0          Jaeger image tag
+#   JAEGER_SPANS_TTL=168h          how long traces are kept
+#   JAEGER_UI_BIND=127.0.0.1       0.0.0.0 to expose the UI on all interfaces
+#   JAEGER_UI_PORT=16686           host port of the UI
+#   JAEGER_MEMORY_LIMIT=1g         memory limit of the jaeger container
+
+x-otel-env: &otel-env
+  JAVA_TOOL_OPTIONS: "-javaagent:/otel/opentelemetry-javaagent.jar"
+  OTEL_EXPORTER_OTLP_ENDPOINT: "http://jaeger:4318"
+  OTEL_EXPORTER_OTLP_PROTOCOL: "http/protobuf"
+  OTEL_TRACES_EXPORTER: "otlp"
+  OTEL_METRICS_EXPORTER: "none"
+  OTEL_LOGS_EXPORTER: "none"
+  OTEL_RESOURCE_ATTRIBUTES: "service.namespace=opex,deployment.environment=${OPEX_ENV:-production}"
+  OTEL_TRACES_SAMPLER: "parentbased_traceidratio"
+  OTEL_TRACES_SAMPLER_ARG: "${OTEL_TRACES_SAMPLER_ARG:-1.0}"
+  OTEL_JAVAAGENT_ENABLED: "${OTEL_JAVAAGENT_ENABLED:-true}"
+  # health checks would otherwise flood the trace list
+  OTEL_INSTRUMENTATION_HTTP_SERVER_EXCLUDED_URLS: "/actuator/**"
+  # request/response bodies on spans (TraceBodyWebFilter in opex common); secrets are masked
+  OPEX_TRACING_BODY_ENABLED: "${OPEX_TRACING_BODY_ENABLED:-true}"
+  OPEX_TRACING_BODY_MAXSIZE: "${OPEX_TRACING_BODY_MAXSIZE:-16384}"
+
+x-otel-service: &otel-service
+  volumes:
+    - otel-javaagent:/otel:ro
+  depends_on:
+    otel-javaagent:
+      condition: service_completed_successfully
+    jaeger:
+      condition: service_started
+
+services:
+  jaeger:
+    image: jaegertracing/jaeger:${JAEGER_VERSION:-2.23.0}
+    command: [ "--config=/etc/jaeger/config.yaml" ]
+    # root: the image runs as uid 10001, but a fresh named volume is owned by root
+    user: "0:0"
+    environment:
+      - JAEGER_SPANS_TTL=${JAEGER_SPANS_TTL:-168h}
+    volumes:
+      - ./docker-images/jaeger/config.yaml:/etc/jaeger/config.yaml:ro
+      - jaeger-data:/badger
+    ports:
+      # UI — localhost only by default; publish it through opex reverse-proxy for the team
+      - "${JAEGER_UI_BIND:-127.0.0.1}:${JAEGER_UI_PORT:-16686}:16686"
+    networks:
+      - default
+    deploy:
+      resources:
+        limits:
+          memory: ${JAEGER_MEMORY_LIMIT:-1g}
+    restart: unless-stopped
+
+  otel-javaagent:
+    image: ghcr.io/open-telemetry/opentelemetry-operator/autoinstrumentation-java:${OTEL_JAVAAGENT_VERSION:-2.34.0}
+    command: [ "cp", "/javaagent.jar", "/otel/opentelemetry-javaagent.jar" ]
+    volumes:
+      - otel-javaagent:/otel
+    restart: "no"
+
+  accountant:
+    <<: *otel-service
+    environment:
+      <<: *otel-env
+      OTEL_SERVICE_NAME: "opex-accountant"
+
+  eventlog:
+    <<: *otel-service
+    environment:
+      <<: *otel-env
+      OTEL_SERVICE_NAME: "opex-eventlog"
+
+  matching-engine:
+    <<: *otel-service
+    environment:
+      <<: *otel-env
+      OTEL_SERVICE_NAME: "opex-matching-engine"
+
+  matching-engine-duo:
+    <<: *otel-service
+    environment:
+      <<: *otel-env
+      OTEL_SERVICE_NAME: "opex-matching-engine-duo"
+
+  matching-gateway:
+    <<: *otel-service
+    environment:
+      <<: *otel-env
+      OTEL_SERVICE_NAME: "opex-matching-gateway"
+
+  auth:
+    <<: *otel-service
+    environment:
+      <<: *otel-env
+      OTEL_SERVICE_NAME: "opex-auth"
+
+  auth-gateway:
+    <<: *otel-service
+    environment:
+      <<: *otel-env
+      OTEL_SERVICE_NAME: "opex-auth-gateway"
+
+  wallet:
+    <<: *otel-service
+    environment:
+      <<: *otel-env
+      OTEL_SERVICE_NAME: "opex-wallet"
+
+  market:
+    <<: *otel-service
+    environment:
+      <<: *otel-env
+      OTEL_SERVICE_NAME: "opex-market"
+
+  api:
+    <<: *otel-service
+    environment:
+      <<: *otel-env
+      OTEL_SERVICE_NAME: "opex-api"
+
+  bc-gateway:
+    <<: *otel-service
+    environment:
+      <<: *otel-env
+      OTEL_SERVICE_NAME: "opex-bc-gateway"
+
+  otp:
+    <<: *otel-service
+    environment:
+      <<: *otel-env
+      OTEL_SERVICE_NAME: "opex-otp"
+
+  profile:
+    <<: *otel-service
+    environment:
+      <<: *otel-env
+      OTEL_SERVICE_NAME: "opex-profile"
+
+  device-management:
+    <<: *otel-service
+    environment:
+      <<: *otel-env
+      OTEL_SERVICE_NAME: "opex-device-management"
+
+  price-management:
+    <<: *otel-service
+    environment:
+      <<: *otel-env
+      OTEL_SERVICE_NAME: "opex-price-management"
+
+volumes:
+  otel-javaagent:
+  jaeger-data:
