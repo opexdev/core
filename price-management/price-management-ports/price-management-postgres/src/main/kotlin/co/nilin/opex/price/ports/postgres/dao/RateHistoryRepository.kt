@@ -39,6 +39,27 @@ interface RateHistoryRepository : ReactiveCrudRepository<RateHistoryModel, Long>
     )
     fun findLatestForAllSymbols(): Flux<RateHistoryModel>
 
+    /**
+     * Batch "price at moment": for item i, the last row of symbols[i] with created_date <= times[i].
+     * times are ISO-8601 local date-times passed as text. Rows come back with their 1-based position (idx);
+     * items without a price have null price/created_date.
+     */
+    @Query(
+        """
+        select q.idx as idx, q.symbol as symbol, r.price as price, r.created_date as created_date, r.source as source
+        from unnest(cast(:symbols as text[]), cast(:times as text[])) with ordinality as q(symbol, at, idx)
+        left join lateral (
+            select h.price, h.created_date, h.source
+            from rate_history h
+            where h.symbol = q.symbol and h.created_date <= cast(q.at as timestamp)
+            order by h.created_date desc
+            limit 1
+        ) r on true
+        order by q.idx
+        """
+    )
+    fun findPricesAt(symbols: Array<String>, times: Array<String>): Flux<PriceAtModel>
+
     @Query(
         "SELECT * FROM rate_history WHERE symbol = :symbol AND created_date BETWEEN :startTime AND :endTime " +
             "ORDER BY created_date ASC"

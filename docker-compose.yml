@@ -299,6 +299,7 @@ services:
       - CONSUL_HOST=consul
       - DB_IP_PORT=postgres-eventlog
       - BACKEND_USER=${BACKEND_USER}
+      - TOKEN_ISSUER_URL=${KC_ISSUER_URL:-http://keycloak:8080/realms/opex}
       - VAULT_HOST=${VAULT_HOST:-vault}
     networks:
       - default
@@ -539,6 +540,7 @@ services:
       - REFERRAL_URL=${REFERRAL_URL:-http://referral:8080}
       - STORAGE_URL=${STORAGE_URL:-http://storage:8080}
       - SUPPORT_URL=${SUPPORT_URL:-http://support:8080}
+      - ACCOUNTING_REPORT_URL=${ACCOUNTING_REPORT_URL:-http://accounting-report:8080}
       - WALLET_URL=${WALLET_URL:-http://wallet:8080}
       - SPRING_CLOUD_VAULT_ENABLED=${SPRING_CLOUD_VAULT_ENABLED:-true}
       - CONSUL_HOST=consul

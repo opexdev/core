@@ -83,13 +83,14 @@ class TransferManagerImpl(
 
         walletManager.decreaseBalance(srcWallet, transferCommand.amount.amount)
         walletManager.increaseBalance(destWallet, amountToTransfer)
+        val balanceChange = resolveBalanceChange(srcWallet, destWallet, transferCommand.amount.amount, amountToTransfer)
         //TODO make tx long by default
         createUserTX(transferCommand, tx, postedAt)
 
         //get the result and add to return result type
         walletListener.onDeposit(destWallet, srcWallet, transferCommand.amount, amountToTransfer, tx.toString())
         walletListener.onWithdraw(srcWallet, destWallet, transferCommand.amount, tx.toString())
-        emitAccountingEventForTransfer(transferCommand, tx.toString())
+        emitAccountingEventForTransfer(transferCommand, tx.toString(), balanceChange)
         //post transfer hook(dispatch post transfer event)
 
         //notify balance change
@@ -99,7 +100,8 @@ class TransferManagerImpl(
                 srcWalletOwner.uuid,
                 srcWallet.type,
                 srcWalletBalance,
-                walletManager.findWalletById(srcWallet.id!!)!!.balance,
+                balanceChange.senderBalanceAfter?.let { Amount(srcWallet.currency, it) }
+                    ?: walletManager.findWalletById(srcWallet.id!!)!!.balance,
                 transferCommand.amount,
                 destWalletOwner.uuid,
                 destWallet.type,
@@ -157,7 +159,42 @@ class TransferManagerImpl(
         )
     }
 
-    private suspend fun emitAccountingEventForTransfer(transferCommand: TransferCommand, txId: String) {
+    /**
+     * Balances read back inside the same DB transaction, right after both updates.
+     * The updated wallet rows stay locked until commit, so "before" is derived exactly from "after"
+     * minus this transfer's own net change on that wallet.
+     */
+    private suspend fun resolveBalanceChange(
+        srcWallet: Wallet,
+        destWallet: Wallet,
+        sourceAmount: BigDecimal,
+        destAmount: BigDecimal
+    ): TransferBalanceChange {
+        val sameWallet = srcWallet.id == destWallet.id
+        val netOnSource = if (sameWallet) destAmount.subtract(sourceAmount) else sourceAmount.negate()
+        val netOnDest = if (sameWallet) netOnSource else destAmount
+        val senderAfter = walletManager.findWalletById(srcWallet.id!!)?.balance?.amount
+        val receiverAfter = if (sameWallet) senderAfter else walletManager.findWalletById(destWallet.id!!)?.balance?.amount
+        return TransferBalanceChange(
+            senderBalanceBefore = senderAfter?.subtract(netOnSource),
+            senderBalanceAfter = senderAfter,
+            receiverBalanceBefore = receiverAfter?.subtract(netOnDest),
+            receiverBalanceAfter = receiverAfter
+        )
+    }
+
+    private data class TransferBalanceChange(
+        val senderBalanceBefore: BigDecimal?,
+        val senderBalanceAfter: BigDecimal?,
+        val receiverBalanceBefore: BigDecimal?,
+        val receiverBalanceAfter: BigDecimal?
+    )
+
+    private suspend fun emitAccountingEventForTransfer(
+        transferCommand: TransferCommand,
+        txId: String,
+        balanceChange: TransferBalanceChange
+    ) {
         val sourceUserId = transferCommand.sourceWallet.owner.uuid
         val destUserId = transferCommand.destWallet.owner.uuid
         val asset = transferCommand.amount.currency.symbol
@@ -166,6 +203,7 @@ class TransferManagerImpl(
         val operationId = transferCommand.operationId ?: extractWithdrawOperationId(transferCommand.transferRef)
         val withdrawStatus = withdrawStatusForCategory(transferCommand.transferCategory)
 
+        // Every wallet transfer is captured. Exhaustive on purpose: a new TransferCategory must be mapped here.
         val eventType = when (transferCommand.transferCategory) {
             TransferCategory.TRADE -> "TRADE"
             TransferCategory.FEE -> "FEE"
@@ -179,9 +217,19 @@ class TransferManagerImpl(
             TransferCategory.DEPOSIT_MANUALLY -> "DEPOSIT"
             TransferCategory.WITHDRAW_ACCEPT,
             TransferCategory.WITHDRAW_MANUALLY -> "WITHDRAW"
-            // Requests, cancellations and rejections have no external financial outflow.
-            // Their history is captured by the dedicated withdrawal lifecycle publisher.
-            else -> return
+            // Internal holds (main <-> cashout). No external outflow; the withdrawal lifecycle
+            // publisher keeps the status history, this keeps the wallet movement itself.
+            TransferCategory.WITHDRAW_REQUEST,
+            TransferCategory.WITHDRAW_REJECT,
+            TransferCategory.WITHDRAW_CANCEL -> "WITHDRAW_HOLD"
+            // Internal order locks (main <-> exchange).
+            TransferCategory.ORDER_CREATE,
+            TransferCategory.ORDER_CANCEL,
+            TransferCategory.ORDER_FINALIZED -> "ORDER_LOCK"
+            // Uncategorized transfers are kept and labelled so they can be identified later.
+            // The exact category (NO_CATEGORY or NORMAL) stays in transferCategory.
+            TransferCategory.NO_CATEGORY,
+            TransferCategory.NORMAL -> "NO_CATEGORY"
         }
         // Direction belongs to a named party, not to an operation category.
         val perspective = transferCommand.perspectivePartyId ?: when (eventType) {
@@ -223,6 +271,8 @@ class TransferManagerImpl(
                     "TRADE" -> "TRADE_SETTLEMENT"
                     "FEE" -> "FEE_SETTLEMENT"
                     "WITHDRAW" -> withdrawRecordRoleForCategory(transferCommand.transferCategory, eventType)
+                    "WITHDRAW_HOLD" -> "WITHDRAW_HOLD"
+                    "ORDER_LOCK" -> "ORDER_LOCK"
                     else -> "TRANSFER"
                 },
                 senderPartyId = sourceUserId,
@@ -244,7 +294,13 @@ class TransferManagerImpl(
                 operationCreatedAt = null,
                 lifecycleTransitionAt = now,
                 completedAt = null,
-                occurredAt = now
+                occurredAt = now,
+                senderBalanceBefore = balanceChange.senderBalanceBefore,
+                senderBalanceAfter = balanceChange.senderBalanceAfter,
+                receiverBalanceBefore = balanceChange.receiverBalanceBefore,
+                receiverBalanceAfter = balanceChange.receiverBalanceAfter,
+                senderOwnerLevel = transferCommand.sourceWallet.owner.level.takeIf { it.isNotBlank() },
+                receiverOwnerLevel = transferCommand.destWallet.owner.level.takeIf { it.isNotBlank() }
             )
         )
     }

@@ -2,6 +2,7 @@ package co.nilin.opex.eventlog.ports.postgres.impl
 
 import co.nilin.opex.eventlog.core.accounting.*
 import co.nilin.opex.eventlog.ports.postgres.dao.AccountingTransactionRepository
+import co.nilin.opex.eventlog.ports.postgres.dao.OwnerLevelRepository
 import co.nilin.opex.eventlog.ports.postgres.model.AccountingTransactionModel
 import kotlinx.coroutines.reactive.awaitFirst
 import kotlinx.coroutines.reactive.awaitFirstOrNull
@@ -14,10 +15,26 @@ import java.time.temporal.ChronoUnit
 
 @Component
 class AccountingTransactionLogPersister(
-    private val repository: AccountingTransactionRepository
+    private val repository: AccountingTransactionRepository,
+    private val ownerLevelRepository: OwnerLevelRepository? = null
 ) : AccountingTransactionLogWriter, AccountingTransactionLogReader {
 
     override suspend fun save(transaction: AccountingTransactionEvent): AccountingTransactionEvent {
+        val saved = saveMovement(transaction)
+        recordOwnerLevels(saved)
+        return saved
+    }
+
+    /** Keeps the latest known level of each party so swap, trade and funding queries can filter and group by it. */
+    private suspend fun recordOwnerLevels(tx: AccountingTransactionEvent) {
+        val levels = ownerLevelRepository ?: return
+        listOf(tx.senderPartyId to tx.senderOwnerLevel, tx.receiverPartyId to tx.receiverOwnerLevel)
+            .filter { (uuid, level) -> !uuid.isNullOrBlank() && !level.isNullOrBlank() }
+            .distinctBy { it.first }
+            .forEach { (uuid, level) -> levels.upsert(uuid!!, level!!, tx.occurredAt).awaitFirstOrNull() }
+    }
+
+    private suspend fun saveMovement(transaction: AccountingTransactionEvent): AccountingTransactionEvent {
         val normalized = transaction.withResolvedEventId()
         return try {
             repository.save(normalized.toModel()).awaitFirst().toCore()
@@ -121,9 +138,18 @@ class AccountingTransactionLogPersister(
             transferMethod = normalized.transferMethod,
             applicator = normalized.applicator,
             depositStatus = normalized.depositStatus,
-            operationType = normalized.operationType
+            operationType = normalized.operationType,
+            senderBalanceBefore = normalized.senderBalanceBefore,
+            senderBalanceAfter = normalized.senderBalanceAfter,
+            receiverBalanceBefore = normalized.receiverBalanceBefore,
+            receiverBalanceAfter = normalized.receiverBalanceAfter,
+            senderOwnerLevel = normalized.senderOwnerLevel,
+            receiverOwnerLevel = normalized.receiverOwnerLevel
         )
     }
+
+    /** Shared row mapping for other readers of this table (e.g. the movement query). */
+    internal fun toCoreEvent(model: AccountingTransactionModel): AccountingTransactionEvent = model.toCore()
 
     private fun AccountingTransactionModel.toCore(): AccountingTransactionEvent {
         return AccountingTransactionEvent(
@@ -182,7 +208,13 @@ class AccountingTransactionLogPersister(
             transferMethod = transferMethod,
             applicator = applicator,
             depositStatus = depositStatus,
-            operationType = operationType
+            operationType = operationType,
+            senderBalanceBefore = senderBalanceBefore,
+            senderBalanceAfter = senderBalanceAfter,
+            receiverBalanceBefore = receiverBalanceBefore,
+            receiverBalanceAfter = receiverBalanceAfter,
+            senderOwnerLevel = senderOwnerLevel,
+            receiverOwnerLevel = receiverOwnerLevel
         )
     }
 
@@ -238,6 +270,12 @@ class AccountingTransactionLogPersister(
             applicator == other.applicator &&
             depositStatus == other.depositStatus &&
             operationType == other.operationType &&
+            senderBalanceBefore.numericallyEquals(other.senderBalanceBefore) &&
+            senderBalanceAfter.numericallyEquals(other.senderBalanceAfter) &&
+            receiverBalanceBefore.numericallyEquals(other.receiverBalanceBefore) &&
+            receiverBalanceAfter.numericallyEquals(other.receiverBalanceAfter) &&
+            senderOwnerLevel == other.senderOwnerLevel &&
+            receiverOwnerLevel == other.receiverOwnerLevel &&
             source == other.source &&
             referenceId == other.referenceId &&
             side == other.side &&

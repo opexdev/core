@@ -24,10 +24,15 @@ class AccountingTransactionSubmitter(
         .retryOn(Exception::class.java)
         .build()
 
+    private fun messageKey(event: AccountingTransactionEvent): String =
+        event.perspectivePartyId?.takeIf { it.isNotBlank() } ?: event.userId
+
     override suspend fun send(event: AccountingTransactionEvent) {
         retryTemplate.execute<Unit, Exception> {
             try {
-                template.send("accounting_transactions", event).get()
+                // Keyed by the party the movement is recorded for, so one party's movements
+                // stay on one partition and are consumed in the order they were produced.
+                template.send("accounting_transactions", messageKey(event), event).get()
                 logger.info("Accounting transaction event sent: txId={}, type={}", event.txId, event.type)
             } catch (ex: Exception) {
                 logger.error("Error sending accounting transaction event", ex)

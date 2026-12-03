@@ -40,10 +40,17 @@ class TransferAccountingPerspectiveTest {
             TransferCategory.DEPOSIT_MANUALLY to "DEPOSIT",
             TransferCategory.WITHDRAW_ACCEPT to "WITHDRAW",
             TransferCategory.WITHDRAW_MANUALLY to "WITHDRAW",
-            TransferCategory.WITHDRAW_REQUEST to null,
-            TransferCategory.WITHDRAW_CANCEL to null,
-            TransferCategory.WITHDRAW_REJECT to null
+            TransferCategory.WITHDRAW_REQUEST to "WITHDRAW_HOLD",
+            TransferCategory.WITHDRAW_CANCEL to "WITHDRAW_HOLD",
+            TransferCategory.WITHDRAW_REJECT to "WITHDRAW_HOLD",
+            TransferCategory.ORDER_CREATE to "ORDER_LOCK",
+            TransferCategory.ORDER_CANCEL to "ORDER_LOCK",
+            TransferCategory.ORDER_FINALIZED to "ORDER_LOCK",
+            TransferCategory.NO_CATEGORY to "NO_CATEGORY",
+            TransferCategory.NORMAL to "NO_CATEGORY"
         )
+        // Every category must produce exactly one accounting event.
+        assertThat(scenarios.map { it.first }.toSet()).isEqualTo(TransferCategory.values().toSet())
         scenarios.forEach { (category, expected) ->
             events.clear()
             manager.transfer(VALID.TRANSFER_COMMAND.copy(transferCategory = category,

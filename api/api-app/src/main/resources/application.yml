@@ -144,6 +144,8 @@ app:
     url: ${REFERRAL_URL:http://opex-referral}
   support:
     url: ${SUPPORT_URL:http://opex-support}
+  accounting-report:
+    url: ${ACCOUNTING_REPORT_URL:http://opex-accounting-report}
     attachments-bucket: ${SUPPORT_ATTACHMENTS_BUCKET:opex-support-attachments}
   company:
     documents-bucket: ${COMPANY_DOCUMENTS_BUCKET:opex-company-documents}
@@ -170,6 +172,9 @@ app:
     client:
       wiretap:
         enabled: ${HTTP_CLIENT_WIRETAP_ENABLED:false}
+      accounting-report:
+        response-timeout-seconds: ${HTTP_CLIENT_ACCOUNTING_REPORT_RESPONSE_TIMEOUT_SECONDS:300}
+        max-in-memory-mb: ${HTTP_CLIENT_ACCOUNTING_REPORT_MAX_IN_MEMORY_MB:100}
       general:
         max-connections: ${HTTP_CLIENT_GENERAL_MAX_CONNECTIONS:300}
         pending-acquire-max-count: ${HTTP_CLIENT_GENERAL_PENDING_ACQUIRE_MAX_COUNT:1000}

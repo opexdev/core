@@ -7,12 +7,68 @@ import kotlinx.coroutines.reactive.awaitFirst
 import kotlinx.coroutines.reactive.awaitFirstOrNull
 import org.springframework.dao.DuplicateKeyException
 import org.springframework.data.domain.PageRequest
+import co.nilin.opex.eventlog.core.accounting.SummaryBucket
+import org.springframework.beans.factory.annotation.Value
 import org.springframework.stereotype.Component
 import java.time.LocalDateTime
 import java.time.temporal.ChronoUnit
 
 @Component
-class FundingLogPersister(private val repository: FundingRepository) : FundingLogWriter, FundingLogReader {
+class FundingLogPersister(
+    private val repository: FundingRepository,
+    /** Time zone the stored LocalDateTime values were written in (the writing services' JVM zone). */
+    @Value("\${app.accounting.stored-time-zone:UTC}") private val storedTimeZone: String = "UTC"
+) : FundingLogWriter, FundingLogReader, FundingQueryReader {
+
+    override suspend fun summarize(query: FundingQuery, bucket: SummaryBucket): List<FundingSummary> =
+        repository.summarizeOperations(
+            type = query.type,
+            from = query.from,
+            to = query.to,
+            uuid = query.uuid,
+            statuses = query.statuses.toArrayOrNull(),
+            currencies = query.currencies.toArrayOrNull(),
+            operationId = query.operationId,
+            ownerLevels = query.ownerLevels.toArrayOrNull(),
+            interval = bucket.interval?.sqlUnit,
+            storedZone = storedTimeZone,
+            zone = bucket.zone.id
+        ).map {
+            FundingSummary(
+                period = it.period,
+                ownerLevel = it.ownerLevel,
+                currency = it.currency,
+                status = it.status,
+                operationCount = it.operationCount,
+                totalAmount = it.totalAmount,
+                totalFee = it.totalFee
+            )
+        }.collectList().awaitFirst()
+
+    override suspend fun findByOperationIds(
+        type: String,
+        status: String,
+        operationIds: Collection<String>
+    ): List<FundingRecord> =
+        if (operationIds.isEmpty()) emptyList()
+        else repository.findByTypeAndStatusAndOperationIdIn(type, status, operationIds.toSet())
+            .map { it.toCore() }.collectList().awaitFirst()
+
+    override suspend fun find(query: FundingQuery): List<FundingRecord> =
+        repository.findOperations(
+            type = query.type,
+            from = query.from,
+            to = query.to,
+            uuid = query.uuid,
+            statuses = query.statuses.toArrayOrNull(),
+            currencies = query.currencies.toArrayOrNull(),
+            operationId = query.operationId,
+            ownerLevels = query.ownerLevels.toArrayOrNull(),
+            ascendingByTime = query.ascendingByTime,
+            limit = query.limit,
+            offset = query.offset
+        ).map { it.toCore() }.collectList().awaitFirst()
+
     override suspend fun findOperation(type: String, operationId: String): List<FundingRecord> {
         require(type in setOf("DEPOSIT", "WITHDRAW")) { "Unsupported funding type" }
         require(operationId.isNotBlank()) { "Operation ID is required" }

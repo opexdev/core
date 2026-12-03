@@ -109,5 +109,17 @@ data class AccountingTransactionModel(
     val transferMethod: String? = null,
     val applicator: String? = null,
     val depositStatus: String? = null,
-    val operationType: String? = null
+    val operationType: String? = null,
+    @Column("sender_balance_before")
+    val senderBalanceBefore: BigDecimal? = null,
+    @Column("sender_balance_after")
+    val senderBalanceAfter: BigDecimal? = null,
+    @Column("receiver_balance_before")
+    val receiverBalanceBefore: BigDecimal? = null,
+    @Column("receiver_balance_after")
+    val receiverBalanceAfter: BigDecimal? = null,
+    @Column("sender_owner_level")
+    val senderOwnerLevel: String? = null,
+    @Column("receiver_owner_level")
+    val receiverOwnerLevel: String? = null
 )

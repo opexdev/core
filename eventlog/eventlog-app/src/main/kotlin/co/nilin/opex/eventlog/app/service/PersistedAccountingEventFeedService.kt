@@ -67,6 +67,12 @@ class PersistedAccountingEventFeedService(
     private fun AccountingTransactionEvent.isReportingEligible(): Boolean {
         // Fee settlement facts stay in the log for action-ID linkage, not as extra operation rows.
         if (type == AccountingTransactionType.FEE) return false
+        // Internal holds/locks and uncategorized transfers are raw-feed facts only (balance reconstruction,
+        // later review). They are not customer operations and must not change operation totals.
+        if (type == AccountingTransactionType.WITHDRAW_HOLD ||
+            type == AccountingTransactionType.ORDER_LOCK ||
+            type == AccountingTransactionType.NO_CATEGORY
+        ) return false
         if (type == AccountingTransactionType.DEPOSIT) return recordRole == "DEPOSIT_LIFECYCLE" && side == "IN"
         if (type == AccountingTransactionType.SWAP) return recordRole == "SWAP_LEG"
         if (type == AccountingTransactionType.TRADE) return false

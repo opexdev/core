@@ -7,12 +7,57 @@ import kotlinx.coroutines.reactive.awaitFirst
 import kotlinx.coroutines.reactive.awaitFirstOrNull
 import org.springframework.dao.DuplicateKeyException
 import org.springframework.data.domain.PageRequest
+import co.nilin.opex.eventlog.core.accounting.SummaryBucket
+import org.springframework.beans.factory.annotation.Value
 import org.springframework.stereotype.Component
 import java.time.LocalDateTime
 import java.time.temporal.ChronoUnit
 
 @Component
-class SwapLogPersister(private val repository: SwapRepository) : SwapLogWriter, SwapLogReader {
+class SwapLogPersister(
+    private val repository: SwapRepository,
+    /** Time zone the stored LocalDateTime values were written in (the writing services' JVM zone). */
+    @Value("\${app.accounting.stored-time-zone:UTC}") private val storedTimeZone: String = "UTC"
+) : SwapLogWriter, SwapLogReader, SwapQueryReader {
+
+    override suspend fun summarize(query: SwapQuery, bucket: SummaryBucket): List<SwapSummary> =
+        repository.summarizeSwaps(
+            from = query.from,
+            to = query.to,
+            uuid = query.uuid,
+            currencies = query.currencies.toArrayOrNull(),
+            ownerLevels = query.ownerLevels.toArrayOrNull(),
+            interval = bucket.interval?.sqlUnit,
+            storedZone = storedTimeZone,
+            zone = bucket.zone.id
+        ).map {
+            SwapSummary(
+                period = it.period,
+                ownerLevel = it.ownerLevel,
+                sourceCurrency = it.sourceCurrency,
+                destCurrency = it.destCurrency,
+                swapCount = it.swapCount,
+                totalSourceAmount = it.totalSourceAmount,
+                totalDestAmount = it.totalDestAmount
+            )
+        }.collectList().awaitFirst()
+
+    override suspend fun findByTxIds(txIds: Collection<String>): List<SwapRecord> =
+        if (txIds.isEmpty()) emptyList()
+        else repository.findByTxIdIn(txIds.toSet()).map { it.toCore() }.collectList().awaitFirst()
+
+    override suspend fun find(query: SwapQuery): List<SwapRecord> =
+        repository.findSwaps(
+            from = query.from,
+            to = query.to,
+            uuid = query.uuid,
+            currencies = query.currencies.toArrayOrNull(),
+            ownerLevels = query.ownerLevels.toArrayOrNull(),
+            ascendingByTime = query.ascendingByTime,
+            limit = query.limit,
+            offset = query.offset
+        ).map { it.toCore() }.collectList().awaitFirst()
+
     override suspend fun save(swap: SwapRecord, topic: String, partition: Int, offset: Long): SwapRecord {
         val normalized = swap.canonical()
         val model = SwapModel(

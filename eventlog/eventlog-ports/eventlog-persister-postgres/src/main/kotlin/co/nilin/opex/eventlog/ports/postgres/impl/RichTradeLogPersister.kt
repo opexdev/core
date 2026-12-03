@@ -7,12 +7,59 @@ import kotlinx.coroutines.reactive.awaitFirst
 import kotlinx.coroutines.reactive.awaitFirstOrNull
 import org.springframework.dao.DuplicateKeyException
 import org.springframework.data.domain.PageRequest
+import co.nilin.opex.eventlog.core.accounting.SummaryBucket
+import org.springframework.beans.factory.annotation.Value
 import org.springframework.stereotype.Component
 import java.time.LocalDateTime
 import java.time.temporal.ChronoUnit
 
 @Component
-class RichTradeLogPersister(private val repository: RichTradeRepository) : RichTradeLogWriter, RichTradeLogReader {
+class RichTradeLogPersister(
+    private val repository: RichTradeRepository,
+    /** Time zone the stored LocalDateTime values were written in (the writing services' JVM zone). */
+    @Value("\${app.accounting.stored-time-zone:UTC}") private val storedTimeZone: String = "UTC"
+) : RichTradeLogWriter, RichTradeLogReader, RichTradeQueryReader {
+
+    override suspend fun summarize(query: RichTradeQuery, bucket: SummaryBucket): List<RichTradeSummary> =
+        repository.summarizeTrades(
+            from = query.from,
+            to = query.to,
+            uuid = query.uuid,
+            symbols = query.symbols.toArrayOrNull(),
+            ownerLevels = query.ownerLevels.toArrayOrNull(),
+            interval = bucket.interval?.sqlUnit,
+            storedZone = storedTimeZone,
+            zone = bucket.zone.id
+        ).map {
+            RichTradeSummary(
+                period = it.period,
+                ownerLevel = it.ownerLevel,
+                role = it.role,
+                symbol = it.symbol,
+                baseCurrency = it.baseCurrency,
+                quoteCurrency = it.quoteCurrency,
+                tradeCount = it.tradeCount,
+                baseVolume = it.baseVolume,
+                quoteVolume = it.quoteVolume
+            )
+        }.collectList().awaitFirst()
+
+    override suspend fun findByExecutionReferences(references: Collection<String>): List<RichTradeRecord> =
+        if (references.isEmpty()) emptyList()
+        else repository.findByExecutionReferenceIn(references.toSet()).map { it.toCore() }.collectList().awaitFirst()
+
+    override suspend fun find(query: RichTradeQuery): List<RichTradeRecord> =
+        repository.findTrades(
+            from = query.from,
+            to = query.to,
+            uuid = query.uuid,
+            symbols = query.symbols.toArrayOrNull(),
+            ownerLevels = query.ownerLevels.toArrayOrNull(),
+            ascendingByTime = query.ascendingByTime,
+            limit = query.limit,
+            offset = query.offset
+        ).map { it.toCore() }.collectList().awaitFirst()
+
     override suspend fun save(trade: RichTradeRecord, topic: String, partition: Int, offset: Long): RichTradeRecord {
         val normalized = trade.canonical()
         val model = RichTradeModel(

@@ -57,15 +57,28 @@ private class TransferManagerImplTest {
                 amount = VALID.SOURCE_WALLET.balance.amount - VALID.TRANSFER_COMMAND.amount.amount
             )
         )
+        coEvery { walletManager.findWalletById(VALID.DEST_WALLET.id!!) } returns VALID.DEST_WALLET.copy(
+            balance = VALID.DEST_WALLET.balance.copy(
+                amount = VALID.DEST_WALLET.balance.amount + VALID.TRANSFER_COMMAND.destAmount.amount
+            )
+        )
         coEvery { walletListener.onWithdraw(any(), any(), any(), any()) } returns Unit
         coEvery { walletListener.onDeposit(any(), any(), any(), any(), any()) } returns Unit
-        coEvery { accountingTransactionEventSubmitter.send(any()) } returns Unit
+        val accountingEvents = mutableListOf<co.nilin.opex.wallet.core.model.AccountingTransactionEvent>()
+        coEvery { accountingTransactionEventSubmitter.send(capture(accountingEvents)) } returns Unit
         coEvery { swapEventSubmitter.send(any(), any(), any(), any(), any(), any(), any()) } returns Unit
         coEvery { transactionManager.save(any()) } returns 1
 
         val result = transferManager.transfer(VALID.TRANSFER_COMMAND).transferResult
 
         assertThat(result).isNotNull
+        val event = accountingEvents.single()
+        assertThat(event.senderBalanceBefore).isEqualByComparingTo(VALID.SOURCE_WALLET.balance.amount)
+        assertThat(event.senderBalanceAfter)
+            .isEqualByComparingTo(VALID.SOURCE_WALLET.balance.amount - VALID.TRANSFER_COMMAND.amount.amount)
+        assertThat(event.receiverBalanceBefore).isEqualByComparingTo(VALID.DEST_WALLET.balance.amount)
+        assertThat(event.receiverBalanceAfter)
+            .isEqualByComparingTo(VALID.DEST_WALLET.balance.amount + VALID.TRANSFER_COMMAND.destAmount.amount)
         assertThat(result.sourceUuid).isEqualTo(VALID.SOURCE_WALLET_OWNER.uuid)
         assertThat(result.sourceWalletType).isEqualTo(VALID.SOURCE_WALLET.type)
         assertThat(result.sourceBalanceBeforeAction).isEqualTo(VALID.SOURCE_WALLET.balance)
