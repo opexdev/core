@@ -151,7 +151,11 @@ class SupportProxyImpl(@Qualifier("nlbWebClient") private val webClient: WebClie
         limit: Int,
         language: String?,
         ticketNumber: String?,
-        subjectCode: String?
+        subjectCode: String?,
+        createdFromDate: Long?,
+        createdToDate: Long?,
+        updatedFromDate: Long?,
+        updatedToDate: Long?
     ): AdminTicketListResponse {
         return webClient.get()
             .uri("$baseUrl/v1/admin/support/tickets") {
@@ -162,6 +166,10 @@ class SupportProxyImpl(@Qualifier("nlbWebClient") private val webClient: WebClie
                 if (language != null) it.queryParam("language", language)
                 if (ticketNumber != null) it.queryParam("ticketNumber", ticketNumber)
                 if (subjectCode != null) it.queryParam("subjectCode", subjectCode)
+                if (createdFromDate != null) it.queryParam("createdFromDate", createdFromDate)
+                if (createdToDate != null) it.queryParam("createdToDate", createdToDate)
+                if (updatedFromDate != null) it.queryParam("updatedFromDate", updatedFromDate)
+                if (updatedToDate != null) it.queryParam("updatedToDate", updatedToDate)
                 it.build()
             }
             .accept(MediaType.APPLICATION_JSON)

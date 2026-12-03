@@ -6,8 +6,10 @@ import co.nilin.opex.auth.data.LoginEvent
 import co.nilin.opex.auth.data.LogoutEvent
 import co.nilin.opex.common.utils.LoggerDelegate
 import org.springframework.kafka.core.KafkaTemplate
+import org.springframework.kafka.support.SendResult
 import org.springframework.retry.support.RetryTemplate
 import org.springframework.stereotype.Component
+import java.util.concurrent.CompletableFuture
 
 @Component
 class AuthEventProducer(private val authTemplate: KafkaTemplate<String, AuthEvent>,
@@ -43,15 +45,14 @@ class AuthEventProducer(private val authTemplate: KafkaTemplate<String, AuthEven
             }
         }
     }
-    fun send(event: LogoutEvent) {
-        retryTemplate.execute<Unit, Exception> {
-            loginTemplate.send(KafkaTopics.LOGOUT, event).whenComplete { res, error ->
+    fun send(event: LogoutEvent): CompletableFuture<SendResult<String, AuthEvent>> =
+        retryTemplate.execute<CompletableFuture<SendResult<String, AuthEvent>>, Exception> {
+            loginTemplate.send(KafkaTopics.LOGOUT, event).whenComplete { _, error ->
                 if (error != null) {
                     logger.error("Error sending logout event", error)
-                    throw error
+                } else {
+                    logger.info("logout event sent")
                 }
-                logger.info("logout event sent")
             }
         }
-    }
 }

@@ -128,6 +128,9 @@ app:
     enabled: ${CUSTOM_USER_LANGUAGE_ENABLED:false}
   config:
     url: ${CONFIG_URL:http://opex-config}
+  cors:
+    enabled: true
+    allowed-origins: ${ALLOWED_ORIGINS:http://localhost:8110}
 swagger:
   authUrl: ${SWAGGER_AUTH_URL:https://api.opex.dev/auth}/realms/opex/protocol/openid-connect/token}
 ---

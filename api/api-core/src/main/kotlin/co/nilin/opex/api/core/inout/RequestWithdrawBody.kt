@@ -9,5 +9,6 @@ data class RequestWithdrawBody(
     val destAddress: String,
     val destNetwork: String?,
     val destNote: String?,
-    val gatewayUuid: String?
+    val gatewayUuid: String?,
+    val description: String?
 )

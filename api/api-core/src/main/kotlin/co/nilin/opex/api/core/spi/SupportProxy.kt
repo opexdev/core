@@ -31,7 +31,11 @@ interface SupportProxy {
         limit: Int,
         language: String? = null,
         ticketNumber: String? = null,
-        subjectCode: String? = null
+        subjectCode: String? = null,
+        createdFromDate: Long? = null,
+        createdToDate: Long? = null,
+        updatedFromDate: Long? = null,
+        updatedToDate: Long? = null
     ): AdminTicketListResponse
 
     suspend fun getAdminTicket(token: String, ticketNumber: String, language: String? = null): TicketDetailDto

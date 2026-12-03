@@ -345,35 +345,46 @@ class KeycloakProxy(
         )
     }
 
-    suspend fun createLegalRepresentative(
+
+    suspend fun createProvisionedUser(
         firstName: String,
         lastName: String,
-        email: String,
-        mobile: String
+        email: String?,
+        mobile: String?,
+        otpConfig: OTPType,
+        mustChangePassword: Boolean,
+        password: String? = null
     ): String {
         val url = "${keycloakConfig.url}/admin/realms/${keycloakConfig.realm}/users"
         val internalId = generateRandomInternalID()
 
-        keycloakClient.post()
+        val attributes = buildMap {
+            put("kycLevel", "0")
+            put(Attributes.OTP, otpConfig.name)
+            put(Attributes.MUST_CHANGE_PASSWORD, mustChangePassword.toString())
+            mobile?.let { put(Attributes.MOBILE, it) }
+        }
+
+        val body = buildMap<String, Any> {
+            put("username", internalId)
+            put("firstName", firstName)
+            put("lastName", lastName)
+            put("enabled", true)
+            put("attributes", attributes)
+            email?.let {
+                put("email", it)
+                put("emailVerified", true)
+            }
+            password?.let {
+                put("credentials", listOf(mapOf("type" to "password", "value" to it, "temporary" to false)))
+            }
+        }
+
+        val response = keycloakClient.post()
             .uri(url)
             .contentType(MediaType.APPLICATION_JSON)
             .withAdminToken()
-            .bodyValue(
-                mapOf(
-                    "username" to internalId,
-                    "email" to email,
-                    "firstName" to firstName,
-                    "lastName" to lastName,
-                    "emailVerified" to true,
-                    "enabled" to true,
-                    "attributes" to mapOf(
-                        "kycLevel" to "0",
-                        Attributes.MOBILE to mobile,
-                        Attributes.OTP to OTPType.SMS.name,
-                        Attributes.MUST_CHANGE_PASSWORD to "true"
-                    )
-                )
-            )
+            .bodyValue(body)
             .retrieve()
             .onStatus({ it == HttpStatus.valueOf(409) }) {
                 throw OpexError.UserAlreadyExists.exception()
@@ -381,7 +392,18 @@ class KeycloakProxy(
             .toBodilessEntity()
             .awaitSingle()
 
-        return findUserByEmail(email)
+        return response.headers.location?.path?.substringAfterLast('/')?.takeIf { it.isNotBlank() }
+            ?: email?.let { findUserByEmail(it) }
+            ?: throw OpexError.InternalServerError.exception("Keycloak did not report the id of the new user")
+    }
+
+    suspend fun updateSecurityAttributes(userId: String, otpConfig: OTPType?, mustChangePassword: Boolean?) {
+        val attributes = buildMap {
+            otpConfig?.let { put(Attributes.OTP, it.name) }
+            mustChangePassword?.let { put(Attributes.MUST_CHANGE_PASSWORD, it.toString()) }
+        }
+        if (attributes.isEmpty()) return
+        updateUserFields(userId = userId, updates = mapOf("attributes" to attributes))
     }
 
     suspend fun deleteUser(userId: String) {

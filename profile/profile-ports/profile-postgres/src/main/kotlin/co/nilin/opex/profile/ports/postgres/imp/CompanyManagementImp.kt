@@ -2,12 +2,7 @@ package co.nilin.opex.profile.ports.postgres.imp
 
 import co.nilin.opex.common.OpexError
 import co.nilin.opex.profile.core.data.kyc.KycLevel
-import co.nilin.opex.profile.core.data.profile.Company
-import co.nilin.opex.profile.core.data.profile.CompanyUpdate
-import co.nilin.opex.profile.core.data.profile.LegalAccountAvailability
-import co.nilin.opex.profile.core.data.profile.LegalAccountRegistration
-import co.nilin.opex.profile.core.data.profile.PersonType
-import co.nilin.opex.profile.core.data.profile.ProfileStatus
+import co.nilin.opex.profile.core.data.profile.*
 import co.nilin.opex.profile.core.spi.CompanyPersister
 import co.nilin.opex.profile.ports.postgres.dao.CompanyBoardMemberDocumentRepository
 import co.nilin.opex.profile.ports.postgres.dao.CompanyRepository
@@ -21,7 +16,7 @@ import kotlinx.coroutines.reactive.awaitFirstOrNull
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.time.LocalDateTime
-import java.util.UUID
+import java.util.*
 
 @Service
 class CompanyManagementImp(
@@ -35,11 +30,15 @@ class CompanyManagementImp(
         profileRepository.findLatestByIdentifier(availability.nationalCode).awaitFirstOrNull()?.let {
             throw OpexError.NationalCodeAlreadyExists.exception()
         }
-        profileRepository.findByEmail(availability.email)?.awaitFirstOrNull()?.let {
-            throw OpexError.EmailAlreadyExists.exception()
+        availability.email?.let { email ->
+            profileRepository.findByEmail(email)?.awaitFirstOrNull()?.let {
+                throw OpexError.EmailAlreadyExists.exception()
+            }
         }
-        profileRepository.findByMobile(availability.mobile)?.awaitFirstOrNull()?.let {
-            throw OpexError.MobileAlreadyExists.exception()
+        availability.mobile?.let { mobile ->
+            profileRepository.findByMobile(mobile)?.awaitFirstOrNull()?.let {
+                throw OpexError.MobileAlreadyExists.exception()
+            }
         }
 
         companyRepository
@@ -144,12 +143,40 @@ class CompanyManagementImp(
         return saved.withBoardMembers()
     }
 
+    override suspend fun searchCompanies(filter: CompanySearchFilter): List<Company> {
+        return companyRepository.searchCompanies(
+            companyName = filter.companyName,
+            representativeName = filter.representativeName,
+            nationalId = filter.nationalId,
+            registrationNumber = filter.registrationNumber,
+            createDateFrom = filter.createDateFrom,
+            createDateTo = filter.createDateTo,
+            limit = filter.limit,
+            offset = filter.offset
+        )
+            .collectList()
+            .awaitFirstOrElse { emptyList() }
+            .map { it.withBoardMembersAndRepresentatives() }
+    }
+
     private suspend fun CompanyModel.withBoardMembers(): Company {
         val boardMemberKeys = boardMemberDocumentRepository.findByCompanyId(id!!)
             .collectList()
             .awaitFirstOrElse { emptyList() }
             .map { it.s3Key }
         return toCompany(boardMemberKeys)
+    }
+
+    private suspend fun CompanyModel.withBoardMembersAndRepresentatives(): Company {
+        val boardMemberKeys = boardMemberDocumentRepository.findByCompanyId(id!!)
+            .collectList()
+            .awaitFirstOrElse { emptyList() }
+            .map { it.s3Key }
+        val representativeInfos = companyRepresentativeRepository.findRepresentativesWithNames(id!!)
+            .collectList()
+            .awaitFirstOrElse { emptyList() }
+            .map { CompanyRepresentativeInfo(it.uuid, it.first_name, it.last_name) }
+        return toCompanyWithRepresentatives(boardMemberKeys, representativeInfos)
     }
 
     private suspend fun saveCompanyAndLink(company: Company, representativeUuid: String): CompanyModel {
@@ -205,7 +232,7 @@ class CompanyManagementImp(
             personType = PersonType.LEGAL.name,
             kycLevel = KycLevel.LEVEL_2.name,
             status = ProfileStatus.ADMIN_APPROVED.name,
-            applicator = applicator
+            applicator = applicator,
         ).awaitFirstOrNull()
     }
 
@@ -223,5 +250,25 @@ class CompanyManagementImp(
         createDate = createDate,
         updateDate = updateDate,
         applicator = applicator
+    )
+
+    private fun CompanyModel.toCompanyWithRepresentatives(
+        boardMemberKeys: List<String>,
+        representatives: List<CompanyRepresentativeInfo>
+    ) = Company(
+        id = id,
+        companyUuid = companyUuid,
+        name = name,
+        registrationNumber = registrationNumber,
+        nationalId = nationalId,
+        representativeNationalCardKey = representativeNationalCardKey,
+        introductionLetterKey = introductionLetterKey,
+        articlesOfAssociationKey = articlesOfAssociationKey,
+        officialNewspaperKey = officialNewspaperKey,
+        boardMemberDocumentKeys = boardMemberKeys,
+        createDate = createDate,
+        updateDate = updateDate,
+        applicator = applicator,
+        representatives = representatives
     )
 }

@@ -26,13 +26,20 @@ data class CompanyAdminResponse(
     val createDate: LocalDateTime?,
     val updateDate: LocalDateTime?,
     val companyUuid: UUID,
-    val applicator: String? = null
+    val applicator: String? = null,
+    val representatives: List<RepresentativeInfo> = emptyList()
+)
+
+data class RepresentativeInfo(
+    val uuid: String,
+    val firstName: String,
+    val lastName: String
 )
 
 data class LegalAccountAvailabilityRequest(
     val nationalCode: String,
-    val email: String,
-    val mobile: String,
+    val email: String? = null,
+    val mobile: String? = null,
     val companyRegistrationNumber: String,
     val companyNationalId: String
 )
@@ -43,8 +50,8 @@ data class RegisterLegalAccountRequest(
     val firstName: String,
     val lastName: String,
     val nationalCode: String,
-    val email: String,
-    val mobile: String,
+    val email: String? = null,
+    val mobile: String? = null,
     val companyName: String,
     val companyRegistrationNumber: String,
     val companyNationalId: String,

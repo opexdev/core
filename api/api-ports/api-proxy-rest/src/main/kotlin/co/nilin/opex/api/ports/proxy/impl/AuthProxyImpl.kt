@@ -1,11 +1,6 @@
 package co.nilin.opex.api.ports.proxy.impl
 
-import co.nilin.opex.api.core.inout.ConfirmTwoFactorRequest
-import co.nilin.opex.api.core.inout.SetupTOTPResponse
-import co.nilin.opex.api.core.inout.TOTPCode
-import co.nilin.opex.api.core.inout.TwoFactorConfigResponse
-import co.nilin.opex.api.core.inout.TwoFactorRequest
-import co.nilin.opex.api.core.inout.TwoFactorResponse
+import co.nilin.opex.api.core.inout.*
 import co.nilin.opex.api.core.inout.auth.*
 import co.nilin.opex.api.core.spi.AuthProxy
 import co.nilin.opex.common.OpexError
@@ -100,6 +95,17 @@ class AuthProxyImpl(@Qualifier("nlbWebClient") private val webClient: WebClient)
             .awaitFirstOrElse { throw OpexError.BadRequest.exception("Failed to register user") }
     }
 
+    override suspend fun resendRegistrationOtp(request: ResendOtpRequest): TempOtpResponse {
+        return webClient.post()
+            .uri("$baseUrl/v1/user/public/register/resend-otp")
+            .accept(MediaType.APPLICATION_JSON)
+            .body(Mono.just(request))
+            .retrieve()
+            .onStatus({ t -> t.isError }, { it.createException() })
+            .bodyToMono<TempOtpResponse>()
+            .awaitFirstOrElse { throw OpexError.BadRequest.exception("Failed to resend registration OTP") }
+    }
+
     override suspend fun verifyRegister(request: VerifyOTPRequest): OTPActionTokenResponse {
         return webClient.post()
             .uri("$baseUrl/v1/user/public/register/verify")
@@ -142,6 +148,17 @@ class AuthProxyImpl(@Qualifier("nlbWebClient") private val webClient: WebClient)
             .onStatus({ t -> t.isError }, { it.createException() })
             .bodyToMono<TempOtpResponse>()
             .awaitFirstOrElse { throw OpexError.BadRequest.exception("Failed to forget password") }
+    }
+
+    override suspend fun resendForgetOtp(request: ResendOtpRequest): TempOtpResponse {
+        return webClient.post()
+            .uri("$baseUrl/v1/user/public/forget/resend-otp")
+            .accept(MediaType.APPLICATION_JSON)
+            .body(Mono.just(request))
+            .retrieve()
+            .onStatus({ t -> t.isError }, { it.createException() })
+            .bodyToMono<TempOtpResponse>()
+            .awaitFirstOrElse { throw OpexError.BadRequest.exception("Failed to resend forgot-password OTP") }
     }
 
     override suspend fun verifyForget(request: VerifyOTPRequest): OTPActionTokenResponse {
@@ -381,9 +398,9 @@ class AuthProxyImpl(@Qualifier("nlbWebClient") private val webClient: WebClient)
     }
 
     override suspend fun createLegalRepresentative(
-        request: CreateLegalRepresentativeRequest,
+        request: ProvisionUserRequest,
         token: String
-    ): CreateLegalRepresentativeResponse {
+    ): ProvisionUserResponse {
         return webClient.post()
             .uri("$baseUrl/v1/admin/user/legal-representative")
             .accept(MediaType.APPLICATION_JSON)
@@ -391,19 +408,8 @@ class AuthProxyImpl(@Qualifier("nlbWebClient") private val webClient: WebClient)
             .body(Mono.just(request))
             .retrieve()
             .onStatus({ t -> t.isError }, { it.createException() })
-            .bodyToMono<CreateLegalRepresentativeResponse>()
+            .bodyToMono<ProvisionUserResponse>()
             .awaitFirstOrElse { throw OpexError.BadRequest.exception("Failed to create legal representative") }
-    }
-
-    override suspend fun sendRepresentativeCredentials(uuid: String, token: String): SendCredentialsResponse {
-        return webClient.post()
-            .uri("$baseUrl/v1/admin/user/$uuid/credentials")
-            .accept(MediaType.APPLICATION_JSON)
-            .header(HttpHeaders.AUTHORIZATION, "Bearer $token")
-            .retrieve()
-            .onStatus({ t -> t.isError }, { it.createException() })
-            .bodyToMono<SendCredentialsResponse>()
-            .awaitFirstOrElse { throw OpexError.BadRequest.exception("Failed to send credentials of $uuid") }
     }
 
     override suspend fun deleteUser(uuid: String, token: String) {
@@ -416,5 +422,58 @@ class AuthProxyImpl(@Qualifier("nlbWebClient") private val webClient: WebClient)
                 response.createException()
             }
             .awaitBodilessEntity()
+    }
+
+    override suspend fun createNaturalUser(
+        request: ProvisionUserRequest,
+        token: String
+    ): ProvisionUserResponse {
+        return webClient.post()
+            .uri("$baseUrl/v1/admin/user/natural")
+            .accept(MediaType.APPLICATION_JSON)
+            .header(HttpHeaders.AUTHORIZATION, "Bearer $token")
+            .body(Mono.just(request))
+            .retrieve()
+            .onStatus({ t -> t.isError }, { it.createException() })
+            .bodyToMono<ProvisionUserResponse>()
+            .awaitFirstOrElse { throw OpexError.BadRequest.exception("Failed to create natural user") }
+    }
+
+    override suspend fun sendCredentials(uuid: String, token: String): SendCredentialsResponse {
+        return webClient.post()
+            .uri("$baseUrl/v1/admin/user/$uuid/credentials")
+            .accept(MediaType.APPLICATION_JSON)
+            .header(HttpHeaders.AUTHORIZATION, "Bearer $token")
+            .retrieve()
+            .onStatus({ t -> t.isError }, { it.createException() })
+            .bodyToMono<SendCredentialsResponse>()
+            .awaitFirstOrElse { throw OpexError.BadRequest.exception("Failed to send credentials of $uuid") }
+    }
+
+    override suspend fun getUserSecurity(uuid: String, token: String): UserSecurityResponse {
+        return webClient.get()
+            .uri("$baseUrl/v1/admin/user/$uuid/security")
+            .accept(MediaType.APPLICATION_JSON)
+            .header(HttpHeaders.AUTHORIZATION, "Bearer $token")
+            .retrieve()
+            .onStatus({ t -> t.isError }, { it.createException() })
+            .bodyToMono<UserSecurityResponse>()
+            .awaitFirstOrElse { throw OpexError.BadRequest.exception("Failed to get security settings of $uuid") }
+    }
+
+    override suspend fun updateUserSecurity(
+        uuid: String,
+        request: UpdateUserSecurityRequest,
+        token: String
+    ): UserSecurityResponse {
+        return webClient.put()
+            .uri("$baseUrl/v1/admin/user/$uuid/security")
+            .accept(MediaType.APPLICATION_JSON)
+            .header(HttpHeaders.AUTHORIZATION, "Bearer $token")
+            .body(Mono.just(request))
+            .retrieve()
+            .onStatus({ t -> t.isError }, { it.createException() })
+            .bodyToMono<UserSecurityResponse>()
+            .awaitFirstOrElse { throw OpexError.BadRequest.exception("Failed to update security settings of $uuid") }
     }
 }

@@ -114,6 +114,10 @@ app:
     base-url: ${CUSTOM_MESSAGE_URL}
   custom-user-language:
     enabled: ${CUSTOM_USER_LANGUAGE_ENABLED:false}
+  cors:
+    enabled: true
+    allowed-origins: ${ALLOWED_ORIGINS:http://localhost:8110}
+
 ---
 spring:
   config:

@@ -255,6 +255,16 @@ enum class OpexError(val code: Int, val message: String?, val status: HttpStatus
         "Identity inquiry service is unavailable",
         HttpStatus.SERVICE_UNAVAILABLE
     ),
+    NotANaturalProfile(
+        13059,
+        "This operation is only available for a natural person profile",
+        HttpStatus.BAD_REQUEST
+    ),
+    ProfileAlreadyApproved(
+        13060,
+        "Profile is already approved",
+        HttpStatus.BAD_REQUEST
+    ),
 
     //Storage 14000
     BucketNotFound(14001, "Bucket not found", HttpStatus.NOT_FOUND),

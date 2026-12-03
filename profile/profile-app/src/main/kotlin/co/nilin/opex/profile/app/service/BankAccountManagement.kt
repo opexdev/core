@@ -13,6 +13,7 @@ import co.nilin.opex.profile.core.data.profile.BankAccountApprovalRequest
 import co.nilin.opex.profile.core.data.profile.BankAccountStatus
 import co.nilin.opex.profile.core.data.profile.NationalityType
 import co.nilin.opex.profile.core.data.profile.PersonType
+import co.nilin.opex.profile.core.data.kyc.KycLevel
 import co.nilin.opex.profile.core.spi.BankAccountApprovalRequestPersister
 import co.nilin.opex.profile.core.spi.BankAccountPersister
 import co.nilin.opex.profile.core.spi.InquiryProxy
@@ -86,6 +87,13 @@ class BankAccountManagement(
         return saved.toBankAccountResponse()
     }
 
+    suspend fun ensureBankAccountWriteAccess(uuid: String, hasBankAccountWritePermission: Boolean) {
+        if (hasBankAccountWritePermission) return
+        val kycLevel = profilePersister.getProfile(uuid).kycLevel
+        if (kycLevel == KycLevel.LEVEL_2 || kycLevel == KycLevel.LEVEL_3) return
+        throw OpexError.Forbidden.exception("Bank account operation is not allowed for current user level")
+    }
+
     private suspend fun saveApprovalRequest(bankAccount: BankAccount) {
         bankAccountApprovalRequestPersister.save(
             BankAccountApprovalRequest(
@@ -119,6 +127,7 @@ class BankAccountManagement(
         if (request.cardNumber.isNullOrBlank() && request.iban.isNullOrBlank())
             throw OpexError.InvalidRequestBody.exception("Either Card Number or IBAN must be provided")
         profilePersister.getProfile(uuid)
+        validateBankAccountOwnership(uuid, request.cardNumber, request.iban)
 
         val saved = bankAccountPersister.save(
             BankAccount(

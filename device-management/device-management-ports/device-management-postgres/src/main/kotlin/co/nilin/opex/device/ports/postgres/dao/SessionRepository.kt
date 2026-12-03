@@ -6,6 +6,7 @@ import co.nilin.opex.device.core.data.SessionStatus
 import co.nilin.opex.device.core.data.UserSessionDevice
 import co.nilin.opex.device.ports.postgres.model.SessionModel
 import org.springframework.data.domain.Pageable
+import org.springframework.data.r2dbc.repository.Modifying
 import org.springframework.data.r2dbc.repository.Query
 import org.springframework.data.r2dbc.repository.R2dbcRepository
 import org.springframework.data.repository.query.Param
@@ -24,6 +25,17 @@ interface SessionRepository : R2dbcRepository<SessionModel, Long> {
 
     @Query("update sessions set status='TERMINATED' where uuid=:userId and session_state !=:currentSessionState and status='ACTIVE'")
     fun logoutAllUserSessionExceptCurrent(userId: String, currentSessionState: String): Mono<Void>
+
+    @Modifying
+    @Query(
+        """
+        UPDATE sessions
+        SET status = 'TERMINATED', version = COALESCE(version, 0) + 1
+        WHERE uuid = :userId AND status = 'ACTIVE' AND create_date <= :before
+        """
+    )
+    fun logoutAllSessions(userId: String, before: LocalDateTime): Mono<Int>
+
     fun findAllByStatusAndExpireDateLessThan(
         status: SessionStatus,
         dateTime: LocalDateTime

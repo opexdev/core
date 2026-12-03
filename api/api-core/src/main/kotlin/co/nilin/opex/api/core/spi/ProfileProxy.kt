@@ -5,6 +5,7 @@ import co.nilin.opex.api.core.inout.ContactUpdateConfirmRequest
 import co.nilin.opex.api.core.inout.ContactUpdateRequest
 import co.nilin.opex.api.core.inout.ProfileApprovalRequestUser
 import co.nilin.opex.api.core.inout.*
+import co.nilin.opex.api.core.inout.auth.TempOtpResponse
 
 import java.util.UUID
 
@@ -31,6 +32,9 @@ interface ProfileProxy {
     ): ProfileApprovalAdminResponse
 
     suspend fun resolveUsers(request: ResolveUsersRequest): Map<String, String?>
+    suspend fun ensureNaturalAccountAvailable(token: String, request: NaturalAccountAvailabilityRequest)
+    suspend fun registerNaturalAccount(token: String, request: RegisterNaturalAccountRequest): Profile
+    suspend fun approveNaturalAccount(token: String, uuid: String, request: ApproveNaturalAccountRequest): Profile
 
     // Address Book
     suspend fun addAddressBook(token: String, request: AddAddressBookItemRequest): AddressBookResponse
@@ -46,6 +50,7 @@ interface ProfileProxy {
     suspend fun getCompanyByUuid(token: String, companyUuid: UUID): CompanyAdminResponse
     suspend fun getCompanyByNationalId(token: String, nationalId: String): CompanyAdminResponse
     suspend fun updateCompany(token: String, companyUuid: UUID, request: UpdateCompanyRequest): CompanyAdminResponse
+    suspend fun searchCompanies(token: String, filter: CompanySearchFilter): List<CompanyAdminResponse>
 
     //Bank Account
     suspend fun addBankAccount(token: String, request: AddBankAccountRequest): BankAccountResponse
