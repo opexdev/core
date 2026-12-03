@@ -161,7 +161,7 @@ app:
     stale-alert-age-seconds: ${WALLET_RATE_STALE_ALERT_AGE_SECONDS:1800}
     freshness-check-interval: ${WALLET_RATE_FRESHNESS_CHECK_INTERVAL:60000}
   reserved-transfer:
-    life-time: 15 #minutes
+    life-time: 5 #minutes
   symbols: ${SYMBOLS}
   zone-offset: +03:30
   snapshot-currency: ${TOTAL_ASSET_CALCULATION_CURRENCY:USDT}
@@ -178,6 +178,10 @@ app:
     base-url: ${CUSTOM_MESSAGE_URL}
   custom-user-language:
     enabled: ${CUSTOM_USER_LANGUAGE_ENABLED:false}
+  cors:
+    enabled: true
+    allowed-origins: ${ALLOWED_ORIGINS:http://localhost:8110}
+
 logging:
   level:
     root: INFO

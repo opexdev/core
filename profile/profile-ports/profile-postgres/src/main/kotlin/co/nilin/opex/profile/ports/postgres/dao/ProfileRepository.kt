@@ -136,7 +136,6 @@ interface ProfileRepository : ReactiveCrudRepository<ProfileModel, Long> {
     @Query("UPDATE profile SET kyc_level = :level WHERE user_id = :userId")
     fun updateKycLevelByUserId(userId: String, level: String): Mono<Void>
 
-    // Single statement so it cannot race the UserCreated kafka listener, which creates the same row
     @Query(
         """
         INSERT INTO profile (user_id, email, mobile, first_name, last_name, identifier,
@@ -154,19 +153,72 @@ interface ProfileRepository : ReactiveCrudRepository<ProfileModel, Long> {
                 status           = EXCLUDED.status,
                 applicator       = EXCLUDED.applicator,
                 last_update_date = now()
+            WHERE profile.identifier IS NULL
+              AND profile.status = 'CREATED'
+              AND profile.person_type = EXCLUDED.person_type
     """
     )
     fun upsertLegalRepresentative(
         userId: String,
-        email: String,
-        mobile: String,
+        email: String?,
+        mobile: String?,
         firstName: String,
         lastName: String,
         identifier: String,
         personType: String,
         kycLevel: String,
         status: String,
-        applicator: String
+        applicator: String,
+    ): Mono<Void>
+
+
+    @Query(
+        """
+        INSERT INTO profile (user_id, email, mobile, first_name, last_name, identifier, nationality, gender,
+                             birth_date, address, telephone, postal_code, person_type, kyc_level, status,
+                             create_date, last_update_date, applicator)
+        VALUES (:userId, :email, :mobile, :firstName, :lastName, :identifier, :nationality, :gender,
+                :birthDate, :address, :telephone, :postalCode, :personType, :kycLevel, :status,
+                now(), now(), :applicator)
+        ON CONFLICT (user_id) DO UPDATE
+            SET email            = EXCLUDED.email,
+                mobile           = EXCLUDED.mobile,
+                first_name       = EXCLUDED.first_name,
+                last_name        = EXCLUDED.last_name,
+                identifier       = EXCLUDED.identifier,
+                nationality      = EXCLUDED.nationality,
+                gender           = EXCLUDED.gender,
+                birth_date       = EXCLUDED.birth_date,
+                address          = EXCLUDED.address,
+                telephone        = EXCLUDED.telephone,
+                postal_code      = EXCLUDED.postal_code,
+                person_type      = EXCLUDED.person_type,
+                kyc_level        = EXCLUDED.kyc_level,
+                status           = EXCLUDED.status,
+                applicator       = EXCLUDED.applicator,
+                last_update_date = now()
+            WHERE profile.identifier IS NULL
+              AND profile.status = 'CREATED'
+              AND profile.person_type = EXCLUDED.person_type
+    """
+    )
+    fun upsertNaturalAccount(
+        userId: String,
+        email: String?,
+        mobile: String?,
+        firstName: String,
+        lastName: String,
+        identifier: String,
+        nationality: String,
+        gender: String,
+        birthDate: LocalDateTime,
+        address: String?,
+        telephone: String?,
+        postalCode: String?,
+        personType: String,
+        kycLevel: String,
+        status: String,
+        applicator: String,
     ): Mono<Void>
 
 }

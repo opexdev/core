@@ -43,7 +43,7 @@ class SupportAdminController(
         summary = "List tickets",
         description = """GET /opex/v1/admin/support/tickets.
 Security: Bearer admin-token required. Required authority: ROLE_admin.
-Behavior: Returns tickets across all users, optionally filtered by status, userId, ticketNumber and/or subjectCode, paginated by offset/limit.
+Behavior: Returns tickets across all users, optionally filtered by status, userId, ticketNumber, subjectCode, creation date and update date, paginated by offset/limit.
 Allowed values:
 - status: WAITING_FOR_ADMIN, WAITING_FOR_USER, CLOSED.""",
         security = [SecurityRequirement(name = "bearerAuth")],
@@ -79,7 +79,15 @@ Allowed values:
         @Parameter(name = "offset", description = "Pagination offset.", required = false)
         @RequestParam(defaultValue = "0") offset: Int,
         @Parameter(name = "limit", description = "Page size.", required = false)
-        @RequestParam(defaultValue = "20") limit: Int
+        @RequestParam(defaultValue = "20") limit: Int,
+        @Parameter(name = "createdFromDate", description = "Start of the ticket creation range, in Unix epoch milliseconds.")
+        @RequestParam(required = false) createdFromDate: Long? = null,
+        @Parameter(name = "createdToDate", description = "End of the ticket creation range, in Unix epoch milliseconds.")
+        @RequestParam(required = false) createdToDate: Long? = null,
+        @Parameter(name = "updatedFromDate", description = "Start of the ticket last update range, in Unix epoch milliseconds.")
+        @RequestParam(required = false) updatedFromDate: Long? = null,
+        @Parameter(name = "updatedToDate", description = "End of the ticket last update range, in Unix epoch milliseconds.")
+        @RequestParam(required = false) updatedToDate: Long? = null
     ): AdminTicketListResponse {
         val response = supportProxy.getAdminTickets(
             securityContext.jwtAuthentication().tokenValue(),
@@ -89,7 +97,11 @@ Allowed values:
             limit,
             resolveLanguage(),
             ticketNumber,
-            subjectCode
+            subjectCode,
+            createdFromDate = createdFromDate,
+            createdToDate = createdToDate,
+            updatedFromDate = updatedFromDate,
+            updatedToDate = updatedToDate
         )
         return ownerNameResolver.withOwnerNames(response)
     }

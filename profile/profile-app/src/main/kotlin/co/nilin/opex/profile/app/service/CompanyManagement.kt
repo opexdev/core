@@ -29,13 +29,13 @@ class CompanyManagement(
     suspend fun ensureAvailable(request: LegalAccountAvailabilityRequest) {
         val missing = buildList {
             if (request.nationalCode.isBlank()) add("nationalCode")
-            if (request.email.isBlank()) add("email")
-            if (request.mobile.isBlank()) add("mobile")
             if (request.companyRegistrationNumber.isBlank()) add("companyRegistrationNumber")
             if (request.companyNationalId.isBlank()) add("companyNationalId")
         }
         if (missing.isNotEmpty())
             throw OpexError.InvalidRequestBody.exception("Missing required fields: ${missing.joinToString()}")
+        if (request.email.isNullOrBlank() && request.mobile.isNullOrBlank())
+            throw OpexError.InvalidRequestBody.exception("At least one of email or mobile must be provided")
 
         companyPersister.ensureAvailable(
             LegalAccountAvailability(

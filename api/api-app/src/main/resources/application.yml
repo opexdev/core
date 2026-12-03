@@ -198,7 +198,7 @@ app:
       max-concurrent-requests: ${API_PROXY_MATCHING_MAX_CONCURRENT_REQUESTS:64}
   cors:
     enabled: true
-    allowed-origins: ${ALLOWED_ORIGINS:"http://localhost:8110"}
+    allowed-origins: ${ALLOWED_ORIGINS:http://localhost:8110}
   openapi:
     server-url: ${OPEN_API_SERVER_URL}
 # --- Swagger / SpringDoc (env-driven) ---

@@ -2,14 +2,7 @@ package co.nilin.opex.profile.ports.postgres.imp
 
 import co.nilin.opex.common.OpexError
 import co.nilin.opex.profile.core.data.kyc.KycLevel
-import co.nilin.opex.profile.core.data.profile.Company
-import co.nilin.opex.profile.core.data.profile.CompanyRepresentativeInfo
-import co.nilin.opex.profile.core.data.profile.CompanySearchFilter
-import co.nilin.opex.profile.core.data.profile.CompanyUpdate
-import co.nilin.opex.profile.core.data.profile.LegalAccountAvailability
-import co.nilin.opex.profile.core.data.profile.LegalAccountRegistration
-import co.nilin.opex.profile.core.data.profile.PersonType
-import co.nilin.opex.profile.core.data.profile.ProfileStatus
+import co.nilin.opex.profile.core.data.profile.*
 import co.nilin.opex.profile.core.spi.CompanyPersister
 import co.nilin.opex.profile.ports.postgres.dao.CompanyBoardMemberDocumentRepository
 import co.nilin.opex.profile.ports.postgres.dao.CompanyRepository
@@ -23,7 +16,7 @@ import kotlinx.coroutines.reactive.awaitFirstOrNull
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.time.LocalDateTime
-import java.util.UUID
+import java.util.*
 
 @Service
 class CompanyManagementImp(
@@ -37,11 +30,15 @@ class CompanyManagementImp(
         profileRepository.findLatestByIdentifier(availability.nationalCode).awaitFirstOrNull()?.let {
             throw OpexError.NationalCodeAlreadyExists.exception()
         }
-        profileRepository.findByEmail(availability.email)?.awaitFirstOrNull()?.let {
-            throw OpexError.EmailAlreadyExists.exception()
+        availability.email?.let { email ->
+            profileRepository.findByEmail(email)?.awaitFirstOrNull()?.let {
+                throw OpexError.EmailAlreadyExists.exception()
+            }
         }
-        profileRepository.findByMobile(availability.mobile)?.awaitFirstOrNull()?.let {
-            throw OpexError.MobileAlreadyExists.exception()
+        availability.mobile?.let { mobile ->
+            profileRepository.findByMobile(mobile)?.awaitFirstOrNull()?.let {
+                throw OpexError.MobileAlreadyExists.exception()
+            }
         }
 
         companyRepository
@@ -235,7 +232,7 @@ class CompanyManagementImp(
             personType = PersonType.LEGAL.name,
             kycLevel = KycLevel.LEVEL_2.name,
             status = ProfileStatus.ADMIN_APPROVED.name,
-            applicator = applicator
+            applicator = applicator,
         ).awaitFirstOrNull()
     }
 

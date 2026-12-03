@@ -24,5 +24,12 @@ interface ProfilePersister {
     suspend fun updateMobile(userId: String, mobile: String)
     suspend fun updateEmail(userId: String, email: String)
     suspend fun updateStatus(userId: String, status: ProfileStatus, applicator: String?): Profile
+    suspend fun ensureNaturalAccountAvailable(availability: NaturalAccountAvailability)
+    suspend fun registerNaturalAccount(registration: NaturalAccountRegistration, applicator: String): Profile
+    suspend fun approveNaturalAccount(
+        userId: String,
+        approval: NaturalAccountApproval,
+        applicator: String
+    ): Profile
 }
 
