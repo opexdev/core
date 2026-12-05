@@ -39,7 +39,7 @@ class AddressAdminController(
     @Operation(
         summary = "Search address assignments",
         description = """POST /opex/v1/admin/address/assignments/search.
-Security: Bearer admin-token required. Required authority: ROLE_admin.
+Security: Bearer admin-token required. Required authority: an admin permission, see SecurityConfig.
 Behavior: Every assignment is a separate record, so filtering by `uuid` returns the address history of a user and filtering by `address` returns the holder history of that address. Ordered by assignment date, newest first.
 Filters: `uuid`, `address`, `memo`, `status`, `addressTypeId`, `chain`, `assignedFrom` and `assignedTo` (epoch millis), plus `limit` and `offset`. Every filter is optional.
 Allowed values:
@@ -58,7 +58,7 @@ Allowed values:
             ),
             ApiResponse(
                 responseCode = "403",
-                description = "Forbidden. Required authority is missing: ROLE_admin. No response body.",
+                description = "Forbidden. Required admin permission is missing. No response body.",
                 content = [Content()]
             )
         ]
@@ -79,7 +79,7 @@ Allowed values:
     @Operation(
         summary = "Get address assignment",
         description = """GET /opex/v1/admin/address/assignments/{id}.
-Security: Bearer admin-token required. Required authority: ROLE_admin.
+Security: Bearer admin-token required. Required authority: an admin permission, see SecurityConfig.
 Behavior: Returns a single assignment record with the holder name.""",
         security = [SecurityRequirement(name = "bearerAuth")],
         responses = [
@@ -106,7 +106,7 @@ Behavior: Returns a single assignment record with the holder name.""",
     @Operation(
         summary = "List available addresses",
         description = """POST /opex/v1/admin/address/reserved/search.
-Security: Bearer admin-token required. Required authority: ROLE_admin.
+Security: Bearer admin-token required. Required authority: an admin permission, see SecurityConfig.
 Behavior: Returns the addresses that are free right now, which are the only ones `assign` accepts. Call this first, then pass one of the returned `address` plus `memo` pairs to `assign`.
 Filters: `addressTypeId`, `chain`, `address`, plus `limit` and `offset`. Every filter is optional.
 Note: The list is a snapshot. An address can be taken by another request before it is assigned, in which case `assign` answers 400.""",
@@ -124,7 +124,7 @@ Note: The list is a snapshot. An address can be taken by another request before 
             ),
             ApiResponse(
                 responseCode = "403",
-                description = "Forbidden. Required authority is missing: ROLE_admin. No response body.",
+                description = "Forbidden. Required admin permission is missing. No response body.",
                 content = [Content()]
             )
         ]
@@ -144,7 +144,7 @@ Note: The list is a snapshot. An address can be taken by another request before 
     @Operation(
         summary = "Assign an address to a user",
         description = """POST /opex/v1/admin/address/assign.
-Security: Bearer admin-token required. Required authority: ROLE_admin.
+Security: Bearer admin-token required. Required authority: an admin permission, see SecurityConfig.
 Validation: `uuid` is required. Everything else is optional.
 Behavior: Assigns an address from the reserved pool to the user. Either leave `address` out and let the pool pick one, or pass an `address` and `memo` taken from `/reserved/search`. An address outside the pool is never accepted. `expTime` is epoch millis and falls back to the configured address life time.
 Address type and chain are not request fields: they belong to the address, so they are taken from the claimed pool entry. To assign on a specific chain, filter `/reserved/search` by `chain` and pass one of its addresses.
@@ -182,7 +182,7 @@ Concurrency: The address is taken out of the pool in the same statement that rea
     @Operation(
         summary = "Revoke an address assignment",
         description = """POST /opex/v1/admin/address/assignments/{id}/revoke.
-Security: Bearer admin-token required. Required authority: ROLE_admin.
+Security: Bearer admin-token required. Required authority: an admin permission, see SecurityConfig.
 Behavior: Closes an active assignment. The record stays in the history with its revoke date. Pick the `id` from the search results of the user.""",
         security = [SecurityRequirement(name = "bearerAuth")],
         responses = [

@@ -33,6 +33,11 @@ class KeycloakProxy(
     private val adminClient = keycloakConfig.adminClient
     private val logger by LoggerDelegate()
 
+    private companion object {
+        /** Role attribute the Keycloak role-attributes-mapper turns into the `permissions` claim. */
+        const val PERMISSIONS_ATTRIBUTE = "permissions"
+    }
+
     suspend fun getAdminAccessToken(): String {
         val tokenUrl = "${keycloakConfig.url}/realms/${keycloakConfig.realm}/protocol/openid-connect/token"
         val response = keycloakClient.post()
@@ -261,6 +266,74 @@ class KeycloakProxy(
         val roleRepresentation = opexRealm.roles().get(role.keycloakName).toRepresentation()
         val userResource = opexRealm.users().get(userId)
         userResource.roles().realmLevel().add(listOf(roleRepresentation))
+    }
+
+    /**
+     * Makes [level] the user's only level role: level roles are a composite chain
+     * (user-3 -> user-2 -> user-1), so holding a lower one next to it is redundant, and a stale
+     * higher one would keep permissions after a downgrade.
+     */
+    suspend fun setLevel(userId: String, level: UserRole) {
+        val userRoles = opexRealm.users().get(userId).roles().realmLevel()
+        val levelNames = UserRole.values().map { it.keycloakName }.toSet()
+        val stale = userRoles.listAll().filter { it.name in levelNames && it.name != level.keycloakName }
+        if (stale.isNotEmpty()) userRoles.remove(stale)
+        if (userRoles.listAll().none { it.name == level.keycloakName })
+            userRoles.add(listOf(opexRealm.roles().get(level.keycloakName).toRepresentation()))
+    }
+
+    suspend fun getRealmRoleNames(userId: String): List<String> {
+        return opexRealm.users().get(userId).roles().realmLevel().listAll().map { it.name }
+    }
+
+    suspend fun addRealmRole(userId: String, roleName: String) {
+        val role = try {
+            opexRealm.roles().get(roleName).toRepresentation()
+        } catch (e: NotFoundException) {
+            throw OpexError.NotFound.exception("Role $roleName not found")
+        }
+        opexRealm.users().get(userId).roles().realmLevel().add(listOf(role))
+    }
+
+    suspend fun removeRealmRole(userId: String, roleName: String) {
+        val userRoles = opexRealm.users().get(userId).roles().realmLevel()
+        val role = userRoles.listAll().find { it.name == roleName } ?: return
+        userRoles.remove(listOf(role))
+    }
+
+    /** Realm role names, without the attributes. */
+    suspend fun listRealmRoleNames(): List<String> {
+        return opexRealm.roles().list().mapNotNull { it.name }
+    }
+
+    /**
+     * The permissions a realm role hands out, read from its `permissions` attribute. The same
+     * attribute the Keycloak role-attributes-mapper puts into the token. An unknown role yields
+     * an empty list rather than an error, so one stale role cannot break a whole listing.
+     */
+    suspend fun getRealmRolePermissions(roleName: String): List<String> {
+        val role = try {
+            opexRealm.roles().get(roleName).toRepresentation()
+        } catch (e: NotFoundException) {
+            logger.warn("Role $roleName no longer exists in the realm")
+            return emptyList()
+        }
+        return role.attributes?.get(PERMISSIONS_ATTRIBUTE).orEmpty()
+            .flatMap { it.split(",") }
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+    }
+
+    suspend fun getAttributeValues(userId: String, attribute: String): List<String> {
+        val attributes = findUserByUuid(userId)?.attributes ?: throw OpexError.UserNotFound.exception()
+        return attributes[attribute].orEmpty()
+            .flatMap { it.split(",") }
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+    }
+
+    suspend fun setAttributeValues(userId: String, values: Map<String, List<String>>) {
+        updateUserFields(userId, mapOf("attributes" to values))
     }
 
     suspend fun createExternalIdpUser(email: String, username: Username, password: String): String {

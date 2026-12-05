@@ -27,7 +27,7 @@ class WithdrawController(
     @Operation(
         summary = "Request withdraw",
         description = """POST /opex/v1/withdraw.
-Security: Bearer user-token required. Required authority: PERM_withdraw:write.
+Security: Bearer user-token required. Required authority: PERM_withdraw:crypto or PERM_withdraw:fiat.
 
 Behavior: The response may require an OTP next action before the withdraw can continue.
 Allowed values:
@@ -52,7 +52,7 @@ Allowed values:
             ),
             ApiResponse(
                 responseCode = "403",
-                description = "Forbidden. Required authority is missing: PERM_withdraw:write. No response body.",
+                description = "Forbidden. Required authority is missing: PERM_withdraw:crypto or PERM_withdraw:fiat. No response body.",
                 content = [Content()]
             )
         ]
@@ -72,7 +72,7 @@ Allowed values:
     @Operation(
         summary = "Cancel withdraw",
         description = """PUT /opex/v1/withdraw/{withdrawUuid}/cancel.
-Security: Bearer user-token required. Required authority: PERM_withdraw:write.
+Security: Bearer user-token required. Required authority: PERM_withdraw:crypto or PERM_withdraw:fiat.
 Allowed values:
 - otpType: SMS, EMAIL.
 - withdraw status: REQUESTED, CREATED, ACCEPTED, CANCELED, REJECTED, DONE.
@@ -88,7 +88,7 @@ Allowed values:
             ),
             ApiResponse(
                 responseCode = "403",
-                description = "Forbidden. Required authority is missing: PERM_withdraw:write. No response body.",
+                description = "Forbidden. Required authority is missing: PERM_withdraw:crypto or PERM_withdraw:fiat. No response body.",
                 content = [Content()]
             )
         ]
@@ -149,7 +149,7 @@ Allowed values:
         summary = "Request otp",
         description = """POST /opex/v1/withdraw/{withdrawUuid}/otp/{otpType}/request.
 Validation: `otpType` allowed values: SMS, EMAIL.
-Security: Bearer user-token required. Required authority: PERM_withdraw:write.
+Security: Bearer user-token required. Required authority: PERM_withdraw:crypto or PERM_withdraw:fiat.
 
 Validation: `otpType` must be a supported OTP delivery type such as EMAIL or SMS. 
 Allowed values:
@@ -174,7 +174,7 @@ Allowed values:
             ),
             ApiResponse(
                 responseCode = "403",
-                description = "Forbidden. Required authority is missing: PERM_withdraw:write. No response body.",
+                description = "Forbidden. Required authority is missing: PERM_withdraw:crypto or PERM_withdraw:fiat. No response body.",
                 content = [Content()]
             )
         ]
@@ -195,7 +195,7 @@ Allowed values:
         summary = "Verify otp",
         description = """POST /opex/v1/withdraw/{withdrawUuid}/otp/{otpType}/verify.
 Validation: `otpType` allowed values: SMS, EMAIL. `otpCode` is required.
-Security: Bearer user-token required. Required authority: PERM_withdraw:write.
+Security: Bearer user-token required. Required authority: PERM_withdraw:crypto or PERM_withdraw:fiat.
 
 Validation: `otpType` must be a supported OTP delivery type such as EMAIL or SMS. `otpCode` is required for verification.
 Allowed values:
@@ -220,7 +220,7 @@ Allowed values:
             ),
             ApiResponse(
                 responseCode = "403",
-                description = "Forbidden. Required authority is missing: PERM_withdraw:write. No response body.",
+                description = "Forbidden. Required authority is missing: PERM_withdraw:crypto or PERM_withdraw:fiat. No response body.",
                 content = [Content()]
             )
         ]

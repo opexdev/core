@@ -1,6 +1,8 @@
 package co.nilin.opex.matching.gateway.app.config
 
+import co.nilin.opex.common.security.Permissions.Admin
 import co.nilin.opex.common.security.ReactiveCustomJwtConverter
+import co.nilin.opex.common.security.perm
 import co.nilin.opex.matching.gateway.app.utils.AudienceValidator
 import co.nilin.opex.matching.gateway.app.utils.hasRole
 import org.springframework.beans.factory.annotation.Value
@@ -31,7 +33,7 @@ class SecurityConfig {
             .pathMatchers("/swagger-resources/**").permitAll()
             .pathMatchers("/v2/api-docs").permitAll()
             .pathMatchers(HttpMethod.GET, "/pair-setting/**").permitAll()
-            .pathMatchers(HttpMethod.PUT, "/pair-setting/**").hasAuthority("ROLE_admin")
+            .pathMatchers(HttpMethod.PUT, "/pair-setting/**").hasAuthority(perm(Admin.PAIR_WRITE))
             .anyExchange().authenticated()
             .and()
             .oauth2ResourceServer()

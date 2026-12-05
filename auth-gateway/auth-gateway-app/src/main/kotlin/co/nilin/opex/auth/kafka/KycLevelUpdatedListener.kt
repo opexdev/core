@@ -26,7 +26,7 @@ class KycLevelUpdatedListener(private val keycloakProxy: KeycloakProxy) : KycLev
         logger.info("Incoming UserLevelUpdated event: $event")
         logger.info("==========================================================================")
         scope.launch {
-            keycloakProxy.assignRole(event.userId, UserRole.valueOf(event.kycLevel.name))
+            keycloakProxy.setLevel(event.userId, UserRole.valueOf(event.kycLevel.name))
         }
     }
 }

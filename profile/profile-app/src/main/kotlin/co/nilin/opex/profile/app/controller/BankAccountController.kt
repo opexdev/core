@@ -1,5 +1,7 @@
 package co.nilin.opex.profile.app.controller
 
+import co.nilin.opex.common.security.Permissions
+import co.nilin.opex.common.security.perm
 import co.nilin.opex.common.OpexError
 import co.nilin.opex.profile.app.dto.AddBankAccountRequest
 import co.nilin.opex.profile.app.dto.BankAccountResponse
@@ -28,7 +30,7 @@ class BankAccountController(
         val auth = securityContext.authentication
         bankAccountManagement.ensureBankAccountWriteAccess(
             auth.name,
-            auth.authorities.any { it.authority == "PERM_bank_account:write" }
+            auth.authorities.any { it.authority == perm(Permissions.User.BANK_ACCOUNT_WRITE) }
         )
         return bankAccountManagement.addBankAccount(auth.name, request)
     }
@@ -46,7 +48,7 @@ class BankAccountController(
         val auth = securityContext.authentication
         bankAccountManagement.ensureBankAccountWriteAccess(
             auth.name,
-            auth.authorities.any { it.authority == "PERM_bank_account:write" }
+            auth.authorities.any { it.authority == perm(Permissions.User.BANK_ACCOUNT_WRITE) }
         )
         bankAccountManagement.deleteBankAccount(id, auth.name)
     }

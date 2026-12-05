@@ -33,7 +33,7 @@ class FiatScannerAdminController(
     @Operation(
         summary = "Fetch bank statements from podium",
         description = """POST /opex/v1/admin/fiat-scanner/podium/statements.
-Security: Bearer admin-token required. Required authority: ROLE_admin.
+Security: Bearer admin-token required. Required authority: an admin permission, see SecurityConfig.
 Validation: `depositNumber`, `startTime` and `endTime` are required. The times are epoch millis. `limit` and `offset` are optional.
 Behavior: Asks the fiat-scanner subscription service for the statements of a deposit number, which forwards to podium. The subscription service decides which deposit numbers this platform may read from its own subscriptions, so a deposit number outside them answers 403.
 Response: Relayed from upstream as it arrived, body and status code both. The shape is podium's, not this gateway's, so it is passed through rather than remodelled here.""",
@@ -51,7 +51,7 @@ Response: Relayed from upstream as it arrived, body and status code both. The sh
             ),
             ApiResponse(
                 responseCode = "403",
-                description = "Forbidden. Either the caller is missing ROLE_admin, or the deposit number is not one this platform may read.",
+                description = "Forbidden. Either the caller is missing the admin permission, or the deposit number is not one this platform may read.",
                 content = [Content()]
             )
         ]
@@ -69,7 +69,7 @@ Response: Relayed from upstream as it arrived, body and status code both. The sh
     @Operation(
         summary = "List webhook deliveries",
         description = """GET /opex/v1/admin/fiat-scanner/webhooks.
-Security: Bearer admin-token required. Required authority: ROLE_admin.
+Security: Bearer admin-token required. Required authority: an admin permission, see SecurityConfig.
 Behavior: Lists the webhook calls the notifier made for this platform's deposit numbers. `status`, `limit` and `offset` are all optional and are passed through untouched; left out, upstream applies its own defaults of 100 and 0.
 Response: Relayed from upstream as it arrived, body and status code both.""",
         security = [SecurityRequirement(name = "bearerAuth")],
@@ -86,7 +86,7 @@ Response: Relayed from upstream as it arrived, body and status code both.""",
             ),
             ApiResponse(
                 responseCode = "403",
-                description = "Forbidden. Required authority is missing: ROLE_admin. No response body.",
+                description = "Forbidden. Required admin permission is missing. No response body.",
                 content = [Content()]
             )
         ]
@@ -109,7 +109,7 @@ Response: Relayed from upstream as it arrived, body and status code both.""",
     @Operation(
         summary = "Retry a webhook delivery",
         description = """POST /opex/v1/admin/fiat-scanner/webhooks/{id}/retry.
-Security: Bearer admin-token required. Required authority: ROLE_admin.
+Security: Bearer admin-token required. Required authority: an admin permission, see SecurityConfig.
 Behavior: Asks the notifier to deliver a webhook call again. The subscription service checks the call belongs to one of this platform's deposit numbers first.
 Response: Relayed from upstream as it arrived, body and status code both.""",
         security = [SecurityRequirement(name = "bearerAuth")],
@@ -126,7 +126,7 @@ Response: Relayed from upstream as it arrived, body and status code both.""",
             ),
             ApiResponse(
                 responseCode = "403",
-                description = "Forbidden. Either the caller is missing ROLE_admin, or the webhook call is not one this platform may touch.",
+                description = "Forbidden. Either the caller is missing the admin permission, or the webhook call is not one this platform may touch.",
                 content = [Content()]
             ),
             ApiResponse(responseCode = "404", description = "No webhook call with this id.", content = [Content()])

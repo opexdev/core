@@ -26,7 +26,7 @@ public class UserLevelAdminController(private val configProxy: ConfigProxy) {
     @Operation(
         summary = "Update user level config",
         description = """PUT /opex/v1/admin/user-level/config.
-Security: Bearer admin-token required. Required authority: ROLE_admin.""",
+Security: Bearer admin-token required. Required authority: an admin permission, see SecurityConfig.""",
         security = [SecurityRequirement(name = "bearerAuth")],
         requestBody = io.swagger.v3.oas.annotations.parameters.RequestBody(
             required = true,
@@ -60,7 +60,7 @@ Security: Bearer admin-token required. Required authority: ROLE_admin.""",
     @Operation(
         summary = "Delete user level config",
         description = """DELETE /opex/v1/admin/user-level/config/{userLevel}/{language}.
-Security: Bearer admin-token required. Required authority: ROLE_admin.
+Security: Bearer admin-token required. Required authority: an admin permission, see SecurityConfig.
 
 Allowed values:
 - language: EN, FA, AR, UZ.""",

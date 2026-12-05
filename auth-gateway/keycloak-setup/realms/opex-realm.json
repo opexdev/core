@@ -52,13 +52,8 @@
       {
         "id": "01633d43-b1b2-4c6d-a987-e8a88664ed5c",
         "name": "super-admin",
-        "description": "",
-        "composite": true,
-        "composites": {
-          "realm": [
-            "admin"
-          ]
-        },
+        "description": "All admin permissions",
+        "composite": false,
         "clientRole": false,
         "containerId": "opex",
         "attributes": {
@@ -70,7 +65,7 @@
       {
         "id": "77c38736-27cc-4787-b83c-6b30872df6f7",
         "name": "user-1",
-        "description": "Base user role",
+        "description": "Level 1 - registered (mobile/email verified)",
         "composite": true,
         "composites": {
           "realm": [
@@ -81,7 +76,10 @@
         "containerId": "opex",
         "attributes": {
           "permissions": [
-            "deposit:write"
+            "deposit:crypto",
+            "order:create",
+            "swap:create",
+            "ticket:create"
           ]
         }
       },
@@ -92,11 +90,7 @@
         "composite": false,
         "clientRole": false,
         "containerId": "opex",
-        "attributes": {
-          "permissions": [
-            "order:write,address:assign"
-          ]
-        }
+        "attributes": {}
       },
       {
         "id": "1135b8ef-3838-4397-961e-79a77845fac2",
@@ -127,27 +121,9 @@
         "attributes": {}
       },
       {
-        "id": "43ffe3ec-76a6-4e62-bfc9-213916087101",
-        "name": "monitoring",
-        "description": "",
-        "composite": false,
-        "clientRole": false,
-        "containerId": "opex",
-        "attributes": {}
-      },
-      {
         "id": "3b6109f5-6e5a-4578-83c3-791ec3e2bf9e",
         "name": "offline_access",
         "description": "${role_offline-access}",
-        "composite": false,
-        "clientRole": false,
-        "containerId": "opex",
-        "attributes": {}
-      },
-      {
-        "id": "08a06bd3-9427-4fa2-8b6e-46009e68956a",
-        "name": "rate_bot",
-        "description": "",
         "composite": false,
         "clientRole": false,
         "containerId": "opex",
@@ -165,29 +141,198 @@
       {
         "id": "904fce7c-bea5-43ed-8526-580370b1827e",
         "name": "user-2",
-        "description": "",
+        "description": "Level 2 - basic (profile + identity verified). Holds level 3 permissions until level 3 is implemented",
         "composite": true,
         "composites": {
           "realm": [
-            "user"
+            "user-1"
           ]
         },
         "clientRole": false,
         "containerId": "opex",
         "attributes": {
           "permissions": [
-            "withdraw:write,voucher:submit,bank_account:write"
+            "deposit:fiat",
+            "withdraw:fiat",
+            "bank_account:write",
+            "voucher:redeem",
+            "referral:create",
+            "withdraw:crypto",
+            "address_book:write",
+            "api_key:manage"
           ]
         }
       },
       {
-        "id": "99bad44d-9a1b-403f-9b90-2fc81646adf6",
-        "name": "admin",
-        "description": "Base role for all admin users",
+        "id": "c0608c43-b2ae-52ba-ab36-6e3329602d14",
+        "name": "user-3",
+        "description": "Level 3 - advanced (identity documents verified)",
+        "composite": true,
+        "clientRole": false,
+        "containerId": "opex",
+        "attributes": {},
+        "composites": {
+          "realm": [
+            "user-2"
+          ]
+        }
+      },
+      {
+        "id": "9ab50eba-39d8-508e-9381-0eef686b060c",
+        "name": "admin-system",
+        "description": "Operations admin, everything except role/level-config/api-key management",
         "composite": false,
         "clientRole": false,
         "containerId": "opex",
-        "attributes": {}
+        "attributes": {
+          "permissions": [
+            "admin_user:read",
+            "admin_user:create",
+            "admin_user:write",
+            "admin_user_access:read",
+            "admin_user_access:write",
+            "admin_kyc:read",
+            "admin_kyc:approve",
+            "admin_inquiry:execute",
+            "admin_company:read",
+            "admin_company:write",
+            "admin_bank_account:read",
+            "admin_bank_account:write",
+            "admin_bank_account:approve",
+            "admin_wallet:read",
+            "admin_transaction:read",
+            "admin_withdraw:read",
+            "admin_withdraw:approve",
+            "admin_withdraw:settle",
+            "admin_deposit:read",
+            "admin_manual_deposit:write",
+            "admin_manual_withdraw:write",
+            "admin_transfer:write",
+            "admin_voucher:read",
+            "admin_voucher:write",
+            "admin_currency:write",
+            "admin_gateway:write",
+            "admin_address:read",
+            "admin_address:write",
+            "admin_pair:write",
+            "admin_otc:write",
+            "admin_price:read",
+            "admin_price:write",
+            "admin_app_config:write",
+            "admin_page_message:write",
+            "admin_storage:read",
+            "admin_storage:write",
+            "admin_ticket:read",
+            "admin_ticket:write",
+            "admin_referral:read",
+            "admin_referral:write",
+            "admin_fiat_scanner:read",
+            "admin_fiat_scanner:write",
+            "admin_api_key:read",
+            "admin_stats:read"
+          ]
+        }
+      },
+      {
+        "id": "b4e9414a-aea1-5493-ba47-611f4b6e9200",
+        "name": "admin-support",
+        "description": "Support and KYC admin",
+        "composite": false,
+        "clientRole": false,
+        "containerId": "opex",
+        "attributes": {
+          "permissions": [
+            "admin_user:read",
+            "admin_user_access:read",
+            "admin_kyc:read",
+            "admin_kyc:approve",
+            "admin_inquiry:execute",
+            "admin_company:read",
+            "admin_company:write",
+            "admin_bank_account:read",
+            "admin_bank_account:approve",
+            "admin_ticket:read",
+            "admin_ticket:write",
+            "admin_transaction:read",
+            "admin_withdraw:read",
+            "admin_deposit:read"
+          ]
+        }
+      },
+      {
+        "id": "af180506-ffc2-5671-bceb-75c3b2250620",
+        "name": "admin-readonly",
+        "description": "Read-only admin",
+        "composite": false,
+        "clientRole": false,
+        "containerId": "opex",
+        "attributes": {
+          "permissions": [
+            "admin_user:read",
+            "admin_user_access:read",
+            "admin_kyc:read",
+            "admin_company:read",
+            "admin_bank_account:read",
+            "admin_wallet:read",
+            "admin_transaction:read",
+            "admin_withdraw:read",
+            "admin_deposit:read",
+            "admin_voucher:read",
+            "admin_address:read",
+            "admin_price:read",
+            "admin_storage:read",
+            "admin_ticket:read",
+            "admin_referral:read",
+            "admin_fiat_scanner:read",
+            "admin_api_key:read",
+            "admin_stats:read"
+          ]
+        }
+      },
+      {
+        "id": "4d62b559-d877-56e4-b7af-7234e2abde2c",
+        "name": "svc-system",
+        "description": "Internal services",
+        "composite": false,
+        "clientRole": false,
+        "containerId": "opex",
+        "attributes": {
+          "permissions": [
+            "svc_deposit:write",
+            "svc_wallet_sync:write",
+            "svc_chain_data:read"
+          ]
+        }
+      },
+      {
+        "id": "187b9983-ad4d-527f-b9cf-aecb01932021",
+        "name": "svc-rate-bot",
+        "description": "OTC rate bot",
+        "composite": false,
+        "clientRole": false,
+        "containerId": "opex",
+        "attributes": {
+          "permissions": [
+            "svc_otc_rate:write"
+          ]
+        }
+      },
+      {
+        "id": "c5229304-f0e9-591a-b3b0-638cfb3a63fc",
+        "name": "svc-monitoring",
+        "description": "Monitoring tools",
+        "composite": false,
+        "clientRole": false,
+        "containerId": "opex",
+        "attributes": {
+          "permissions": [
+            "admin_transaction:read",
+            "admin_withdraw:read",
+            "admin_deposit:read",
+            "admin_ticket:read",
+            "admin_user:read"
+          ]
+        }
       }
     ],
     "client": {
@@ -3678,7 +3823,11 @@
           "config": {
             "claim.name": "permissions",
             "jsonType.label": "String",
-            "attribute.name": "permissions"
+            "attribute.name": "permissions",
+            "user.extra.attribute": "extra_permissions",
+            "user.revoked.attribute": "revoked_permissions",
+            "admin.prefix": "admin_",
+            "admin.clients": ""
           }
         }
       ]
@@ -3897,7 +4046,7 @@
         "subComponents": {},
         "config": {
           "kc.user.profile.config": [
-            "{\"attributes\":[{\"name\":\"username\",\"displayName\":\"${username}\",\"validations\":{\"length\":{\"min\":3,\"max\":255},\"username-prohibited-characters\":{},\"up-username-not-idn-homograph\":{}},\"permissions\":{\"view\":[\"admin\",\"user\"],\"edit\":[\"admin\",\"user\"]},\"multivalued\":false},{\"name\":\"email\",\"displayName\":\"${email}\",\"validations\":{\"email\":{},\"length\":{\"max\":255}},\"annotations\":{},\"permissions\":{\"view\":[\"admin\",\"user\"],\"edit\":[\"admin\",\"user\"]},\"multivalued\":false},{\"name\":\"mobile\",\"displayName\":\"Mobile\",\"validations\":{\"length\":{\"min\":\"11\",\"max\":\"15\"}},\"annotations\":{},\"permissions\":{\"view\":[\"admin\",\"user\"],\"edit\":[\"admin\",\"user\"]},\"multivalued\":false},{\"name\":\"firstName\",\"displayName\":\"${firstName}\",\"validations\":{\"length\":{\"max\":255},\"person-name-prohibited-characters\":{}},\"required\":{\"roles\":[\"user\"]},\"permissions\":{\"view\":[\"admin\",\"user\"],\"edit\":[\"admin\",\"user\"]},\"multivalued\":false},{\"name\":\"lastName\",\"displayName\":\"${lastName}\",\"validations\":{\"length\":{\"max\":255},\"person-name-prohibited-characters\":{}},\"required\":{\"roles\":[\"user\"]},\"permissions\":{\"view\":[\"admin\",\"user\"],\"edit\":[\"admin\",\"user\"]},\"multivalued\":false},{\"name\":\"otpConfig\",\"displayName\":\"OTP Config\",\"validations\":{},\"annotations\":{},\"permissions\":{\"view\":[\"admin\",\"user\"],\"edit\":[\"admin\",\"user\"]},\"multivalued\":false},{\"name\":\"mustChangePassword\",\"displayName\":\"Must Change Password\",\"validations\":{},\"annotations\":{},\"permissions\":{\"view\":[\"admin\"],\"edit\":[\"admin\"]},\"multivalued\":false}],\"groups\":[{\"name\":\"user-metadata\",\"displayHeader\":\"User metadata\",\"displayDescription\":\"Attributes, which refer to user metadata\"}]}"
+            "{\"attributes\":[{\"name\":\"username\",\"displayName\":\"${username}\",\"validations\":{\"length\":{\"min\":3,\"max\":255},\"username-prohibited-characters\":{},\"up-username-not-idn-homograph\":{}},\"permissions\":{\"view\":[\"admin\",\"user\"],\"edit\":[\"admin\",\"user\"]},\"multivalued\":false},{\"name\":\"email\",\"displayName\":\"${email}\",\"validations\":{\"email\":{},\"length\":{\"max\":255}},\"annotations\":{},\"permissions\":{\"view\":[\"admin\",\"user\"],\"edit\":[\"admin\",\"user\"]},\"multivalued\":false},{\"name\":\"mobile\",\"displayName\":\"Mobile\",\"validations\":{\"length\":{\"min\":\"11\",\"max\":\"15\"}},\"annotations\":{},\"permissions\":{\"view\":[\"admin\",\"user\"],\"edit\":[\"admin\",\"user\"]},\"multivalued\":false},{\"name\":\"firstName\",\"displayName\":\"${firstName}\",\"validations\":{\"length\":{\"max\":255},\"person-name-prohibited-characters\":{}},\"required\":{\"roles\":[\"user\"]},\"permissions\":{\"view\":[\"admin\",\"user\"],\"edit\":[\"admin\",\"user\"]},\"multivalued\":false},{\"name\":\"lastName\",\"displayName\":\"${lastName}\",\"validations\":{\"length\":{\"max\":255},\"person-name-prohibited-characters\":{}},\"required\":{\"roles\":[\"user\"]},\"permissions\":{\"view\":[\"admin\",\"user\"],\"edit\":[\"admin\",\"user\"]},\"multivalued\":false},{\"name\":\"otpConfig\",\"displayName\":\"OTP Config\",\"validations\":{},\"annotations\":{},\"permissions\":{\"view\":[\"admin\",\"user\"],\"edit\":[\"admin\",\"user\"]},\"multivalued\":false},{\"name\":\"mustChangePassword\",\"displayName\":\"Must Change Password\",\"validations\":{},\"annotations\":{},\"permissions\":{\"view\":[\"admin\"],\"edit\":[\"admin\"]},\"multivalued\":false},{\"name\":\"extra_permissions\",\"displayName\":\"Extra permissions\",\"validations\":{},\"annotations\":{},\"permissions\":{\"view\":[\"admin\"],\"edit\":[\"admin\"]},\"multivalued\":true},{\"name\":\"revoked_permissions\",\"displayName\":\"Revoked permissions\",\"validations\":{},\"annotations\":{},\"permissions\":{\"view\":[\"admin\"],\"edit\":[\"admin\"]},\"multivalued\":true}],\"groups\":[{\"name\":\"user-metadata\",\"displayHeader\":\"User metadata\",\"displayDescription\":\"Attributes, which refer to user metadata\"}]}"
           ]
         }
       }

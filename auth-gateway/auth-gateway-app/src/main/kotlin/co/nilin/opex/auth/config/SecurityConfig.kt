@@ -1,7 +1,9 @@
 package co.nilin.opex.auth.config
 
 import co.nilin.opex.auth.utils.AudienceValidator
+import co.nilin.opex.common.security.Permissions
 import co.nilin.opex.common.security.ReactiveCustomJwtConverter
+import co.nilin.opex.common.security.perm
 import org.springframework.beans.factory.annotation.Qualifier
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.context.annotation.Bean
@@ -30,7 +32,7 @@ class SecurityConfig(
     @Value("\${swagger.auth.enabled:false}")
     private var swaggerAuthEnabled: Boolean = false
 
-    @Value("\${swagger.auth.authority:ROLE_admin}")
+    @Value("\${swagger.auth.authority:PERM_all}")
     private lateinit var swaggerAuthority: String
 
     @Bean
@@ -97,7 +99,24 @@ class SecurityConfig(
                     .pathMatchers(HttpMethod.POST, "/v1/user/password/force-change").permitAll()
                     .pathMatchers("/v1/user/update/**").permitAll()
                     .pathMatchers(HttpMethod.OPTIONS, "/**").permitAll()
-                    .pathMatchers("/v1/admin/**").hasAuthority("ROLE_admin")
+                    .pathMatchers(HttpMethod.GET, "/v1/admin/access").hasAuthority(perm(Permissions.Admin.USER_ACCESS_READ))
+                    .pathMatchers(HttpMethod.GET, "/v1/admin/user/*/access").hasAuthority(perm(Permissions.Admin.USER_ACCESS_READ))
+                    .pathMatchers("/v1/admin/user/*/access/permissions").hasAuthority(perm(Permissions.Admin.USER_ACCESS_WRITE))
+                    .pathMatchers("/v1/admin/user/*/access/roles/**").hasAuthority(perm(Permissions.Admin.ROLE_WRITE))
+                    .pathMatchers(HttpMethod.GET, "/v1/admin/user/*/security").hasAuthority(perm(Permissions.Admin.USER_READ))
+                    // legal representatives are created while registering a company
+                    .pathMatchers(HttpMethod.POST, "/v1/admin/user/legal-representative")
+                    .hasAnyAuthority(perm(Permissions.Admin.USER_CREATE), perm(Permissions.Admin.COMPANY_WRITE))
+                    .pathMatchers(HttpMethod.POST, "/v1/admin/user/natural").hasAuthority(perm(Permissions.Admin.USER_CREATE))
+                    // part of the natural/legal account registration flows
+                    .pathMatchers(HttpMethod.POST, "/v1/admin/user/*/credentials").hasAnyAuthority(
+                        perm(Permissions.Admin.USER_WRITE), perm(Permissions.Admin.USER_CREATE), perm(Permissions.Admin.COMPANY_WRITE)
+                    )
+                    // also the rollback of a failed registration
+                    .pathMatchers(HttpMethod.DELETE, "/v1/admin/user/*")
+                    .hasAnyAuthority(perm(Permissions.Admin.USER_WRITE), perm(Permissions.Admin.USER_CREATE))
+                    .pathMatchers("/v1/admin/user/**").hasAuthority(perm(Permissions.Admin.USER_WRITE))
+                    .pathMatchers("/v1/admin/**").hasAuthority(perm(Permissions.ALL))
                     .anyExchange().authenticated()
             }
             .oauth2ResourceServer { it.jwt { jwt -> jwt.jwtAuthenticationConverter(ReactiveCustomJwtConverter()) } }

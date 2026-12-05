@@ -1,7 +1,10 @@
 package co.nilin.opex.price.app.config
 
+import co.nilin.opex.common.security.Permissions.Admin
 import co.nilin.opex.common.security.ReactiveCustomJwtConverter
+import co.nilin.opex.common.security.perm
 import org.springframework.beans.factory.annotation.Value
+import org.springframework.http.HttpMethod
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 import org.springframework.security.config.annotation.web.reactive.EnableWebFluxSecurity
@@ -24,8 +27,8 @@ class SecurityConfig {
             .csrf { it.disable() }
             .authorizeExchange {
                 it.pathMatchers("/actuator/**").permitAll()
-                    .pathMatchers("/admin/**").hasAuthority("ROLE_admin")
-                    .pathMatchers("/prices/**").hasAuthority("ROLE_admin")
+                    .pathMatchers(HttpMethod.GET, "/admin/**", "/prices/**").hasAuthority(perm(Admin.PRICE_READ))
+                    .pathMatchers("/admin/**", "/prices/**").hasAuthority(perm(Admin.PRICE_WRITE))
                     .anyExchange().permitAll()
             }
             .oauth2ResourceServer {

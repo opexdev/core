@@ -29,14 +29,14 @@ class LocalizationAdminController(
     @Operation(
         summary = "Get currency localizations",
         description = """GET /opex/v1/admin/currency/{currency}/localization.
-Security: Bearer admin-token required. Required authority: ROLE_admin.
+Security: Bearer admin-token required. Required authority: an admin permission, see SecurityConfig.
 
 Behavior: Send one localization object per language. Existing items can include `id`; new items should use null or omit `id`.""",
         security = [SecurityRequirement(name = "bearerAuth")],
         responses = [
             ApiResponse(responseCode = "200", description = "Successful response.", content = [Content(mediaType = "application/json", schema = Schema(implementation = CurrencyLocalizationResponse::class))]),
             ApiResponse(responseCode = "401", description = "Unauthorized. Bearer token is missing, invalid, or expired. No response body.", content = [Content()]),
-            ApiResponse(responseCode = "403", description = "Forbidden. Required authority is missing: ROLE_admin. No response body.", content = [Content()])
+            ApiResponse(responseCode = "403", description = "Forbidden. Required admin permission is missing. No response body.", content = [Content()])
         ]
     )
     suspend fun getCurrencyLocalizations(
@@ -51,14 +51,14 @@ Behavior: Send one localization object per language. Existing items can include 
     @Operation(
         summary = "Save or update currency localizations",
         description = """POST /opex/v1/admin/currency/{currency}/localization.
-Security: Bearer admin-token required. Required authority: ROLE_admin.
+Security: Bearer admin-token required. Required authority: an admin permission, see SecurityConfig.
 
 Behavior: Send one localization object per language. Existing items can include `id`; new items should use null or omit `id`.""",
         security = [SecurityRequirement(name = "bearerAuth")],
         responses = [
             ApiResponse(responseCode = "200", description = "Successful response.", content = [Content(mediaType = "application/json", schema = Schema(implementation = CurrencyLocalizationResponse::class))]),
             ApiResponse(responseCode = "401", description = "Unauthorized. Bearer token is missing, invalid, or expired. No response body.", content = [Content()]),
-            ApiResponse(responseCode = "403", description = "Forbidden. Required authority is missing: ROLE_admin. No response body.", content = [Content()])
+            ApiResponse(responseCode = "403", description = "Forbidden. Required admin permission is missing. No response body.", content = [Content()])
         ]
     )
     suspend fun saveCurrencyLocalizations(
@@ -78,14 +78,14 @@ Behavior: Send one localization object per language. Existing items can include 
     @Operation(
         summary = "Delete currency localization",
         description = """DELETE /opex/v1/admin/currency/localization/{id}.
-Security: Bearer admin-token required. Required authority: ROLE_admin.
+Security: Bearer admin-token required. Required authority: an admin permission, see SecurityConfig.
 
 Behavior: Send one localization object per language. Existing items can include `id`; new items should use null or omit `id`.""",
         security = [SecurityRequirement(name = "bearerAuth")],
         responses = [
             ApiResponse(responseCode = "200", description = "No response body.", content = [Content()]),
             ApiResponse(responseCode = "401", description = "Unauthorized. Bearer token is missing, invalid, or expired. No response body.", content = [Content()]),
-            ApiResponse(responseCode = "403", description = "Forbidden. Required authority is missing: ROLE_admin. No response body.", content = [Content()])
+            ApiResponse(responseCode = "403", description = "Forbidden. Required admin permission is missing. No response body.", content = [Content()])
         ]
     )
     suspend fun deleteCurrencyLocalization(
@@ -100,14 +100,14 @@ Behavior: Send one localization object per language. Existing items can include 
     @Operation(
         summary = "Get terminal localizations",
         description = """GET /opex/v1/admin/terminal/{terminalUuid}/localization.
-Security: Bearer admin-token required. Required authority: ROLE_admin.
+Security: Bearer admin-token required. Required authority: an admin permission, see SecurityConfig.
 
 Behavior: Send one localization object per language. Existing items can include `id`; new items should use null or omit `id`.""",
         security = [SecurityRequirement(name = "bearerAuth")],
         responses = [
             ApiResponse(responseCode = "200", description = "Successful response.", content = [Content(mediaType = "application/json", schema = Schema(implementation = TerminalLocalizationResponse::class))]),
             ApiResponse(responseCode = "401", description = "Unauthorized. Bearer token is missing, invalid, or expired. No response body.", content = [Content()]),
-            ApiResponse(responseCode = "403", description = "Forbidden. Required authority is missing: ROLE_admin. No response body.", content = [Content()])
+            ApiResponse(responseCode = "403", description = "Forbidden. Required admin permission is missing. No response body.", content = [Content()])
         ]
     )
     suspend fun getTerminalLocalizations(
@@ -122,14 +122,14 @@ Behavior: Send one localization object per language. Existing items can include 
     @Operation(
         summary = "Save or update terminal localizations",
         description = """POST /opex/v1/admin/terminal/{terminalUuid}/localization.
-Security: Bearer admin-token required. Required authority: ROLE_admin.
+Security: Bearer admin-token required. Required authority: an admin permission, see SecurityConfig.
 
 Behavior: Send one localization object per language. Existing items can include `id`; new items should use null or omit `id`.""",
         security = [SecurityRequirement(name = "bearerAuth")],
         responses = [
             ApiResponse(responseCode = "200", description = "Successful response.", content = [Content(mediaType = "application/json", schema = Schema(implementation = TerminalLocalizationResponse::class))]),
             ApiResponse(responseCode = "401", description = "Unauthorized. Bearer token is missing, invalid, or expired. No response body.", content = [Content()]),
-            ApiResponse(responseCode = "403", description = "Forbidden. Required authority is missing: ROLE_admin. No response body.", content = [Content()])
+            ApiResponse(responseCode = "403", description = "Forbidden. Required admin permission is missing. No response body.", content = [Content()])
         ]
     )
     suspend fun saveTerminalLocalizations(
@@ -149,14 +149,14 @@ Behavior: Send one localization object per language. Existing items can include 
     @Operation(
         summary = "Delete terminal localization",
         description = """DELETE /opex/v1/admin/terminal/localization/{id}.
-Security: Bearer admin-token required. Required authority: ROLE_admin.
+Security: Bearer admin-token required. Required authority: an admin permission, see SecurityConfig.
 
 Behavior: Send one localization object per language. Existing items can include `id`; new items should use null or omit `id`.""",
         security = [SecurityRequirement(name = "bearerAuth")],
         responses = [
             ApiResponse(responseCode = "200", description = "No response body.", content = [Content()]),
             ApiResponse(responseCode = "401", description = "Unauthorized. Bearer token is missing, invalid, or expired. No response body.", content = [Content()]),
-            ApiResponse(responseCode = "403", description = "Forbidden. Required authority is missing: ROLE_admin. No response body.", content = [Content()])
+            ApiResponse(responseCode = "403", description = "Forbidden. Required admin permission is missing. No response body.", content = [Content()])
         ]
     )
     suspend fun deleteTerminalLocalization(
@@ -171,14 +171,14 @@ Behavior: Send one localization object per language. Existing items can include 
     @Operation(
         summary = "Get gateway localization",
         description = """GET /opex/v1/admin/gateway/{gatewayUuid}/localization.
-Security: Bearer admin-token required. Required authority: ROLE_admin.
+Security: Bearer admin-token required. Required authority: an admin permission, see SecurityConfig.
 
 Behavior: Send one localization object per language. Existing items can include `id`; new items should use null or omit `id`.""",
         security = [SecurityRequirement(name = "bearerAuth")],
         responses = [
             ApiResponse(responseCode = "200", description = "Successful response.", content = [Content(mediaType = "application/json", schema = Schema(implementation = GatewayLocalizationResponse::class))]),
             ApiResponse(responseCode = "401", description = "Unauthorized. Bearer token is missing, invalid, or expired. No response body.", content = [Content()]),
-            ApiResponse(responseCode = "403", description = "Forbidden. Required authority is missing: ROLE_admin. No response body.", content = [Content()])
+            ApiResponse(responseCode = "403", description = "Forbidden. Required admin permission is missing. No response body.", content = [Content()])
         ]
     )
     suspend fun getGatewayLocalization(
@@ -202,14 +202,14 @@ Behavior: Send one localization object per language. Existing items can include 
     @Operation(
         summary = "Save or update gateway localizations",
         description = """POST /opex/v1/admin/gateway/{gatewayUuid}/localization.
-Security: Bearer admin-token required. Required authority: ROLE_admin.
+Security: Bearer admin-token required. Required authority: an admin permission, see SecurityConfig.
 
 Behavior: Send one localization object per language. Existing items can include `id`; new items should use null or omit `id`.""",
         security = [SecurityRequirement(name = "bearerAuth")],
         responses = [
             ApiResponse(responseCode = "200", description = "Successful response.", content = [Content(mediaType = "application/json", schema = Schema(implementation = GatewayLocalizationResponse::class))]),
             ApiResponse(responseCode = "401", description = "Unauthorized. Bearer token is missing, invalid, or expired. No response body.", content = [Content()]),
-            ApiResponse(responseCode = "403", description = "Forbidden. Required authority is missing: ROLE_admin. No response body.", content = [Content()])
+            ApiResponse(responseCode = "403", description = "Forbidden. Required admin permission is missing. No response body.", content = [Content()])
         ]
     )
     suspend fun saveGatewayLocalizations(
@@ -237,14 +237,14 @@ Behavior: Send one localization object per language. Existing items can include 
     @Operation(
         summary = "Delete gateway localization",
         description = """DELETE /opex/v1/admin/gateway/{gatewayUuid}/localization/{id}.
-Security: Bearer admin-token required. Required authority: ROLE_admin.
+Security: Bearer admin-token required. Required authority: an admin permission, see SecurityConfig.
 
 Behavior: Send one localization object per language. Existing items can include `id`; new items should use null or omit `id`.""",
         security = [SecurityRequirement(name = "bearerAuth")],
         responses = [
             ApiResponse(responseCode = "200", description = "No response body.", content = [Content()]),
             ApiResponse(responseCode = "401", description = "Unauthorized. Bearer token is missing, invalid, or expired. No response body.", content = [Content()]),
-            ApiResponse(responseCode = "403", description = "Forbidden. Required authority is missing: ROLE_admin. No response body.", content = [Content()])
+            ApiResponse(responseCode = "403", description = "Forbidden. Required admin permission is missing. No response body.", content = [Content()])
         ]
     )
     suspend fun deleteGatewayLocalization(

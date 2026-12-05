@@ -1,5 +1,6 @@
 package co.nilin.opex.wallet.app.controller
 
+import co.nilin.opex.common.security.Permissions
 import co.nilin.opex.common.OpexError
 import co.nilin.opex.common.security.jwtAuthentication
 import co.nilin.opex.common.security.tokenValue
@@ -49,7 +50,13 @@ class WithdrawController(private val withdrawService: WithdrawService) {
                     null,
                     null
                 )
-            }, securityContext.jwtAuthentication().tokenValue()
+            },
+            securityContext.jwtAuthentication().tokenValue(),
+            securityContext.authentication.authorities
+                .mapNotNull { it.authority }
+                .filter { it.startsWith(Permissions.AUTHORITY_PREFIX) }
+                .map { it.removePrefix(Permissions.AUTHORITY_PREFIX) }
+                .toSet()
         )
     }
 

@@ -1,6 +1,8 @@
 package co.nilin.opex.market.app.config
 
+import co.nilin.opex.common.security.Permissions.Admin
 import co.nilin.opex.common.security.ReactiveCustomJwtConverter
+import co.nilin.opex.common.security.perm
 import co.nilin.opex.market.app.utils.AudienceValidator
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.context.annotation.Bean
@@ -26,7 +28,7 @@ class SecurityConfig(private val webClient: WebClient) {
     fun springSecurityFilterChain(http: ServerHttpSecurity): SecurityWebFilterChain? {
         return http.csrf { it.disable() }
             .authorizeExchange() {
-                it.pathMatchers(HttpMethod.GET, "/v1/admin/**").hasAnyAuthority("ROLE_monitoring", "ROLE_admin")
+                it.pathMatchers(HttpMethod.GET, "/v1/admin/**").hasAuthority(perm(Admin.TRANSACTION_READ))
                     .pathMatchers("/actuator/**").permitAll()
                     .pathMatchers("/v1/user/*/orders/open").permitAll()
                     .pathMatchers("/v1/user/**").authenticated()

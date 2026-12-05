@@ -44,7 +44,7 @@ class OrderController(
         description = """
 Security:
 - Bearer user-token is required.
-- Required permission: PERM_order:write.
+- Required permission: PERM_order:create.
 
 Validation:
 - symbol, side, and type are required.
@@ -187,7 +187,7 @@ Response body:
         description = """
 Security:
 - Bearer user-token is required.
-- Required permission: PERM_order:write.
+- Required permission: PERM_order:create.
 
 Validation:
 - symbol is required.

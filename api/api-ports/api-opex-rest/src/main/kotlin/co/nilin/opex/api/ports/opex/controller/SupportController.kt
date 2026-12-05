@@ -274,7 +274,7 @@ Behavior: Returns the active support subjects for the requested language, defaul
         summary = "Download attachment",
         description = """GET /opex/v1/support/attachments.
 Security: Bearer user-token required. Requires authenticated user JWT.
-Behavior: Downloads a ticket attachment identified by key. Returns binary file bytes. The caller must own the attachment or hold ROLE_admin.""",
+Behavior: Downloads a ticket attachment identified by key. Returns binary file bytes. The caller must own the attachment or hold the admin permission.""",
         security = [SecurityRequirement(name = "bearerAuth")],
         responses = [
             ApiResponse(
@@ -292,7 +292,7 @@ Behavior: Downloads a ticket attachment identified by key. Returns binary file b
             ),
             ApiResponse(
                 responseCode = "403",
-                description = "Forbidden. Caller does not own the attachment and lacks ROLE_admin. No response body.",
+                description = "Forbidden. Caller does not own the attachment and lacks the admin permission. No response body.",
                 content = [Content()]
             )
         ]

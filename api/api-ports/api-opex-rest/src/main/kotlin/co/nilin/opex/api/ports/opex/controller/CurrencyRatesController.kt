@@ -47,7 +47,7 @@ class CurrencyRatesController(
 
 Required authentication:
 - Bearer admin-token is required.
-- Required role: ROLE_admin.
+- Required permission: an admin permission, see SecurityConfig.
 
 Validation:
 - `rate` must be greater than zero.
@@ -78,7 +78,7 @@ Request body: SetCurrencyExchangeRateRequest.""",
             ),
             ApiResponse(
                 responseCode = "403",
-                description = "Forbidden. Required role is missing: ROLE_admin. No response body.",
+                description = "Forbidden. Required admin permission is missing. No response body.",
                 content = [Content()]
             )
         ]
@@ -100,7 +100,7 @@ Request body: SetCurrencyExchangeRateRequest.""",
 
 Required authentication:
 - Bearer admin-token or service token is required.
-- Required role: ROLE_admin or ROLE_rate_bot.
+- Required permission: PERM_admin_otc:write or PERM_svc_otc_rate:write.
 
 Validation:
 - `rate` must be greater than zero.
@@ -138,7 +138,7 @@ Response body: Rates.""",
             ),
             ApiResponse(
                 responseCode = "403",
-                description = "Forbidden. Required role is missing: ROLE_admin or ROLE_rate_bot. No response body.",
+                description = "Forbidden. Required permission is missing: PERM_admin_otc:write or PERM_svc_otc_rate:write. No response body.",
                 content = [Content()]
             )
         ]
@@ -160,7 +160,7 @@ Response body: Rates.""",
 
 Required authentication:
 - Bearer admin-token is required.
-- Required role: ROLE_admin.
+- Required permission: an admin permission, see SecurityConfig.
 
 Path parameters:
 
@@ -202,7 +202,7 @@ Response body: Rates.""",
             ),
             ApiResponse(
                 responseCode = "403",
-                description = "Forbidden. Required role is missing: ROLE_admin. No response body.",
+                description = "Forbidden. Required admin permission is missing. No response body.",
                 content = [Content()]
             )
         ]
@@ -302,7 +302,7 @@ Response body: Rate, nullable.""",
 
 Required authentication:
 - Bearer admin-token is required.
-- Required role: ROLE_admin.
+- Required permission: an admin permission, see SecurityConfig.
 
 Validation:
 - `sourceSymbol` and `destSymbol` must be different.
@@ -332,7 +332,7 @@ Request body: CurrencyPair.""",
             ),
             ApiResponse(
                 responseCode = "403",
-                description = "Forbidden. Required role is missing: ROLE_admin. No response body.",
+                description = "Forbidden. Required admin permission is missing. No response body.",
                 content = [Content()]
             )
         ]
@@ -354,7 +354,7 @@ Request body: CurrencyPair.""",
 
 Required authentication:
 - Bearer admin-token is required.
-- Required role: ROLE_admin.
+- Required permission: an admin permission, see SecurityConfig.
 
 Path parameters:
 
@@ -396,7 +396,7 @@ Response body: ForbiddenPairs.""",
             ),
             ApiResponse(
                 responseCode = "403",
-                description = "Forbidden. Required role is missing: ROLE_admin. No response body.",
+                description = "Forbidden. Required admin permission is missing. No response body.",
                 content = [Content()]
             )
         ]
@@ -445,7 +445,7 @@ Response body: ForbiddenPairs.""",
 
 Required authentication:
 - Bearer admin-token is required.
-- Required role: ROLE_admin.
+- Required permission: an admin permission, see SecurityConfig.
 
 Validation:
 - `sourceSymbol` and `destSymbol` must be different.
@@ -475,7 +475,7 @@ Request body: CurrencyPair.""",
             ),
             ApiResponse(
                 responseCode = "403",
-                description = "Forbidden. Required role is missing: ROLE_admin. No response body.",
+                description = "Forbidden. Required admin permission is missing. No response body.",
                 content = [Content()]
             )
         ]
@@ -497,7 +497,7 @@ Request body: CurrencyPair.""",
 
 Required authentication:
 - Bearer admin-token is required.
-- Required role: ROLE_admin.
+- Required permission: an admin permission, see SecurityConfig.
 
 Path parameters:
 
@@ -539,7 +539,7 @@ Response body: ForbiddenSwapPairs.""",
             ),
             ApiResponse(
                 responseCode = "403",
-                description = "Forbidden. Required role is missing: ROLE_admin. No response body.",
+                description = "Forbidden. Required admin permission is missing. No response body.",
                 content = [Content()]
             )
         ]
@@ -589,7 +589,7 @@ Response body: ForbiddenSwapPairs.""",
 
 Required authentication:
 - Bearer admin-token is required.
-- Required role: ROLE_admin.
+- Required permission: an admin permission, see SecurityConfig.
 
 Request body: Symbols.""",
         security = [SecurityRequirement(name = "bearerAuth")],
@@ -616,7 +616,7 @@ Request body: Symbols.""",
             ),
             ApiResponse(
                 responseCode = "403",
-                description = "Forbidden. Required role is missing: ROLE_admin. No response body.",
+                description = "Forbidden. Required admin permission is missing. No response body.",
                 content = [Content()]
             )
         ]
@@ -637,7 +637,7 @@ Request body: Symbols.""",
 
 Required authentication:
 - Bearer admin-token is required.
-- Required role: ROLE_admin.
+- Required permission: an admin permission, see SecurityConfig.
 
 Path parameters:
 
@@ -671,7 +671,7 @@ Response body: Symbols.""",
             ),
             ApiResponse(
                 responseCode = "403",
-                description = "Forbidden. Required role is missing: ROLE_admin. No response body.",
+                description = "Forbidden. Required admin permission is missing. No response body.",
                 content = [Content()]
             )
         ]
@@ -692,7 +692,7 @@ Response body: Symbols.""",
 
 Required authentication:
 - Bearer admin-token is required.
-- Required role: ROLE_admin.
+- Required permission: an admin permission, see SecurityConfig.
 
 Request body: Symbols.
 
@@ -726,7 +726,7 @@ Response body: Symbols.""",
             ),
             ApiResponse(
                 responseCode = "403",
-                description = "Forbidden. Required role is missing: ROLE_admin. No response body.",
+                description = "Forbidden. Required admin permission is missing. No response body.",
                 content = [Content()]
             )
         ]
@@ -832,7 +832,7 @@ Response body: CurrencyExchangeRatesResponse.""",
 
 Required authentication:
 - Bearer admin-token is required.
-- Required role: ROLE_admin.
+- Required permission: an admin permission, see SecurityConfig.
 
 Query parameters:
 
@@ -881,7 +881,7 @@ Response body: CurrencyExchangeRatesResponse.""",
             ),
             ApiResponse(
                 responseCode = "403",
-                description = "Forbidden. Required role is missing: ROLE_admin. No response body.",
+                description = "Forbidden. Required admin permission is missing. No response body.",
                 content = [Content()]
             )
         ]

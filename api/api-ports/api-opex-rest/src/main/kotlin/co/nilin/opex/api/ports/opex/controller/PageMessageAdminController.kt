@@ -28,7 +28,7 @@ class PageMessageAdminController(private val configProxy: ConfigProxy) {
     @Operation(
         summary = "List page messages",
         description = """GET /opex/v1/admin/page-messages.
-Security: Bearer admin-token required. Required authority: ROLE_admin.""",
+Security: Bearer admin-token required. Required authority: an admin permission, see SecurityConfig.""",
         security = [SecurityRequirement(name = "bearerAuth")],
         responses = [
             ApiResponse(
@@ -46,7 +46,7 @@ Security: Bearer admin-token required. Required authority: ROLE_admin.""",
             ),
             ApiResponse(
                 responseCode = "403",
-                description = "Forbidden. Required authority is missing: ROLE_admin. No response body.",
+                description = "Forbidden. Required admin permission is missing. No response body.",
                 content = [Content()]
             )
         ]
@@ -62,7 +62,7 @@ Security: Bearer admin-token required. Required authority: ROLE_admin.""",
     @Operation(
         summary = "Get page message",
         description = """GET /opex/v1/admin/page-messages/{page}.
-Security: Bearer admin-token required. Required authority: ROLE_admin.
+Security: Bearer admin-token required. Required authority: an admin permission, see SecurityConfig.
 Allowed values:
 - page: MAIN, DASHBOARD, WALLET, LOGIN, REGISTER, SWAP, ADVANCE_MARKET.""",
         security = [SecurityRequirement(name = "bearerAuth")],
@@ -79,7 +79,7 @@ Allowed values:
             ),
             ApiResponse(
                 responseCode = "403",
-                description = "Forbidden. Required authority is missing: ROLE_admin. No response body.",
+                description = "Forbidden. Required admin permission is missing. No response body.",
                 content = [Content()]
             )
         ]
@@ -101,7 +101,7 @@ Allowed values:
     @Operation(
         summary = "Create or update page message",
         description = """POST /opex/v1/admin/page-messages.
-Security: Bearer admin-token required. Required authority: ROLE_admin.
+Security: Bearer admin-token required. Required authority: an admin permission, see SecurityConfig.
 Allowed values:
 - page: MAIN, DASHBOARD, WALLET, LOGIN, REGISTER, SWAP, ADVANCE_MARKET.
 - type: DEFAULT, INFO, WARNING, ERROR, SUCCESS.
@@ -124,7 +124,7 @@ Allowed values:
             ),
             ApiResponse(
                 responseCode = "403",
-                description = "Forbidden. Required authority is missing: ROLE_admin. No response body.",
+                description = "Forbidden. Required admin permission is missing. No response body.",
                 content = [Content()]
             )
         ]
@@ -141,7 +141,7 @@ Allowed values:
     @Operation(
         summary = "Delete page message",
         description = """DELETE /opex/v1/admin/page-messages/{page}.
-Security: Bearer admin-token required. Required authority: ROLE_admin.
+Security: Bearer admin-token required. Required authority: an admin permission, see SecurityConfig.
 Allowed values:
 - page: MAIN, DASHBOARD, WALLET, LOGIN, REGISTER, SWAP, ADVANCE_MARKET.""",
         security = [SecurityRequirement(name = "bearerAuth")],
@@ -154,7 +154,7 @@ Allowed values:
             ),
             ApiResponse(
                 responseCode = "403",
-                description = "Forbidden. Required authority is missing: ROLE_admin. No response body.",
+                description = "Forbidden. Required admin permission is missing. No response body.",
                 content = [Content()]
             )
         ]

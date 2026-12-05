@@ -51,5 +51,10 @@ interface AuthProxy {
     suspend fun sendCredentials(uuid: String, token: String): SendCredentialsResponse
     suspend fun getUserSecurity(uuid: String, token: String): UserSecurityResponse
     suspend fun updateUserSecurity(uuid: String, request: UpdateUserSecurityRequest, token: String): UserSecurityResponse
+    suspend fun getAccessCatalog(token: String): AccessCatalogResponse
+    suspend fun getUserAccess(uuid: String, token: String): UserAccessResponse
+    suspend fun updateUserPermissions(uuid: String, request: UpdateUserPermissionsRequest, token: String): UserAccessResponse
+    suspend fun addUserRole(uuid: String, role: String, token: String): UserAccessResponse
+    suspend fun removeUserRole(uuid: String, role: String, token: String): UserAccessResponse
 
 }

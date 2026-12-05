@@ -2,6 +2,7 @@ package co.nilin.opex.wallet.core.service
 
 import co.nilin.opex.common.OpexError
 import co.nilin.opex.common.security.JwtUtils
+import co.nilin.opex.common.security.Permissions
 import co.nilin.opex.wallet.core.inout.*
 import co.nilin.opex.wallet.core.inout.otp.*
 import co.nilin.opex.wallet.core.model.*
@@ -42,10 +43,15 @@ class WithdrawService(
     private val logger = LoggerFactory.getLogger(WithdrawService::class.java)
 
     @Transactional
-    suspend fun requestWithdraw(withdrawCommand: WithdrawCommand, token: String): WithdrawActionResult {
+    suspend fun requestWithdraw(
+        withdrawCommand: WithdrawCommand,
+        token: String,
+        permissions: Set<String>? = null
+    ): WithdrawActionResult {
         precisionService.validatePrecision(withdrawCommand.amount, withdrawCommand.currency)
         val withdrawData: GatewayData =
             fetchWithdrawData(withdrawCommand) ?: throw OpexError.GatewayNotFount.exception()
+        permissions?.let { ensureWithdrawPermission(withdrawCommand.withdrawType, it) }
         if (!withdrawData.isEnabled)
             throw OpexError.WithdrawNotAllowed.exception()
         if (withdrawCommand.withdrawType != WithdrawType.OFF_CHAIN)
@@ -223,6 +229,16 @@ class WithdrawService(
         } catch (e: Exception) {
             logger.warn("error in incrementing withdraw_request_event counter", e)
         }
+    }
+
+    private fun ensureWithdrawPermission(withdrawType: WithdrawType?, permissions: Set<String>) {
+        val required = when (withdrawType) {
+            WithdrawType.ON_CHAIN -> Permissions.User.WITHDRAW_CRYPTO
+            WithdrawType.OFF_CHAIN -> Permissions.User.WITHDRAW_FIAT
+            null -> throw OpexError.WithdrawNotAllowed.exception()
+        }
+        if (required !in permissions)
+            throw OpexError.Forbidden.exception("Missing permission $required")
     }
 
     private suspend fun fetchWithdrawData(withdrawCommand: WithdrawCommand): GatewayData? {

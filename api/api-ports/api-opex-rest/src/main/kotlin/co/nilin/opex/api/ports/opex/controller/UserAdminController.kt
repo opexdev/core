@@ -5,7 +5,9 @@ import co.nilin.opex.api.core.inout.NaturalAccountRegistrationRequest
 import co.nilin.opex.api.core.inout.NaturalAccountRegistrationResponse
 import co.nilin.opex.api.core.inout.Profile
 import co.nilin.opex.api.core.inout.auth.SendCredentialsResponse
+import co.nilin.opex.api.core.inout.auth.UpdateUserPermissionsRequest
 import co.nilin.opex.api.core.inout.auth.UpdateUserSecurityRequest
+import co.nilin.opex.api.core.inout.auth.UserAccessResponse
 import co.nilin.opex.api.core.inout.auth.UserSecurityResponse
 import co.nilin.opex.api.core.spi.AuthProxy
 import co.nilin.opex.api.core.spi.ProfileProxy
@@ -22,6 +24,7 @@ import io.swagger.v3.oas.annotations.tags.Tag
 import org.springframework.http.MediaType
 import org.springframework.security.core.annotation.CurrentSecurityContext
 import org.springframework.security.core.context.SecurityContext
+import org.springframework.web.bind.annotation.DeleteMapping
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.PostMapping
@@ -47,7 +50,7 @@ class UserAdminController(
     @Operation(
         summary = "Register natural account",
         description = """POST /opex/v1/admin/user/natural-account.
-Security: Bearer admin-token required. Required authority: ROLE_admin.
+Security: Bearer admin-token required. Required authority: an admin permission, see SecurityConfig.
 Validation: `firstName`, `lastName`, `nationalCode`, `nationality`, `gender` and `birthDate` (epoch millis, in the past) are required, and at least one of `email` and `mobile`. Only `address`, `telephone` and `postalCode` are optional and stored as null when omitted.
 Allowed values:
 - nationality: IRANIAN, NON_IRANIAN.
@@ -72,7 +75,7 @@ Rollback: a failure before the password step removes the Keycloak user.""",
                 content = [Content()]
             ),
             ApiResponse(responseCode = "401", description = "Unauthorized. Bearer token is missing, invalid, or expired. No response body.", content = [Content()]),
-            ApiResponse(responseCode = "403", description = "Forbidden. Required authority is missing: ROLE_admin. No response body.", content = [Content()]),
+            ApiResponse(responseCode = "403", description = "Forbidden. Required admin permission is missing. No response body.", content = [Content()]),
             ApiResponse(responseCode = "409", description = "The national code already belongs to a profile, or a user with this email already exists.", content = [Content()])
         ]
     )
@@ -91,7 +94,7 @@ Rollback: a failure before the password step removes the Keycloak user.""",
     @Operation(
         summary = "Approve natural account",
         description = """POST /opex/v1/admin/user/natural-account/{uuid}/approve.
-Security: Bearer admin-token required. Required authority: ROLE_admin. This path is kept separate from the registration endpoint so it can be narrowed to its own authority later.
+Security: Bearer admin-token required. Required authority: an admin permission, see SecurityConfig. This path is kept separate from the registration endpoint so it can be narrowed to its own authority later.
 Validation: both `mobileIdentityMatch` and `personalIdentityMatch` are optional, because the admin may have run the inquiry by hand or not at all. An omitted one leaves the stored value untouched.
 Behavior: Moves the profile to ADMIN_APPROVED and raises the user to LEVEL_2, which registration deliberately does not do. Legal accounts are approved by their own registration and are refused here.
 Response: the profile after the approval. The `kycLevel` field still shows the old level until the level-updated event is consumed.""",
@@ -108,7 +111,7 @@ Response: the profile after the approval. The `kycLevel` field still shows the o
                 content = [Content()]
             ),
             ApiResponse(responseCode = "401", description = "Unauthorized. Bearer token is missing, invalid, or expired. No response body.", content = [Content()]),
-            ApiResponse(responseCode = "403", description = "Forbidden. Required authority is missing: ROLE_admin. No response body.", content = [Content()]),
+            ApiResponse(responseCode = "403", description = "Forbidden. Required admin permission is missing. No response body.", content = [Content()]),
             ApiResponse(responseCode = "404", description = "No profile has this user id.", content = [Content()])
         ]
     )
@@ -127,7 +130,7 @@ Response: the profile after the approval. The `kycLevel` field still shows the o
     @Operation(
         summary = "Get user security settings",
         description = """GET /opex/v1/admin/user/{uuid}/security.
-Security: Bearer admin-token required. Required authority: ROLE_admin.
+Security: Bearer admin-token required. Required authority: an admin permission, see SecurityConfig.
 Behavior: Returns the user's Keycloak `otpConfig` and `mustChangePassword`. Works for natural and legal users alike.""",
         security = [SecurityRequirement(name = "bearerAuth")],
         responses = [
@@ -155,7 +158,7 @@ Behavior: Returns the user's Keycloak `otpConfig` and `mustChangePassword`. Work
     @Operation(
         summary = "Update user security settings",
         description = """PUT /opex/v1/admin/user/{uuid}/security.
-Security: Bearer admin-token required. Required authority: ROLE_admin.
+Security: Bearer admin-token required. Required authority: an admin permission, see SecurityConfig.
 Validation: at least one of `otpConfig` and `mustChangePassword`; an omitted field is left unchanged.
 Allowed values: otpConfig: SMS, EMAIL, TOTP, NONE.
 Rules: SMS needs a mobile on the user, EMAIL an email, and TOTP an authenticator the user has already activated.
@@ -184,7 +187,7 @@ Response: the settings after the update.""",
     @Operation(
         summary = "Generate and email a password",
         description = """POST /opex/v1/admin/user/{uuid}/credentials.
-Security: Bearer admin-token required. Required authority: ROLE_admin.
+Security: Bearer admin-token required. Required authority: an admin permission, see SecurityConfig.
 Behavior: Generates a new password, stores it and emails it to the user; the password is never returned. Because the user never chose it, the first login asks for a new one. Use it when `passwordEmailSent` was false, for natural and legal accounts alike.""",
         security = [SecurityRequirement(name = "bearerAuth")],
         responses = [
@@ -203,5 +206,71 @@ Behavior: Generates a new password, stores it and emails it to the user; the pas
         @Parameter(hidden = true) @CurrentSecurityContext securityContext: SecurityContext
     ): SendCredentialsResponse {
         return authProxy.sendCredentials(uuid, securityContext.jwtAuthentication().tokenValue())
+    }
+
+    @GetMapping("/{uuid}/access", produces = [MediaType.APPLICATION_JSON_VALUE])
+    @Operation(
+        summary = "Get user access",
+        description = """GET /opex/v1/admin/user/{uuid}/access.
+Security: Bearer admin-token required. Required authority: PERM_admin_user_access:read.
+Response: realm roles and permission overrides. Effective permissions = role permissions + extraPermissions - revokedPermissions.""",
+        security = [SecurityRequirement(name = "bearerAuth")]
+    )
+    suspend fun getUserAccess(
+        @PathVariable("uuid") uuid: String,
+        @Parameter(hidden = true) @CurrentSecurityContext securityContext: SecurityContext
+    ): UserAccessResponse {
+        return authProxy.getUserAccess(uuid, securityContext.jwtAuthentication().tokenValue())
+    }
+
+    @PutMapping(
+        "/{uuid}/access/permissions",
+        consumes = [MediaType.APPLICATION_JSON_VALUE],
+        produces = [MediaType.APPLICATION_JSON_VALUE]
+    )
+    @Operation(
+        summary = "Replace user permission overrides",
+        description = """PUT /opex/v1/admin/user/{uuid}/access/permissions.
+Security: Bearer admin-token required. Required authority: PERM_admin_user_access:write; admin permissions in the lists also need PERM_admin_role:write.
+Behavior: replaces both lists. A permission cannot be in both. Admins cannot change their own access. Removing access logs the user out.""",
+        security = [SecurityRequirement(name = "bearerAuth")]
+    )
+    suspend fun updateUserPermissions(
+        @PathVariable("uuid") uuid: String,
+        @RequestBody request: UpdateUserPermissionsRequest,
+        @Parameter(hidden = true) @CurrentSecurityContext securityContext: SecurityContext
+    ): UserAccessResponse {
+        return authProxy.updateUserPermissions(uuid, request, securityContext.jwtAuthentication().tokenValue())
+    }
+
+    @PutMapping("/{uuid}/access/roles/{role}", produces = [MediaType.APPLICATION_JSON_VALUE])
+    @Operation(
+        summary = "Add an admin or service role",
+        description = """PUT /opex/v1/admin/user/{uuid}/access/roles/{role}.
+Security: Bearer admin-token required. Required authority: PERM_admin_role:write.
+Allowed roles: super-admin, admin-*, svc-*.""",
+        security = [SecurityRequirement(name = "bearerAuth")]
+    )
+    suspend fun addUserRole(
+        @PathVariable("uuid") uuid: String,
+        @PathVariable("role") role: String,
+        @Parameter(hidden = true) @CurrentSecurityContext securityContext: SecurityContext
+    ): UserAccessResponse {
+        return authProxy.addUserRole(uuid, role, securityContext.jwtAuthentication().tokenValue())
+    }
+
+    @DeleteMapping("/{uuid}/access/roles/{role}", produces = [MediaType.APPLICATION_JSON_VALUE])
+    @Operation(
+        summary = "Remove an admin or service role",
+        description = """DELETE /opex/v1/admin/user/{uuid}/access/roles/{role}.
+Security: Bearer admin-token required. Required authority: PERM_admin_role:write.""",
+        security = [SecurityRequirement(name = "bearerAuth")]
+    )
+    suspend fun removeUserRole(
+        @PathVariable("uuid") uuid: String,
+        @PathVariable("role") role: String,
+        @Parameter(hidden = true) @CurrentSecurityContext securityContext: SecurityContext
+    ): UserAccessResponse {
+        return authProxy.removeUserRole(uuid, role, securityContext.jwtAuthentication().tokenValue())
     }
 }

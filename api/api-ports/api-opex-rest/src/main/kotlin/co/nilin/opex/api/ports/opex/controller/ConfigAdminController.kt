@@ -33,7 +33,7 @@ class ConfigAdminController(private val configProxy: ConfigProxy) {
     @Operation(
         summary = "Update app configuration",
         description = """PUT /opex/v1/admin/app/config.
-Security: Bearer admin-token required. Required authority: ROLE_admin.
+Security: Bearer admin-token required. Required authority: an admin permission, see SecurityConfig.
 
 Updates the application configuration including API methods and account types.""",
         security = [SecurityRequirement(name = "bearerAuth")],
@@ -63,7 +63,7 @@ Updates the application configuration including API methods and account types.""
     @Operation(
         summary = "Update web config",
         description = """PUT /opex/v1/admin/web/config.
-Security: Bearer admin-token required. Required authority: ROLE_admin.
+Security: Bearer admin-token required. Required authority: an admin permission, see SecurityConfig.
 
 Allowed values:
 - defaultLanguage/supportedLanguages: EN, FA, AR, UZ.

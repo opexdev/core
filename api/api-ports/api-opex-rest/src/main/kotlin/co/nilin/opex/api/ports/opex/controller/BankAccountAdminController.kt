@@ -42,7 +42,7 @@ class BankAccountAdminController(
     @Operation(
         summary = "Get a user's bank accounts",
         description = """GET /opex/v1/admin/bank-account/user/{uuid}.
-Security: Bearer admin-token required. Required authority: ROLE_admin.
+Security: Bearer admin-token required. Required authority: an admin permission, see SecurityConfig.
 Behavior: Every bank account of that user, whatever its status. Unlike the user-facing list this also carries the owner, the dates and `applicator`, which tells an account an admin added apart from one the user submitted.
 Allowed values:
 - status: WAITING, VERIFIED, REJECTED.""",
@@ -63,7 +63,7 @@ Allowed values:
             ),
             ApiResponse(
                 responseCode = "403",
-                description = "Forbidden. Required authority is missing: ROLE_admin. No response body.",
+                description = "Forbidden. Required admin permission is missing. No response body.",
                 content = [Content()]
             )
         ]
@@ -81,7 +81,7 @@ Allowed values:
     @Operation(
         summary = "Add a bank account for a user",
         description = """POST /opex/v1/admin/bank-account/user/{uuid}.
-Security: Bearer admin-token required. Required authority: ROLE_admin.
+Security: Bearer admin-token required. Required authority: an admin permission, see SecurityConfig.
 Validation: At least one of `cardNumber` or `iban` is required, and the uuid must belong to an existing profile.
 Behavior: Stores the account as VERIFIED with the acting admin as `applicator`. The admin adding it is itself the verification, so no identity inquiry runs and no review request is created. The duplicate check still applies: a card or iban already VERIFIED for another user is refused, since handing one account to two users is a data problem rather than a verification one.
 Note: `accountNumber` and `bank` are worth supplying. No inquiry fills them here, and deposit routing finds an owner by `accountNumber` alone.
@@ -109,7 +109,7 @@ Allowed values:
             ),
             ApiResponse(
                 responseCode = "403",
-                description = "Forbidden. Either the caller is missing ROLE_admin, or the card or iban is already verified for another user.",
+                description = "Forbidden. Either the caller is missing the admin permission, or the card or iban is already verified for another user.",
                 content = [Content()]
             ),
             ApiResponse(responseCode = "404", description = "No profile with this uuid.", content = [Content()])
@@ -133,7 +133,7 @@ Allowed values:
     @Operation(
         summary = "Delete a bank account of a user",
         description = """DELETE /opex/v1/admin/bank-account/user/{uuid}/{id}.
-Security: Bearer admin-token required. Required authority: ROLE_admin.
+Security: Bearer admin-token required. Required authority: an admin permission, see SecurityConfig.
 Behavior: Removes the account for good, along with its review request. Both the uuid and the id are checked, so a wrong pairing is refused rather than deleting somebody else's account.""",
         security = [SecurityRequirement(name = "bearerAuth")],
         responses = [
@@ -145,7 +145,7 @@ Behavior: Removes the account for good, along with its review request. Both the 
             ),
             ApiResponse(
                 responseCode = "403",
-                description = "Forbidden. Either the caller is missing ROLE_admin, or the account does not belong to this uuid.",
+                description = "Forbidden. Either the caller is missing the admin permission, or the account does not belong to this uuid.",
                 content = [Content()]
             ),
             ApiResponse(responseCode = "404", description = "No bank account with this id.", content = [Content()])
@@ -166,7 +166,7 @@ Behavior: Removes the account for good, along with its review request. Both the 
     @Operation(
         summary = "Get bank account approval requests",
         description = """POST /opex/v1/admin/bank-account/approval-requests.
-Security: Bearer admin-token required. Required authority: ROLE_admin.
+Security: Bearer admin-token required. Required authority: an admin permission, see SecurityConfig.
 Behavior: Lists bank account review requests, newest first unless `ascendingByTime` is true. Requests exist only while admin approval is enabled: with automatic verification off every account creates one, and with it on only an inquiry the provider could not answer (timeout, provider down) does. A provider answer that rejects the user's data rejects the account instead of creating a request. Each row carries the account under review and the owner's name, so no second call is needed.
 Filters: `userId`, `status`, `createDateFrom` and `createDateTo` (epoch millis), `limit`, `offset`, `ascendingByTime`. Every filter is optional.
 Allowed values:
@@ -188,7 +188,7 @@ Allowed values:
             ),
             ApiResponse(
                 responseCode = "403",
-                description = "Forbidden. Required authority is missing: ROLE_admin. No response body.",
+                description = "Forbidden. Required admin permission is missing. No response body.",
                 content = [Content()]
             )
         ]
@@ -208,7 +208,7 @@ Allowed values:
     @Operation(
         summary = "Get bank account approval request",
         description = """GET /opex/v1/admin/bank-account/approval-request/{id}.
-Security: Bearer admin-token required. Required authority: ROLE_admin.
+Security: Bearer admin-token required. Required authority: an admin permission, see SecurityConfig.
 Behavior: Returns one review request with the account under review and the owner's first and last name.
 Allowed values:
 - status: WAITING, VERIFIED, REJECTED. This is the bank account's own status; a review has none of its own.""",
@@ -229,7 +229,7 @@ Allowed values:
             ),
             ApiResponse(
                 responseCode = "403",
-                description = "Forbidden. Required authority is missing: ROLE_admin. No response body.",
+                description = "Forbidden. Required admin permission is missing. No response body.",
                 content = [Content()]
             ),
             ApiResponse(responseCode = "404", description = "No request with this id.", content = [Content()])
@@ -248,7 +248,7 @@ Allowed values:
     @Operation(
         summary = "Update bank account approval request status",
         description = """PUT /opex/v1/admin/bank-account/approval-request.
-Security: Bearer admin-token required. Required authority: ROLE_admin.
+Security: Bearer admin-token required. Required authority: an admin permission, see SecurityConfig.
 Validation: `id` and `status` are required. `status` must be VERIFIED or REJECTED, and only an account still WAITING can be decided on.
 Behavior: Closes the review by setting the bank account's status. The acting admin and the note are recorded on the request. A review has no status of its own, so this is the account's own status and there is nothing that could disagree with it. Only the status changes; the account data itself is never edited here.
 Allowed values:
@@ -275,7 +275,7 @@ Allowed values:
             ),
             ApiResponse(
                 responseCode = "403",
-                description = "Forbidden. Required authority is missing: ROLE_admin. No response body.",
+                description = "Forbidden. Required admin permission is missing. No response body.",
                 content = [Content()]
             ),
             ApiResponse(responseCode = "404", description = "No request with this id.", content = [Content()])

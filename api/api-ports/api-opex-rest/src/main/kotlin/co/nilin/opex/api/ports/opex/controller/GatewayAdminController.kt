@@ -33,7 +33,7 @@ class GatewayAdminController(
         description = """
 Security:
 - Bearer admin-token is required.
-- Required authority: ROLE_admin.
+- Required authority: an admin permission, see SecurityConfig.
 
 Behavior:
 - OffChain gateways use type=OffChain and transferMethod.
@@ -255,7 +255,7 @@ Response body: CurrencyGatewayCommand.
         description = """
 Security:
 - Bearer admin-token is required.
-- Required authority: ROLE_admin.
+- Required authority: an admin permission, see SecurityConfig.
 
 Behavior:
 - OffChain gateways use type=OffChain and transferMethod.
@@ -401,7 +401,7 @@ Response body: CurrencyGatewayCommand.
         description = """
 Security:
 - Bearer admin-token is required.
-- Required authority: ROLE_admin.
+- Required authority: an admin permission, see SecurityConfig.
 
 Behavior:
 - Response can be OffChainGatewayCommand, OnChainGatewayCommand, or OnChainGatewayCommand with isToken=true for token gateways.
@@ -524,7 +524,7 @@ Response body: CurrencyGatewayCommand.
         description = """
 Security:
 - Bearer admin-token is required.
-- Required authority: ROLE_admin.
+- Required authority: an admin permission, see SecurityConfig.
 
 Response body: No response body.
         """,

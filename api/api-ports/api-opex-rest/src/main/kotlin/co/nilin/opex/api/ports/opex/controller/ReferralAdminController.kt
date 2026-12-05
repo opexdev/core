@@ -36,7 +36,7 @@ class ReferralAdminController(private val referralProxy: ReferralProxy) {
     @Operation(
         summary = "List reward claims",
         description = """GET /opex/v1/admin/referral/reward-claims.
-Security: Bearer admin-token required. Required authority: ROLE_admin.
+Security: Bearer admin-token required. Required authority: an admin permission, see SecurityConfig.
 Behavior: Returns reward claims across all users, optionally filtered by checkout status and/or rewarded user uuid, paginated by offset/limit.
 Allowed values:
 - status: PENDING, SUCCESS, FAILED.""",
@@ -57,7 +57,7 @@ Allowed values:
             ),
             ApiResponse(
                 responseCode = "403",
-                description = "Forbidden. Required authority is missing: ROLE_admin. No response body.",
+                description = "Forbidden. Required admin permission is missing. No response body.",
                 content = [Content()]
             )
         ]
@@ -87,7 +87,7 @@ Allowed values:
     @Operation(
         summary = "List reward claim errors",
         description = """GET /opex/v1/admin/referral/reward-claims/{id}/errors.
-Security: Bearer admin-token required. Required authority: ROLE_admin.
+Security: Bearer admin-token required. Required authority: an admin permission, see SecurityConfig.
 Behavior: Returns the checkout errors recorded for the given reward claim.""",
         security = [SecurityRequirement(name = "bearerAuth")],
         responses = [
@@ -106,7 +106,7 @@ Behavior: Returns the checkout errors recorded for the given reward claim.""",
             ),
             ApiResponse(
                 responseCode = "403",
-                description = "Forbidden. Required authority is missing: ROLE_admin. No response body.",
+                description = "Forbidden. Required admin permission is missing. No response body.",
                 content = [Content()]
             )
         ]
@@ -124,7 +124,7 @@ Behavior: Returns the checkout errors recorded for the given reward claim.""",
     @Operation(
         summary = "Retry reward claim",
         description = """POST /opex/v1/admin/referral/reward-claims/{id}/retry.
-Security: Bearer admin-token required. Required authority: ROLE_admin.
+Security: Bearer admin-token required. Required authority: an admin permission, see SecurityConfig.
 Behavior: Re-runs checkout for the given reward claim and returns its updated state.""",
         security = [SecurityRequirement(name = "bearerAuth")],
         responses = [
@@ -140,7 +140,7 @@ Behavior: Re-runs checkout for the given reward claim and returns its updated st
             ),
             ApiResponse(
                 responseCode = "403",
-                description = "Forbidden. Required authority is missing: ROLE_admin. No response body.",
+                description = "Forbidden. Required admin permission is missing. No response body.",
                 content = [Content()]
             )
         ]
@@ -158,7 +158,7 @@ Behavior: Re-runs checkout for the given reward claim and returns its updated st
     @Operation(
         summary = "Update reward claim status",
         description = """PUT /opex/v1/admin/referral/reward-claims/{id}/status.
-Security: Bearer admin-token required. Required authority: ROLE_admin.
+Security: Bearer admin-token required. Required authority: an admin permission, see SecurityConfig.
 Validation: `status` is required.
 Behavior: Overrides the checkout status of the given reward claim.
 Allowed values:
@@ -177,7 +177,7 @@ Allowed values:
             ),
             ApiResponse(
                 responseCode = "403",
-                description = "Forbidden. Required authority is missing: ROLE_admin. No response body.",
+                description = "Forbidden. Required admin permission is missing. No response body.",
                 content = [Content()]
             )
         ]
