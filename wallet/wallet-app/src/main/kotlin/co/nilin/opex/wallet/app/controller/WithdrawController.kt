@@ -19,7 +19,6 @@ import org.springframework.core.env.Profiles
 import org.springframework.security.core.annotation.CurrentSecurityContext
 import org.springframework.security.core.context.SecurityContext
 import org.springframework.web.bind.annotation.*
-import java.security.Principal
 import java.time.Instant
 import java.time.LocalDateTime
 import java.time.ZoneId
@@ -30,6 +29,15 @@ class WithdrawController(private val withdrawService: WithdrawService, environme
 
     // otc tokens carry no permissions claim; its SecurityConfig authorizes withdraws by role and level
     private val checkPermissions = !environment.acceptsProfiles(Profiles.of("otc"))
+
+    private fun SecurityContext.permissions(): Set<String>? =
+        if (checkPermissions)
+            authentication.authorities
+                .mapNotNull { it.authority }
+                .filter { it.startsWith(Permissions.AUTHORITY_PREFIX) }
+                .map { it.removePrefix(Permissions.AUTHORITY_PREFIX) }
+                .toSet()
+        else null
 
     @GetMapping("/{withdrawUuid}")
     suspend fun findWithdraw(@PathVariable withdrawUuid: String): WithdrawResponse {
@@ -57,13 +65,7 @@ class WithdrawController(private val withdrawService: WithdrawService, environme
                 )
             },
             securityContext.jwtAuthentication().tokenValue(),
-            if (checkPermissions)
-                securityContext.authentication.authorities
-                    .mapNotNull { it.authority }
-                    .filter { it.startsWith(Permissions.AUTHORITY_PREFIX) }
-                    .map { it.removePrefix(Permissions.AUTHORITY_PREFIX) }
-                    .toSet()
-            else null
+            securityContext.permissions()
         )
     }
 
@@ -77,7 +79,8 @@ class WithdrawController(private val withdrawService: WithdrawService, environme
             securityContext.jwtAuthentication().tokenValue(),
             securityContext.authentication.name,
             withdrawId,
-            otpType
+            otpType,
+            securityContext.permissions()
         )
     }
 
@@ -88,12 +91,21 @@ class WithdrawController(private val withdrawService: WithdrawService, environme
         @PathVariable otpType: OTPType,
         @RequestParam otpCode: String,
     ): WithdrawActionResult {
-        return withdrawService.verifyOTP(securityContext.jwtAuthentication().tokenValue(), withdrawId, otpType, otpCode)
+        return withdrawService.verifyOTP(
+            securityContext.jwtAuthentication().tokenValue(),
+            withdrawId,
+            otpType,
+            otpCode,
+            securityContext.permissions()
+        )
     }
 
     @PostMapping("/{withdrawId}/cancel")
-    suspend fun cancelWithdraw(principal: Principal, @PathVariable withdrawId: String) {
-        withdrawService.cancelWithdraw(principal.name, withdrawId)
+    suspend fun cancelWithdraw(
+        @CurrentSecurityContext securityContext: SecurityContext,
+        @PathVariable withdrawId: String
+    ) {
+        withdrawService.cancelWithdraw(securityContext.authentication.name, withdrawId, securityContext.permissions())
     }
 
     @PostMapping("/history")

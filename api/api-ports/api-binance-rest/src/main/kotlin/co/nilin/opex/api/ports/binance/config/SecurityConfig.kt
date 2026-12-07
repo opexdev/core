@@ -128,8 +128,8 @@ class SecurityConfig(
                     .pathMatchers("/socket").permitAll()
                     .pathMatchers("/v1/landing/**").permitAll()
                     .pathMatchers(HttpMethod.POST, "/v3/order").hasAuthority(perm(User.ORDER_CREATE))
-                    // DELETE /v3/order = cancel; always allowed so a restricted user can still exit
-                    .pathMatchers(HttpMethod.DELETE, "/v3/order").authenticated()
+                    // cancel
+                    .pathMatchers(HttpMethod.DELETE, "/v3/order").hasAuthority(perm(User.ORDER_CREATE))
 
                     // Opex endpoints
                     .pathMatchers("/opex/v1/oauth/protocol/openid-connect/token/renew").authenticated()
@@ -214,11 +214,13 @@ class SecurityConfig(
                     .pathMatchers("/opex/v1/deposit/**").hasAnyAuthority(*perms(User.DEPOSIT_CRYPTO, User.DEPOSIT_FIAT))
                     .pathMatchers(HttpMethod.GET, "/opex/v1/wallet/deposit/address").hasAuthority(perm(User.DEPOSIT_CRYPTO))
                     .pathMatchers(HttpMethod.POST, "/opex/v1/order").hasAuthority(perm(User.ORDER_CREATE))
-                    // PUT /opex/v1/order = cancel; always allowed so a restricted user can still exit
-                    .pathMatchers(HttpMethod.PUT, "/opex/v1/order").authenticated()
+                    // cancel
+                    .pathMatchers(HttpMethod.PUT, "/opex/v1/order").hasAuthority(perm(User.ORDER_CREATE))
                     .pathMatchers(HttpMethod.POST, "/opex/v1/swap/**").hasAuthority(perm(User.SWAP_CREATE))
                     // crypto vs fiat is decided by the gateway, so wallet checks the exact permission
-                    .pathMatchers(HttpMethod.POST, "/opex/v1/withdraw")
+                    .pathMatchers(HttpMethod.POST, "/opex/v1/withdraw", "/opex/v1/withdraw/*/otp/**")
+                    .hasAnyAuthority(*perms(User.WITHDRAW_CRYPTO, User.WITHDRAW_FIAT))
+                    .pathMatchers(HttpMethod.PUT, "/opex/v1/withdraw/*/cancel")
                     .hasAnyAuthority(*perms(User.WITHDRAW_CRYPTO, User.WITHDRAW_FIAT))
                     .pathMatchers("/opex/v1/voucher/**").hasAuthority(perm(User.VOUCHER_REDEEM))
                     .pathMatchers(HttpMethod.GET, "/opex/v1/address-book/**").authenticated()

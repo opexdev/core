@@ -124,10 +124,17 @@ class WithdrawService(
         }
     }
 
-    suspend fun requestOTP(token: String, uuid: String, withdrawUuid: String, otpType: OTPType): TempOtpResponse {
+    suspend fun requestOTP(
+        token: String,
+        uuid: String,
+        withdrawUuid: String,
+        otpType: OTPType,
+        permissions: Set<String>? = null
+    ): TempOtpResponse {
         val withdraw =
             withdrawPersister.findByWithdrawUuid(withdrawUuid) ?: throw OpexError.WithdrawNotFound.exception()
         if (withdraw.ownerUuid != uuid) throw OpexError.Forbidden.exception()
+        permissions?.let { ensureWithdrawPermission(withdraw.withdrawType, it) }
         if (withdraw.status != WithdrawStatus.REQUESTED) {
             throw OpexError.OTPCannotBeRequested.exception()
         }
@@ -151,7 +158,18 @@ class WithdrawService(
         return otpProxy.requestOTP(request).apply { otpReceiver = OTPReceiver(receiver, otpType) }
     }
 
-    suspend fun verifyOTP(token: String, withdrawId: String, otpType: OTPType, otpCode: String): WithdrawActionResult {
+    suspend fun verifyOTP(
+        token: String,
+        withdrawId: String,
+        otpType: OTPType,
+        otpCode: String,
+        permissions: Set<String>? = null
+    ): WithdrawActionResult {
+        permissions?.let {
+            val withdraw =
+                withdrawPersister.findByWithdrawUuid(withdrawId) ?: throw OpexError.WithdrawNotFound.exception()
+            ensureWithdrawPermission(withdraw.withdrawType, it)
+        }
         val profile = profileProxy.getProfile(token)
         val (receiver, nextAction) = when (otpType) {
             OTPType.EMAIL -> Pair(profile.email, WithdrawNextAction.OTP_MOBILE)
@@ -301,9 +319,10 @@ class WithdrawService(
 
 
     @Transactional
-    suspend fun cancelWithdraw(uuid: String, withdrawId: String) {
+    suspend fun cancelWithdraw(uuid: String, withdrawId: String, permissions: Set<String>? = null) {
         val withdraw = withdrawPersister.findByWithdrawUuid(withdrawId) ?: throw OpexError.WithdrawNotFound.exception()
         if (withdraw.ownerUuid != uuid) throw OpexError.Forbidden.exception()
+        permissions?.let { ensureWithdrawPermission(withdraw.withdrawType, it) }
         if (!withdraw.canBeCanceled()) throw OpexError.WithdrawCannotBeCanceled.exception()
 
         val currency = currencyService.fetchCurrency(FetchCurrency(symbol = withdraw.currency))
