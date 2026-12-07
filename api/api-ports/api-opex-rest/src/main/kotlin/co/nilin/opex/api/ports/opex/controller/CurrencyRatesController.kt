@@ -73,12 +73,12 @@ Request body: SetCurrencyExchangeRateRequest.""",
             ),
             ApiResponse(
                 responseCode = "401",
-                description = "Unauthorized. Bearer token is missing, invalid, or expired. No response body.",
+                description = "Unauthorized. Bearer token is missing, invalid, or expired. Error body: code 1003, or 5025 when the token is outdated.",
                 content = [Content()]
             ),
             ApiResponse(
                 responseCode = "403",
-                description = "Forbidden. Required admin permission is missing. No response body.",
+                description = "Forbidden. Required admin permission is missing. Error body: code 5027.",
                 content = [Content()]
             )
         ]
@@ -133,12 +133,12 @@ Response body: Rates.""",
             ),
             ApiResponse(
                 responseCode = "401",
-                description = "Unauthorized. Bearer token is missing, invalid, or expired. No response body.",
+                description = "Unauthorized. Bearer token is missing, invalid, or expired. Error body: code 1003, or 5025 when the token is outdated.",
                 content = [Content()]
             ),
             ApiResponse(
                 responseCode = "403",
-                description = "Forbidden. Required permission is missing: PERM_admin_otc:write or PERM_svc_otc_rate:write. No response body.",
+                description = "Forbidden. Required permission is missing: PERM_admin_otc:write or PERM_svc_otc_rate:write. Error body: code 5027.",
                 content = [Content()]
             )
         ]
@@ -197,12 +197,12 @@ Response body: Rates.""",
             ),
             ApiResponse(
                 responseCode = "401",
-                description = "Unauthorized. Bearer token is missing, invalid, or expired. No response body.",
+                description = "Unauthorized. Bearer token is missing, invalid, or expired. Error body: code 1003, or 5025 when the token is outdated.",
                 content = [Content()]
             ),
             ApiResponse(
                 responseCode = "403",
-                description = "Forbidden. Required admin permission is missing. No response body.",
+                description = "Forbidden. Required admin permission is missing. Error body: code 5027.",
                 content = [Content()]
             )
         ]
@@ -327,12 +327,12 @@ Request body: CurrencyPair.""",
             ),
             ApiResponse(
                 responseCode = "401",
-                description = "Unauthorized. Bearer token is missing, invalid, or expired. No response body.",
+                description = "Unauthorized. Bearer token is missing, invalid, or expired. Error body: code 1003, or 5025 when the token is outdated.",
                 content = [Content()]
             ),
             ApiResponse(
                 responseCode = "403",
-                description = "Forbidden. Required admin permission is missing. No response body.",
+                description = "Forbidden. Required admin permission is missing. Error body: code 5027.",
                 content = [Content()]
             )
         ]
@@ -391,12 +391,12 @@ Response body: ForbiddenPairs.""",
             ),
             ApiResponse(
                 responseCode = "401",
-                description = "Unauthorized. Bearer token is missing, invalid, or expired. No response body.",
+                description = "Unauthorized. Bearer token is missing, invalid, or expired. Error body: code 1003, or 5025 when the token is outdated.",
                 content = [Content()]
             ),
             ApiResponse(
                 responseCode = "403",
-                description = "Forbidden. Required admin permission is missing. No response body.",
+                description = "Forbidden. Required admin permission is missing. Error body: code 5027.",
                 content = [Content()]
             )
         ]
@@ -470,12 +470,12 @@ Request body: CurrencyPair.""",
             ),
             ApiResponse(
                 responseCode = "401",
-                description = "Unauthorized. Bearer token is missing, invalid, or expired. No response body.",
+                description = "Unauthorized. Bearer token is missing, invalid, or expired. Error body: code 1003, or 5025 when the token is outdated.",
                 content = [Content()]
             ),
             ApiResponse(
                 responseCode = "403",
-                description = "Forbidden. Required admin permission is missing. No response body.",
+                description = "Forbidden. Required admin permission is missing. Error body: code 5027.",
                 content = [Content()]
             )
         ]
@@ -534,12 +534,12 @@ Response body: ForbiddenSwapPairs.""",
             ),
             ApiResponse(
                 responseCode = "401",
-                description = "Unauthorized. Bearer token is missing, invalid, or expired. No response body.",
+                description = "Unauthorized. Bearer token is missing, invalid, or expired. Error body: code 1003, or 5025 when the token is outdated.",
                 content = [Content()]
             ),
             ApiResponse(
                 responseCode = "403",
-                description = "Forbidden. Required admin permission is missing. No response body.",
+                description = "Forbidden. Required admin permission is missing. Error body: code 5027.",
                 content = [Content()]
             )
         ]
@@ -611,12 +611,12 @@ Request body: Symbols.""",
             ),
             ApiResponse(
                 responseCode = "401",
-                description = "Unauthorized. Bearer token is missing, invalid, or expired. No response body.",
+                description = "Unauthorized. Bearer token is missing, invalid, or expired. Error body: code 1003, or 5025 when the token is outdated.",
                 content = [Content()]
             ),
             ApiResponse(
                 responseCode = "403",
-                description = "Forbidden. Required admin permission is missing. No response body.",
+                description = "Forbidden. Required admin permission is missing. Error body: code 5027.",
                 content = [Content()]
             )
         ]
@@ -666,12 +666,12 @@ Response body: Symbols.""",
             ),
             ApiResponse(
                 responseCode = "401",
-                description = "Unauthorized. Bearer token is missing, invalid, or expired. No response body.",
+                description = "Unauthorized. Bearer token is missing, invalid, or expired. Error body: code 1003, or 5025 when the token is outdated.",
                 content = [Content()]
             ),
             ApiResponse(
                 responseCode = "403",
-                description = "Forbidden. Required admin permission is missing. No response body.",
+                description = "Forbidden. Required admin permission is missing. Error body: code 5027.",
                 content = [Content()]
             )
         ]
@@ -721,12 +721,12 @@ Response body: Symbols.""",
             ),
             ApiResponse(
                 responseCode = "401",
-                description = "Unauthorized. Bearer token is missing, invalid, or expired. No response body.",
+                description = "Unauthorized. Bearer token is missing, invalid, or expired. Error body: code 1003, or 5025 when the token is outdated.",
                 content = [Content()]
             ),
             ApiResponse(
                 responseCode = "403",
-                description = "Forbidden. Required admin permission is missing. No response body.",
+                description = "Forbidden. Required admin permission is missing. Error body: code 5027.",
                 content = [Content()]
             )
         ]
@@ -876,12 +876,12 @@ Response body: CurrencyExchangeRatesResponse.""",
             ),
             ApiResponse(
                 responseCode = "401",
-                description = "Unauthorized. Bearer token is missing, invalid, or expired. No response body.",
+                description = "Unauthorized. Bearer token is missing, invalid, or expired. Error body: code 1003, or 5025 when the token is outdated.",
                 content = [Content()]
             ),
             ApiResponse(
                 responseCode = "403",
-                description = "Forbidden. Required admin permission is missing. No response body.",
+                description = "Forbidden. Required admin permission is missing. Error body: code 5027.",
                 content = [Content()]
             )
         ]

@@ -59,7 +59,7 @@ Behavior: Returns the caller's own tickets, paginated by offset/limit.""",
             ),
             ApiResponse(
                 responseCode = "401",
-                description = "Unauthorized. Bearer token is missing, invalid, or expired. No response body.",
+                description = "Unauthorized. Bearer token is missing, invalid, or expired. Error body: code 1003, or 5025 when the token is outdated.",
                 content = [Content()]
             )
         ]
@@ -90,7 +90,7 @@ Behavior: Multipart create. `subjectCode` and `message` are required. `files` is
             ),
             ApiResponse(
                 responseCode = "401",
-                description = "Unauthorized. Bearer token is missing, invalid, or expired. No response body.",
+                description = "Unauthorized. Bearer token is missing, invalid, or expired. Error body: code 1003, or 5025 when the token is outdated.",
                 content = [Content()]
             )
         ]
@@ -125,7 +125,7 @@ Behavior: Returns the ticket detail if it belongs to the caller.""",
             ),
             ApiResponse(
                 responseCode = "401",
-                description = "Unauthorized. Bearer token is missing, invalid, or expired. No response body.",
+                description = "Unauthorized. Bearer token is missing, invalid, or expired. Error body: code 1003, or 5025 when the token is outdated.",
                 content = [Content()]
             )
         ]
@@ -160,7 +160,7 @@ Behavior: Multipart reply. `body` is optional when at least one file is attached
             ),
             ApiResponse(
                 responseCode = "401",
-                description = "Unauthorized. Bearer token is missing, invalid, or expired. No response body.",
+                description = "Unauthorized. Bearer token is missing, invalid, or expired. Error body: code 1003, or 5025 when the token is outdated.",
                 content = [Content()]
             )
         ]
@@ -194,7 +194,7 @@ Security: Bearer user-token required. Requires authenticated user JWT.""",
             ),
             ApiResponse(
                 responseCode = "401",
-                description = "Unauthorized. Bearer token is missing, invalid, or expired. No response body.",
+                description = "Unauthorized. Bearer token is missing, invalid, or expired. Error body: code 1003, or 5025 when the token is outdated.",
                 content = [Content()]
             )
         ]
@@ -225,7 +225,7 @@ Behavior: Rates a closed ticket once. `rating` must be between 1 and 5.""",
             ),
             ApiResponse(
                 responseCode = "401",
-                description = "Unauthorized. Bearer token is missing, invalid, or expired. No response body.",
+                description = "Unauthorized. Bearer token is missing, invalid, or expired. Error body: code 1003, or 5025 when the token is outdated.",
                 content = [Content()]
             )
         ]
@@ -257,7 +257,7 @@ Behavior: Returns the active support subjects for the requested language, defaul
             ),
             ApiResponse(
                 responseCode = "401",
-                description = "Unauthorized. Bearer token is missing, invalid, or expired. No response body.",
+                description = "Unauthorized. Bearer token is missing, invalid, or expired. Error body: code 1003, or 5025 when the token is outdated.",
                 content = [Content()]
             )
         ]
@@ -287,12 +287,12 @@ Behavior: Downloads a ticket attachment identified by key. Returns binary file b
             ),
             ApiResponse(
                 responseCode = "401",
-                description = "Unauthorized. Bearer token is missing, invalid, or expired. No response body.",
+                description = "Unauthorized. Bearer token is missing, invalid, or expired. Error body: code 1003, or 5025 when the token is outdated.",
                 content = [Content()]
             ),
             ApiResponse(
                 responseCode = "403",
-                description = "Forbidden. Caller does not own the attachment and lacks the admin permission. No response body.",
+                description = "Forbidden. Caller does not own the attachment and lacks the admin permission. Error body with code and message.",
                 content = [Content()]
             )
         ]

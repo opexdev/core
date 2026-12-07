@@ -86,12 +86,6 @@ class BankAccountManagement(
         return saved.toBankAccountResponse()
     }
 
-    // The permission comes from the user's level role (user-2+) and per-user overrides in Keycloak
-    suspend fun ensureBankAccountWriteAccess(uuid: String, hasBankAccountWritePermission: Boolean) {
-        if (hasBankAccountWritePermission) return
-        throw OpexError.Forbidden.exception("Bank account operation is not allowed for current user level")
-    }
-
     private suspend fun saveApprovalRequest(bankAccount: BankAccount) {
         bankAccountApprovalRequestPersister.save(
             BankAccountApprovalRequest(

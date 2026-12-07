@@ -3,6 +3,7 @@ package co.nilin.opex.profile.app.config
 import co.nilin.opex.common.security.opexErrorResponses
 import co.nilin.opex.common.security.Permissions
 import co.nilin.opex.common.security.Permissions.Admin
+import co.nilin.opex.common.security.Permissions.User
 import co.nilin.opex.common.security.ReactiveCustomJwtConverter
 import co.nilin.opex.common.security.perm
 import co.nilin.opex.profile.app.utils.AudienceValidator
@@ -53,7 +54,8 @@ class SecurityConfig {
                     // admin endpoints without a mapping above are super-admin only
                     .pathMatchers("/admin/**").hasAuthority(perm(Permissions.ALL))
                     .pathMatchers(HttpMethod.GET,"/bank-account").permitAll()
-                    .pathMatchers("/bank-account/**").authenticated()
+                    .pathMatchers(HttpMethod.GET, "/bank-account/**").authenticated()
+                    .pathMatchers("/bank-account/**").hasAuthority(perm(User.BANK_ACCOUNT_WRITE))
                     .pathMatchers("/actuator/**").permitAll()
                     .anyExchange().authenticated()
             }

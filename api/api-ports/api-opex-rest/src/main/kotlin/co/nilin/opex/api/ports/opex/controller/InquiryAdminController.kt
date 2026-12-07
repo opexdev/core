@@ -63,12 +63,12 @@ Answer: `matched` tells whether the national code and the mobile number belong t
             ApiResponse(responseCode = "400", description = "A required field is missing.", content = [Content()]),
             ApiResponse(
                 responseCode = "401",
-                description = "Unauthorized. Bearer token is missing, invalid, or expired. No response body.",
+                description = "Unauthorized. Bearer token is missing, invalid, or expired. Error body: code 1003, or 5025 when the token is outdated.",
                 content = [Content()]
             ),
             ApiResponse(
                 responseCode = "403",
-                description = "Forbidden. Required admin permission is missing. No response body.",
+                description = "Forbidden. Required admin permission is missing. Error body: code 5027.",
                 content = [Content()]
             ),
             ApiResponse(responseCode = "503", description = "The provider did not answer.", content = [Content()])
@@ -102,12 +102,12 @@ Answer: `firstNameSimilarityPercentage` and `lastNameSimilarityPercentage` are 0
             ApiResponse(responseCode = "400", description = "A required field is missing.", content = [Content()]),
             ApiResponse(
                 responseCode = "401",
-                description = "Unauthorized. Bearer token is missing, invalid, or expired. No response body.",
+                description = "Unauthorized. Bearer token is missing, invalid, or expired. Error body: code 1003, or 5025 when the token is outdated.",
                 content = [Content()]
             ),
             ApiResponse(
                 responseCode = "403",
-                description = "Forbidden. Required admin permission is missing. No response body.",
+                description = "Forbidden. Required admin permission is missing. Error body: code 5027.",
                 content = [Content()]
             ),
             ApiResponse(responseCode = "503", description = "The provider did not answer.", content = [Content()])
@@ -141,12 +141,12 @@ Answer: `matched` tells whether the card belongs to the given national code and 
             ApiResponse(responseCode = "400", description = "A required field is missing.", content = [Content()]),
             ApiResponse(
                 responseCode = "401",
-                description = "Unauthorized. Bearer token is missing, invalid, or expired. No response body.",
+                description = "Unauthorized. Bearer token is missing, invalid, or expired. Error body: code 1003, or 5025 when the token is outdated.",
                 content = [Content()]
             ),
             ApiResponse(
                 responseCode = "403",
-                description = "Forbidden. Required admin permission is missing. No response body.",
+                description = "Forbidden. Required admin permission is missing. Error body: code 5027.",
                 content = [Content()]
             ),
             ApiResponse(responseCode = "503", description = "The provider did not answer.", content = [Content()])
@@ -180,12 +180,12 @@ Answer: `matched` tells whether the iban belongs to the given national code and 
             ApiResponse(responseCode = "400", description = "A required field is missing.", content = [Content()]),
             ApiResponse(
                 responseCode = "401",
-                description = "Unauthorized. Bearer token is missing, invalid, or expired. No response body.",
+                description = "Unauthorized. Bearer token is missing, invalid, or expired. Error body: code 1003, or 5025 when the token is outdated.",
                 content = [Content()]
             ),
             ApiResponse(
                 responseCode = "403",
-                description = "Forbidden. Required admin permission is missing. No response body.",
+                description = "Forbidden. Required admin permission is missing. Error body: code 5027.",
                 content = [Content()]
             ),
             ApiResponse(responseCode = "503", description = "The provider did not answer.", content = [Content()])
@@ -219,12 +219,12 @@ Answer: `ibanInfo` carries the bank, the deposit number and the iban behind the 
             ApiResponse(responseCode = "400", description = "A required field is missing.", content = [Content()]),
             ApiResponse(
                 responseCode = "401",
-                description = "Unauthorized. Bearer token is missing, invalid, or expired. No response body.",
+                description = "Unauthorized. Bearer token is missing, invalid, or expired. Error body: code 1003, or 5025 when the token is outdated.",
                 content = [Content()]
             ),
             ApiResponse(
                 responseCode = "403",
-                description = "Forbidden. Required admin permission is missing. No response body.",
+                description = "Forbidden. Required admin permission is missing. Error body: code 5027.",
                 content = [Content()]
             ),
             ApiResponse(responseCode = "503", description = "The provider did not answer.", content = [Content()])
@@ -258,12 +258,12 @@ Answer: `ibanInfo` carries the bank and the deposit number behind the iban.""",
             ApiResponse(responseCode = "400", description = "A required field is missing.", content = [Content()]),
             ApiResponse(
                 responseCode = "401",
-                description = "Unauthorized. Bearer token is missing, invalid, or expired. No response body.",
+                description = "Unauthorized. Bearer token is missing, invalid, or expired. Error body: code 1003, or 5025 when the token is outdated.",
                 content = [Content()]
             ),
             ApiResponse(
                 responseCode = "403",
-                description = "Forbidden. Required admin permission is missing. No response body.",
+                description = "Forbidden. Required admin permission is missing. Error body: code 5027.",
                 content = [Content()]
             ),
             ApiResponse(responseCode = "503", description = "The provider did not answer.", content = [Content()])

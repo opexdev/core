@@ -12,6 +12,7 @@ import kotlinx.coroutines.reactive.awaitSingle
 import kotlinx.coroutines.reactor.awaitSingleOrNull
 import org.keycloak.admin.client.resource.RealmResource
 import org.keycloak.admin.client.resource.UserResource
+import org.keycloak.representations.idm.RoleRepresentation
 import org.springframework.beans.factory.annotation.Qualifier
 import org.springframework.http.HttpHeaders
 import org.springframework.http.HttpStatus
@@ -282,6 +283,7 @@ class KeycloakProxy(
             userRoles.add(listOf(opexRealm.roles().get(level.keycloakName).toRepresentation()))
     }
 
+    /** Roles assigned to the user directly; roles reached through composites are not listed. */
     suspend fun getRealmRoleNames(userId: String): List<String> {
         return opexRealm.users().get(userId).roles().realmLevel().listAll().map { it.name }
     }
@@ -318,11 +320,20 @@ class KeycloakProxy(
             logger.warn("Role $roleName no longer exists in the realm")
             return emptyList()
         }
-        return role.attributes?.get(PERMISSIONS_ATTRIBUTE).orEmpty()
-            .flatMap { it.split(",") }
-            .map { it.trim() }
-            .filter { it.isNotEmpty() }
+        return role.permissions()
     }
+
+    /** Permissions of every realm role the user holds, including those reached through composites and groups. */
+    suspend fun getEffectiveRolePermissions(userId: String): Set<String> {
+        // the brief representation leaves out the attributes
+        return opexRealm.users().get(userId).roles().realmLevel().listEffective(false)
+            .flatMapTo(mutableSetOf()) { it.permissions() }
+    }
+
+    private fun RoleRepresentation.permissions() = attributes?.get(PERMISSIONS_ATTRIBUTE).orEmpty()
+        .flatMap { it.split(",") }
+        .map { it.trim() }
+        .filter { it.isNotEmpty() }
 
     suspend fun getAttributeValues(userId: String, attribute: String): List<String> {
         val attributes = findUserByUuid(userId)?.attributes ?: throw OpexError.UserNotFound.exception()

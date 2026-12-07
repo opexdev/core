@@ -8,6 +8,8 @@ import co.nilin.opex.common.security.Permissions.Admin
 import co.nilin.opex.common.security.Permissions.Service
 import co.nilin.opex.common.security.Permissions.User
 import co.nilin.opex.common.security.ReactiveCustomJwtConverter
+import co.nilin.opex.common.security.StaleTokenWebFilter
+import co.nilin.opex.common.security.TokenVersionStore
 import co.nilin.opex.common.security.perm
 import co.nilin.opex.common.security.perms
 import org.springframework.beans.factory.annotation.Qualifier
@@ -38,6 +40,7 @@ class SecurityConfig(
     @Value("\${app.auth.iss-url}")
     private val issUrl: String,
     @Qualifier("keycloakWebClient") private val webClient: WebClient,
+    private val tokenVersionStore: TokenVersionStore,
 ) {
     @Value("\${swagger.auth.enabled:false}")
     private var swaggerAuthEnabled: Boolean = false
@@ -101,6 +104,7 @@ class SecurityConfig(
             .csrf { it.disable() }
             .authorizeExchange { it.anyExchange().authenticated() }
             .oauth2ResourceServer { it.jwt { jwt -> jwt.jwtDecoder(changePasswordJwtDecoder()) } }
+            .addFilterBefore(StaleTokenWebFilter(tokenVersionStore), SecurityWebFiltersOrder.AUTHORIZATION)
             .opexErrorResponses()
             .build()
     }
@@ -113,7 +117,7 @@ class SecurityConfig(
             .authorizeExchange {
                 it.pathMatchers("/actuator/**").permitAll()
                     .pathMatchers(HttpMethod.OPTIONS, "/**").permitAll()
-                    .pathMatchers("/v1/rate-limit").hasAuthority(perm(Admin.API_KEY_READ))
+                    .pathMatchers("/v1/rate-limit").hasAuthority(perm(Admin.API_KEY_WRITE))
                     .pathMatchers("/v2/api-docs").permitAll()
                     .pathMatchers("/v3/depth").permitAll()
                     .pathMatchers("/v3/trades").permitAll()
@@ -235,6 +239,7 @@ class SecurityConfig(
             }
             .addFilterBefore(apiKeyFilter as WebFilter, SecurityWebFiltersOrder.AUTHENTICATION)
             .oauth2ResourceServer { it.jwt { jwt -> jwt.jwtAuthenticationConverter(ReactiveCustomJwtConverter()) } }
+            .addFilterBefore(StaleTokenWebFilter(tokenVersionStore), SecurityWebFiltersOrder.AUTHORIZATION)
             .opexErrorResponses()
             .build()
     }

@@ -49,7 +49,8 @@ Roles whose name is not super-admin, admin-* or svc-* are left out, because leve
         summary = "Invalidate every issued token",
         description = """POST /v1/admin/access/invalidate-tokens.
 Security: Bearer admin-token required. Required authority: PERM_admin_role:write.
-Call it after changing the permissions of a role in Keycloak. Every token issued until now becomes outdated (error 5025) and clients renew them with the new permissions; nobody is logged out.""",
+Call it after changing the permissions of a role in Keycloak. Every token issued until now becomes outdated (error 5025) and clients renew them with the new permissions; nobody is logged out.
+All active clients renew at about the same time, so expect a load spike on Keycloak; prefer a quiet hour.""",
         security = [SecurityRequirement(name = "bearerAuth")]
     )
     suspend fun invalidateTokens(@Parameter(hidden = true) @CurrentSecurityContext securityContext: SecurityContext) {

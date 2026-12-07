@@ -74,8 +74,8 @@ Rollback: a failure before the password step removes the Keycloak user.""",
                 description = "A required field is missing or invalid, otpConfig is TOTP, or the email or mobile already belongs to a profile.",
                 content = [Content()]
             ),
-            ApiResponse(responseCode = "401", description = "Unauthorized. Bearer token is missing, invalid, or expired. No response body.", content = [Content()]),
-            ApiResponse(responseCode = "403", description = "Forbidden. Required admin permission is missing. No response body.", content = [Content()]),
+            ApiResponse(responseCode = "401", description = "Unauthorized. Bearer token is missing, invalid, or expired. Error body: code 1003, or 5025 when the token is outdated.", content = [Content()]),
+            ApiResponse(responseCode = "403", description = "Forbidden. Required admin permission is missing. Error body: code 5027.", content = [Content()]),
             ApiResponse(responseCode = "409", description = "The national code already belongs to a profile, or a user with this email already exists.", content = [Content()])
         ]
     )
@@ -110,8 +110,8 @@ Response: the profile after the approval. The `kycLevel` field still shows the o
                 description = "The profile is not a natural person, or it is already approved.",
                 content = [Content()]
             ),
-            ApiResponse(responseCode = "401", description = "Unauthorized. Bearer token is missing, invalid, or expired. No response body.", content = [Content()]),
-            ApiResponse(responseCode = "403", description = "Forbidden. Required admin permission is missing. No response body.", content = [Content()]),
+            ApiResponse(responseCode = "401", description = "Unauthorized. Bearer token is missing, invalid, or expired. Error body: code 1003, or 5025 when the token is outdated.", content = [Content()]),
+            ApiResponse(responseCode = "403", description = "Forbidden. Required admin permission is missing. Error body: code 5027.", content = [Content()]),
             ApiResponse(responseCode = "404", description = "No profile has this user id.", content = [Content()])
         ]
     )
@@ -232,7 +232,7 @@ Response: realm roles and permission overrides. Effective permissions = role per
         summary = "Replace user permission overrides",
         description = """PUT /opex/v1/admin/user/{uuid}/access/permissions.
 Security: Bearer admin-token required. Required authority: PERM_admin_user_access:write; admin permissions in the lists also need PERM_admin_role:write.
-Behavior: replaces both lists. A permission cannot be in both. Admins cannot change their own access. Removing access logs the user out.""",
+Behavior: replaces both lists. A permission cannot be in both. Admins cannot change their own access. Dropping an admin permission from either list also needs PERM_admin_role:write. Tokens the user already holds become outdated (error 5025) and have to be renewed; the user is not logged out.""",
         security = [SecurityRequirement(name = "bearerAuth")]
     )
     suspend fun updateUserPermissions(

@@ -62,12 +62,12 @@ Allowed values:
             ),
             ApiResponse(
                 responseCode = "401",
-                description = "Unauthorized. Bearer token is missing, invalid, or expired. No response body.",
+                description = "Unauthorized. Bearer token is missing, invalid, or expired. Error body: code 1003, or 5025 when the token is outdated.",
                 content = [Content()]
             ),
             ApiResponse(
                 responseCode = "403",
-                description = "Forbidden. Required authority is missing: PERM_admin_transaction:read. No response body.",
+                description = "Forbidden. Required authority is missing: PERM_admin_transaction:read. Error body: code 5027.",
                 content = [Content()]
             )
         ]
@@ -101,12 +101,12 @@ Security: Bearer admin-token required. Required authority: PERM_admin_transactio
             ),
             ApiResponse(
                 responseCode = "401",
-                description = "Unauthorized. Bearer token is missing, invalid, or expired. No response body.",
+                description = "Unauthorized. Bearer token is missing, invalid, or expired. Error body: code 1003, or 5025 when the token is outdated.",
                 content = [Content()]
             ),
             ApiResponse(
                 responseCode = "403",
-                description = "Forbidden. Required authority is missing: PERM_admin_transaction:read. No response body.",
+                description = "Forbidden. Required authority is missing: PERM_admin_transaction:read. Error body: code 5027.",
                 content = [Content()]
             )
         ]
@@ -142,12 +142,12 @@ Allowed values:
             ),
             ApiResponse(
                 responseCode = "401",
-                description = "Unauthorized. Bearer token is missing, invalid, or expired. No response body.",
+                description = "Unauthorized. Bearer token is missing, invalid, or expired. Error body: code 1003, or 5025 when the token is outdated.",
                 content = [Content()]
             ),
             ApiResponse(
                 responseCode = "403",
-                description = "Forbidden. Required authority is missing: PERM_admin_transaction:read. No response body.",
+                description = "Forbidden. Required authority is missing: PERM_admin_transaction:read. Error body: code 5027.",
                 content = [Content()]
             )
         ]
@@ -183,12 +183,12 @@ Security: Bearer admin-token required. Required authority: PERM_admin_transactio
             ),
             ApiResponse(
                 responseCode = "401",
-                description = "Unauthorized. Bearer token is missing, invalid, or expired. No response body.",
+                description = "Unauthorized. Bearer token is missing, invalid, or expired. Error body: code 1003, or 5025 when the token is outdated.",
                 content = [Content()]
             ),
             ApiResponse(
                 responseCode = "403",
-                description = "Forbidden. Required authority is missing: PERM_admin_transaction:read. No response body.",
+                description = "Forbidden. Required authority is missing: PERM_admin_transaction:read. Error body: code 5027.",
                 content = [Content()]
             )
         ]
@@ -219,12 +219,12 @@ Security: Bearer admin-token required. Required authority: PERM_admin_transactio
             ),
             ApiResponse(
                 responseCode = "401",
-                description = "Unauthorized. Bearer token is missing, invalid, or expired. No response body.",
+                description = "Unauthorized. Bearer token is missing, invalid, or expired. Error body: code 1003, or 5025 when the token is outdated.",
                 content = [Content()]
             ),
             ApiResponse(
                 responseCode = "403",
-                description = "Forbidden. Required authority is missing: PERM_admin_transaction:read. No response body.",
+                description = "Forbidden. Required authority is missing: PERM_admin_transaction:read. Error body: code 5027.",
                 content = [Content()]
             )
         ]
@@ -268,12 +268,12 @@ Allowed values:
             ),
             ApiResponse(
                 responseCode = "401",
-                description = "Unauthorized. Bearer token is missing, invalid, or expired. No response body.",
+                description = "Unauthorized. Bearer token is missing, invalid, or expired. Error body: code 1003, or 5025 when the token is outdated.",
                 content = [Content()]
             ),
             ApiResponse(
                 responseCode = "403",
-                description = "Forbidden. Required authority is missing: PERM_admin_transaction:read. No response body.",
+                description = "Forbidden. Required authority is missing: PERM_admin_transaction:read. Error body: code 5027.",
                 content = [Content()]
             )
         ]

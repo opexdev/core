@@ -47,8 +47,8 @@ Updates the application configuration including API methods and account types.""
                 description = "Successful response.",
                 content = [Content(mediaType = "application/json", schema = Schema(implementation = AppConfig::class))]
             ),
-            ApiResponse(responseCode = "401", description = "Unauthorized. No response body.", content = [Content()]),
-            ApiResponse(responseCode = "403", description = "Forbidden. No response body.", content = [Content()])
+            ApiResponse(responseCode = "401", description = "Unauthorized. Error body: code 1003, or 5025 when the token is outdated.", content = [Content()]),
+            ApiResponse(responseCode = "403", description = "Forbidden. Error body: code 5027.", content = [Content()])
         ]
     )
     suspend fun updateAppConfig(
@@ -83,8 +83,8 @@ Allowed values:
                 description = "Successful response.",
                 content = [Content(mediaType = "application/json", schema = Schema(implementation = WebConfig::class))]
             ),
-            ApiResponse(responseCode = "401", description = "Unauthorized. No response body.", content = [Content()]),
-            ApiResponse(responseCode = "403", description = "Forbidden. No response body.", content = [Content()])
+            ApiResponse(responseCode = "401", description = "Unauthorized. Error body: code 1003, or 5025 when the token is outdated.", content = [Content()]),
+            ApiResponse(responseCode = "403", description = "Forbidden. Error body: code 5027.", content = [Content()])
         ]
     )
     suspend fun updateWebConfig(

@@ -4,6 +4,8 @@ import co.nilin.opex.common.security.opexErrorResponses
 import co.nilin.opex.auth.utils.AudienceValidator
 import co.nilin.opex.common.security.Permissions
 import co.nilin.opex.common.security.ReactiveCustomJwtConverter
+import co.nilin.opex.common.security.StaleTokenWebFilter
+import co.nilin.opex.common.security.TokenVersionStore
 import co.nilin.opex.common.security.perm
 import org.springframework.beans.factory.annotation.Qualifier
 import org.springframework.beans.factory.annotation.Value
@@ -14,6 +16,7 @@ import org.springframework.core.annotation.Order
 import org.springframework.http.HttpMethod
 import org.springframework.security.config.Customizer
 import org.springframework.security.config.annotation.web.reactive.EnableWebFluxSecurity
+import org.springframework.security.config.web.server.SecurityWebFiltersOrder
 import org.springframework.security.config.web.server.ServerHttpSecurity
 import org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator
 import org.springframework.security.oauth2.jwt.JwtValidators
@@ -28,6 +31,7 @@ import org.springframework.web.reactive.function.client.WebClient
 class SecurityConfig(
     @Qualifier("keycloakWebClient") private val webClient: WebClient,
     private val keycloakConfig: KeycloakConfig,
+    private val tokenVersionStore: TokenVersionStore,
 ) {
 
     @Value("\${swagger.auth.enabled:false}")
@@ -86,6 +90,7 @@ class SecurityConfig(
             .csrf { it.disable() }
             .authorizeExchange { it.anyExchange().authenticated() }
             .oauth2ResourceServer { it.jwt { jwt -> jwt.jwtDecoder(changePasswordJwtDecoder()) } }
+            .addFilterBefore(StaleTokenWebFilter(tokenVersionStore), SecurityWebFiltersOrder.AUTHORIZATION)
             .opexErrorResponses()
             .build()
     }
@@ -118,14 +123,16 @@ class SecurityConfig(
                     .pathMatchers(HttpMethod.POST, "/v1/admin/user/*/credentials").hasAnyAuthority(
                         perm(Permissions.Admin.USER_WRITE), perm(Permissions.Admin.USER_CREATE), perm(Permissions.Admin.COMPANY_WRITE)
                     )
-                    // also the rollback of a failed registration
-                    .pathMatchers(HttpMethod.DELETE, "/v1/admin/user/*")
-                    .hasAnyAuthority(perm(Permissions.Admin.USER_WRITE), perm(Permissions.Admin.USER_CREATE))
+                    // also the rollback of a failed natural/legal account registration
+                    .pathMatchers(HttpMethod.DELETE, "/v1/admin/user/*").hasAnyAuthority(
+                        perm(Permissions.Admin.USER_WRITE), perm(Permissions.Admin.USER_CREATE), perm(Permissions.Admin.COMPANY_WRITE)
+                    )
                     .pathMatchers("/v1/admin/user/**").hasAuthority(perm(Permissions.Admin.USER_WRITE))
                     .pathMatchers("/v1/admin/**").hasAuthority(perm(Permissions.ALL))
                     .anyExchange().authenticated()
             }
             .oauth2ResourceServer { it.jwt { jwt -> jwt.jwtAuthenticationConverter(ReactiveCustomJwtConverter()) } }
+            .addFilterBefore(StaleTokenWebFilter(tokenVersionStore), SecurityWebFiltersOrder.AUTHORIZATION)
             .opexErrorResponses()
             .build()
     }

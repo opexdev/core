@@ -16,6 +16,8 @@ class TokenVersionStore(
     private val logger = LoggerFactory.getLogger(TokenVersionStore::class.java)
 
     companion object {
+        private val READ_TIMEOUT = Duration.ofSeconds(2)
+
         const val GLOBAL_KEY = "auth:token-version:global"
         fun userKey(uuid: String) = "auth:token-version:user:$uuid"
     }
@@ -25,8 +27,10 @@ class TokenVersionStore(
         redis.opsForValue().multiGet(listOf(GLOBAL_KEY, userKey(uuid)))
             .map { values -> values.mapNotNull { (it as String?)?.toLongOrNull() }.maxOrNull() ?: 0L }
             .defaultIfEmpty(0L)
+            .timeout(READ_TIMEOUT)
             .onErrorResume {
-                logger.warn("Could not read token version of {}: {}", uuid, it.message)
+                // Fails open: a Redis outage must not lock every user out
+                logger.error("Could not read token version of {}, accepting the token unchecked: {}", uuid, it.message)
                 Mono.just(0L)
             }
 

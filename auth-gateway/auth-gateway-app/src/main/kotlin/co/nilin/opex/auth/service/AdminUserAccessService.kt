@@ -55,7 +55,7 @@ class AdminUserAccessService(
 
         return UserAccessResponse(
             roles = roles,
-            permissions = effectivePermissions(roles, extra, revoked),
+            permissions = effectivePermissions(uuid, extra, revoked),
             extraPermissions = extra,
             revokedPermissions = revoked
         )
@@ -79,19 +79,20 @@ class AdminUserAccessService(
     }
 
     /**
-     * Mirrors what the token ends up carrying: the permissions of every role the user holds, plus
-     * the extra ones, minus the revoked ones, with the super-admin `all` wildcard expanded the way
-     * [co.nilin.opex.common.security.JwtAuthorities] expands it.
+     * Mirrors what the token ends up carrying: the permissions of every role the user holds (composites
+     * included), plus the extra ones, minus the revoked ones. The `all` wildcard is expanded last, like
+     * [co.nilin.opex.common.security.JwtAuthorities] does, so revoking a single admin permission from a
+     * super-admin has no effect.
      */
     private suspend fun effectivePermissions(
-        roles: List<String>,
+        uuid: String,
         extra: List<String>,
         revoked: List<String>
     ): List<String> {
-        val granted = roles.flatMapTo(mutableSetOf()) { keycloakProxy.getRealmRolePermissions(it) }
+        val granted = keycloakProxy.getEffectiveRolePermissions(uuid).toMutableSet()
         granted.addAll(extra)
-        if (Permissions.ALL in granted) granted.addAll(Permissions.Admin.all)
         granted.removeAll(revoked.toSet())
+        if (Permissions.ALL in granted) granted.addAll(Permissions.Admin.all)
         return granted.sorted()
     }
 
@@ -108,9 +109,13 @@ class AdminUserAccessService(
         if (overlap.isNotEmpty())
             throw OpexError.InvalidRequestBody.exception("Permissions both granted and revoked: $overlap")
 
-        (extra + revoked).forEach { validatePermission(it, admin) }
-
+        // Dropping an entry changes access as much as adding one: clearing a revoked permission grants it back
         val before = getAccess(uuid)
+        val added = (extra - before.extraPermissions.toSet()) + (revoked - before.revokedPermissions.toSet())
+        val removed = (before.extraPermissions - extra.toSet()) + (before.revokedPermissions - revoked.toSet())
+        added.forEach { ensureAssignablePermission(it) }
+        (added + removed).forEach { ensureMayChange(it, admin) }
+
         keycloakProxy.setAttributeValues(uuid, mapOf(EXTRA_ATTRIBUTE to extra, REVOKED_ATTRIBUTE to revoked))
         val storedExtra = keycloakProxy.getAttributeValues(uuid, EXTRA_ATTRIBUTE)
         val storedRevoked = keycloakProxy.getAttributeValues(uuid, REVOKED_ATTRIBUTE)
@@ -156,15 +161,14 @@ class AdminUserAccessService(
         logger.info("Admin {} invalidated the tokens of all users", admin.name)
     }
 
-    private fun validatePermission(permission: String, admin: Authentication) {
-        when {
-            Permissions.isUserPermission(permission) -> Unit
-            Permissions.isAdminPermission(permission) || permission == Permissions.ALL ->
-                if (!admin.hasAuthority(perm(Permissions.Admin.ROLE_WRITE)))
-                    throw OpexError.PermissionDenied.exception("Changing admin permissions requires ${Permissions.Admin.ROLE_WRITE}")
+    private fun ensureAssignablePermission(permission: String) {
+        if (!Permissions.isUserPermission(permission) && !Permissions.isAdminPermission(permission) && permission != Permissions.ALL)
+            throw OpexError.InvalidRequestBody.exception("Unknown or non-assignable permission: $permission")
+    }
 
-            else -> throw OpexError.InvalidRequestBody.exception("Unknown or non-assignable permission: $permission")
-        }
+    private fun ensureMayChange(permission: String, admin: Authentication) {
+        if (!Permissions.isUserPermission(permission) && !admin.hasAuthority(perm(Permissions.Admin.ROLE_WRITE)))
+            throw OpexError.PermissionDenied.exception("Changing $permission requires ${Permissions.Admin.ROLE_WRITE}")
     }
 
     private fun ensureAssignable(role: String) {

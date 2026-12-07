@@ -236,8 +236,8 @@ Response body: CurrencyGatewayCommand.
                     )
                 ]
             ),
-            ApiResponse(responseCode = "401", description = "Unauthorized. No response body.", content = [Content()]),
-            ApiResponse(responseCode = "403", description = "Forbidden. No response body.", content = [Content()])
+            ApiResponse(responseCode = "401", description = "Unauthorized. Error body: code 1003, or 5025 when the token is outdated.", content = [Content()]),
+            ApiResponse(responseCode = "403", description = "Forbidden. Error body: code 5027.", content = [Content()])
         ]
     )
     suspend fun addGatewayToCurrency(
@@ -376,8 +376,8 @@ Response body: CurrencyGatewayCommand.
                     )
                 )]
             ),
-            ApiResponse(responseCode = "401", description = "Unauthorized. No response body.", content = [Content()]),
-            ApiResponse(responseCode = "403", description = "Forbidden. No response body.", content = [Content()])
+            ApiResponse(responseCode = "401", description = "Unauthorized. Error body: code 1003, or 5025 when the token is outdated.", content = [Content()]),
+            ApiResponse(responseCode = "403", description = "Forbidden. Error body: code 5027.", content = [Content()])
         ]
     )
     suspend fun updateGateway(
@@ -501,8 +501,8 @@ Response body: CurrencyGatewayCommand.
                     )
                 ]
             ),
-            ApiResponse(responseCode = "401", description = "Unauthorized. No response body.", content = [Content()]),
-            ApiResponse(responseCode = "403", description = "Forbidden. No response body.", content = [Content()])
+            ApiResponse(responseCode = "401", description = "Unauthorized. Error body: code 1003, or 5025 when the token is outdated.", content = [Content()]),
+            ApiResponse(responseCode = "403", description = "Forbidden. Error body: code 5027.", content = [Content()])
         ]
     )
     suspend fun getGateway(
@@ -535,8 +535,8 @@ Response body: No response body.
                 description = "Gateway deleted successfully. No response body.",
                 content = [Content()]
             ),
-            ApiResponse(responseCode = "401", description = "Unauthorized. No response body.", content = [Content()]),
-            ApiResponse(responseCode = "403", description = "Forbidden. No response body.", content = [Content()])
+            ApiResponse(responseCode = "401", description = "Unauthorized. Error body: code 1003, or 5025 when the token is outdated.", content = [Content()]),
+            ApiResponse(responseCode = "403", description = "Forbidden. Error body: code 5027.", content = [Content()])
         ]
     )
     suspend fun deleteGateway(

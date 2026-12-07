@@ -238,7 +238,7 @@ class WithdrawService(
             null -> throw OpexError.WithdrawNotAllowed.exception()
         }
         if (required !in permissions)
-            throw OpexError.Forbidden.exception("Missing permission $required")
+            throw OpexError.PermissionDenied.exception("Missing permission $required")
     }
 
     private suspend fun fetchWithdrawData(withdrawCommand: WithdrawCommand): GatewayData? {

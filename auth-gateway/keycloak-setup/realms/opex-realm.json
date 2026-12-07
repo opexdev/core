@@ -53,7 +53,12 @@
         "id": "01633d43-b1b2-4c6d-a987-e8a88664ed5c",
         "name": "super-admin",
         "description": "All admin permissions",
-        "composite": false,
+        "composite": true,
+        "composites": {
+          "realm": [
+            "admin"
+          ]
+        },
         "clientRole": false,
         "containerId": "opex",
         "attributes": {
@@ -321,7 +326,12 @@
         "id": "c5229304-f0e9-591a-b3b0-638cfb3a63fc",
         "name": "svc-monitoring",
         "description": "Monitoring tools",
-        "composite": false,
+        "composite": true,
+        "composites": {
+          "realm": [
+            "monitoring"
+          ]
+        },
         "clientRole": false,
         "containerId": "opex",
         "attributes": {
@@ -333,6 +343,24 @@
             "admin_user:read"
           ]
         }
+      },
+      {
+        "id": "99bad44d-9a1b-403f-9b90-2fc81646adf6",
+        "name": "admin",
+        "description": "Legacy marker for the premium services (config, storage, support, referral, kyc) that still check ROLE_admin. Holds no permissions",
+        "composite": false,
+        "clientRole": false,
+        "containerId": "opex",
+        "attributes": {}
+      },
+      {
+        "id": "43ffe3ec-76a6-4e62-bfc9-213916087101",
+        "name": "monitoring",
+        "description": "Legacy marker for the premium support service that still checks ROLE_monitoring. Holds no permissions",
+        "composite": false,
+        "clientRole": false,
+        "containerId": "opex",
+        "attributes": {}
       }
     ],
     "client": {

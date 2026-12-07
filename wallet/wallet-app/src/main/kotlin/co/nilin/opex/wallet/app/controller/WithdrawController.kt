@@ -14,6 +14,8 @@ import co.nilin.opex.wallet.core.inout.WithdrawResponse
 import co.nilin.opex.wallet.core.inout.otp.OTPType
 import co.nilin.opex.wallet.core.inout.otp.TempOtpResponse
 import co.nilin.opex.wallet.core.service.WithdrawService
+import org.springframework.core.env.Environment
+import org.springframework.core.env.Profiles
 import org.springframework.security.core.annotation.CurrentSecurityContext
 import org.springframework.security.core.context.SecurityContext
 import org.springframework.web.bind.annotation.*
@@ -24,7 +26,10 @@ import java.time.ZoneId
 
 @RestController
 @RequestMapping("/withdraw")
-class WithdrawController(private val withdrawService: WithdrawService) {
+class WithdrawController(private val withdrawService: WithdrawService, environment: Environment) {
+
+    // otc tokens carry no permissions claim; its SecurityConfig authorizes withdraws by role and level
+    private val checkPermissions = !environment.acceptsProfiles(Profiles.of("otc"))
 
     @GetMapping("/{withdrawUuid}")
     suspend fun findWithdraw(@PathVariable withdrawUuid: String): WithdrawResponse {
@@ -52,11 +57,13 @@ class WithdrawController(private val withdrawService: WithdrawService) {
                 )
             },
             securityContext.jwtAuthentication().tokenValue(),
-            securityContext.authentication.authorities
-                .mapNotNull { it.authority }
-                .filter { it.startsWith(Permissions.AUTHORITY_PREFIX) }
-                .map { it.removePrefix(Permissions.AUTHORITY_PREFIX) }
-                .toSet()
+            if (checkPermissions)
+                securityContext.authentication.authorities
+                    .mapNotNull { it.authority }
+                    .filter { it.startsWith(Permissions.AUTHORITY_PREFIX) }
+                    .map { it.removePrefix(Permissions.AUTHORITY_PREFIX) }
+                    .toSet()
+            else null
         )
     }
 

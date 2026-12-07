@@ -40,8 +40,8 @@ Roles whose name is not super-admin, admin-* or svc-* are left out, because leve
                 description = "Successful response.",
                 content = [Content(mediaType = "application/json", schema = Schema(implementation = AccessCatalogResponse::class))]
             ),
-            ApiResponse(responseCode = "401", description = "Unauthorized. Bearer token is missing, invalid, or expired. No response body.", content = [Content()]),
-            ApiResponse(responseCode = "403", description = "Forbidden. Required permission is missing. No response body.", content = [Content()])
+            ApiResponse(responseCode = "401", description = "Unauthorized. Bearer token is missing, invalid, or expired. Error body: code 1003, or 5025 when the token is outdated.", content = [Content()]),
+            ApiResponse(responseCode = "403", description = "Forbidden. Required permission is missing. Error body: code 5027.", content = [Content()])
         ]
     )
     suspend fun getAccessCatalog(
@@ -56,7 +56,8 @@ Roles whose name is not super-admin, admin-* or svc-* are left out, because leve
         summary = "Invalidate every issued token",
         description = """POST /opex/v1/admin/access/invalidate-tokens.
 Security: Bearer admin-token required. Required authority: PERM_admin_role:write.
-Call it after changing the permissions of a role in Keycloak. Every token issued until now becomes outdated (error 5025) and clients renew them with the new permissions; nobody is logged out.""",
+Call it after changing the permissions of a role in Keycloak. Every token issued until now becomes outdated (error 5025) and clients renew them with the new permissions; nobody is logged out.
+All active clients renew at about the same time, so expect a load spike on Keycloak; prefer a quiet hour.""",
         security = [SecurityRequirement(name = "bearerAuth")]
     )
     suspend fun invalidateTokens(

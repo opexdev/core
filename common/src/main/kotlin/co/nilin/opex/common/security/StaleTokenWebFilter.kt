@@ -9,6 +9,10 @@ import org.springframework.web.server.WebFilter
 import org.springframework.web.server.WebFilterChain
 import reactor.core.publisher.Mono
 
+/**
+ * Add it to the security chain before AUTHORIZATION, not as a bean: after a level up the old token lacks the
+ * new permission, and the client has to see TokenOutdated (and renew) rather than PermissionDenied.
+ */
 class StaleTokenWebFilter(private val store: TokenVersionStore) : WebFilter {
 
     companion object {

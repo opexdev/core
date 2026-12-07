@@ -4,7 +4,6 @@ import co.nilin.opex.common.security.opexErrorResponses
 import co.nilin.opex.bcgateway.app.utils.AudienceValidator
 import co.nilin.opex.bcgateway.app.utils.hasRoleAndLevel
 import co.nilin.opex.common.security.Permissions.Admin
-import co.nilin.opex.common.security.Permissions.Service
 import co.nilin.opex.common.security.ReactiveCustomJwtConverter
 import co.nilin.opex.common.security.perm
 import org.springframework.beans.factory.annotation.Value
@@ -36,6 +35,7 @@ class SecurityConfig(private val webClient: WebClient) {
             .pathMatchers("/actuator/**").permitAll()
             .pathMatchers("/swagger-ui/**").permitAll()
             .pathMatchers("/swagger-resources/**").permitAll()
+            // called without a token by the chain scanner
             .pathMatchers("/wallet-sync/**").permitAll()
             .pathMatchers("/currency/**").permitAll()
             .pathMatchers("/filter/**").authenticated()
@@ -50,11 +50,9 @@ class SecurityConfig(private val webClient: WebClient) {
             .pathMatchers("/deposit/**").permitAll()
             .pathMatchers("/addresses/**").hasAuthority(perm(Admin.ADDRESS_READ))
             .pathMatchers("/scanner/**").permitAll()
+            // called without a token by wallet and api
             .pathMatchers("/crypto-currency/**").permitAll()
             .pathMatchers("/currency/**").permitAll()
-            //otc
-            .pathMatchers("/wallet-sync/**").hasAuthority(perm(Service.WALLET_SYNC_WRITE))
-            .pathMatchers("/crypto-currency/**").hasAuthority(perm(Service.CHAIN_DATA_READ))
             .pathMatchers("/omni-balance/bc/**").hasAuthority(perm(Admin.WALLET_READ))
             .pathMatchers("/actuator/**").permitAll()
             .pathMatchers("/scanner/**").permitAll()
