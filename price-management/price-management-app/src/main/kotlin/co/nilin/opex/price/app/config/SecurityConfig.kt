@@ -29,6 +29,7 @@ class SecurityConfig {
             .authorizeExchange {
                 it.pathMatchers("/actuator/**").permitAll()
                     .pathMatchers(HttpMethod.GET, "/admin/**", "/prices/**").hasAuthority(perm(Admin.PRICE_READ))
+                    .pathMatchers(HttpMethod.POST, "/prices/history", "/prices/*/history").hasAuthority(perm(Admin.PRICE_READ))
                     .pathMatchers("/admin/**", "/prices/**").hasAuthority(perm(Admin.PRICE_WRITE))
                     .anyExchange().permitAll()
             }

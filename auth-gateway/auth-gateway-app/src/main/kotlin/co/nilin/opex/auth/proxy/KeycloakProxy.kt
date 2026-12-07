@@ -336,8 +336,8 @@ class KeycloakProxy(
         .filter { it.isNotEmpty() }
 
     suspend fun getAttributeValues(userId: String, attribute: String): List<String> {
-        val attributes = findUserByUuid(userId)?.attributes ?: throw OpexError.UserNotFound.exception()
-        return attributes[attribute].orEmpty()
+        val user = findUserByUuid(userId) ?: throw OpexError.UserNotFound.exception()
+        return user.attributes?.get(attribute).orEmpty()
             .flatMap { it.split(",") }
             .map { it.trim() }
             .filter { it.isNotEmpty() }
