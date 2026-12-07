@@ -1,5 +1,6 @@
 package co.nilin.opex.bcgateway.app.config
 
+import co.nilin.opex.common.security.opexErrorResponses
 import co.nilin.opex.bcgateway.app.utils.AudienceValidator
 import co.nilin.opex.bcgateway.app.utils.hasRoleAndLevel
 import co.nilin.opex.common.security.Permissions.Admin
@@ -62,7 +63,7 @@ class SecurityConfig(private val webClient: WebClient) {
             .and()
             .oauth2ResourceServer()
             .jwt { it.jwtAuthenticationConverter(ReactiveCustomJwtConverter()) }
-        return http.build()
+        return http.opexErrorResponses().build()
     }
 
 
@@ -86,7 +87,7 @@ class SecurityConfig(private val webClient: WebClient) {
             .and()
             .oauth2ResourceServer()
             .jwt()
-        return http.build()
+        return http.opexErrorResponses().build()
     }
 
 

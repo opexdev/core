@@ -131,7 +131,24 @@ public class RoleAttributesProtocolMapper extends AbstractOIDCProtocolMapper imp
                     new ArrayList<>(permissions)
             );
         }
+
+        capExpiry(token, userSession);
         return token;
+    }
+
+    /**
+     * A renewed token (auth-gateway /token/renew) keeps the expiry of the token it replaces, so renewing
+     * never extends a login. Lives here because this mapper already runs on every user access token.
+     */
+    private static void capExpiry(AccessToken token, UserSessionModel userSession) {
+        String maxExp = userSession.getNote(BootstrapTokenGrantAuthenticator.MAX_EXP_NOTE);
+        if (maxExp == null) return;
+        try {
+            long cap = Long.parseLong(maxExp);
+            if (token.getExp() == null || token.getExp() > cap)
+                token.exp(cap);
+        } catch (NumberFormatException ignored) {
+        }
     }
 
     private static boolean isAdminPermission(String permission, String adminPrefix) {

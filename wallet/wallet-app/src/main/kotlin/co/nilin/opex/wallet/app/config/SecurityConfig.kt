@@ -1,5 +1,6 @@
 package co.nilin.opex.wallet.app.config
 
+import co.nilin.opex.common.security.opexErrorResponses
 import co.nilin.opex.common.security.Permissions
 import co.nilin.opex.common.security.Permissions.Admin
 import co.nilin.opex.common.security.Permissions.Service
@@ -89,7 +90,7 @@ class SecurityConfig {
             .and()
             .oauth2ResourceServer()
             .jwt { it.jwtAuthenticationConverter(ReactiveCustomJwtConverter()) }
-        return http.build()
+        return http.opexErrorResponses().build()
     }
 
 
@@ -125,7 +126,7 @@ class SecurityConfig {
             .and()
             .oauth2ResourceServer()
             .jwt()
-        return http.build()
+        return http.opexErrorResponses().build()
     }
 
 

@@ -1,5 +1,6 @@
 package co.nilin.opex.market.app.config
 
+import co.nilin.opex.common.security.opexErrorResponses
 import co.nilin.opex.common.security.Permissions.Admin
 import co.nilin.opex.common.security.ReactiveCustomJwtConverter
 import co.nilin.opex.common.security.perm
@@ -35,6 +36,7 @@ class SecurityConfig(private val webClient: WebClient) {
                     .anyExchange().permitAll()
             }
             .oauth2ResourceServer { it.jwt { jwt -> jwt.jwtAuthenticationConverter(ReactiveCustomJwtConverter()) } }
+            .opexErrorResponses()
             .build()
     }
 

@@ -336,6 +336,50 @@ class KeycloakProxy(
         updateUserFields(userId, mapOf("attributes" to values))
     }
 
+    /**
+     * Keycloak 24+ silently drops user attributes the realm's declarative user profile does not declare.
+     * `--import-realm` skips realms that already exist, so an older realm never receives newly declared
+     * attributes; declare the missing ones at runtime.
+     */
+    suspend fun ensureUserProfileAttributes(names: Collection<String>) {
+        val url = "${keycloakConfig.url}/admin/realms/${keycloakConfig.realm}/users/profile"
+        val config = keycloakClient.get()
+            .uri(url)
+            .withAdminToken()
+            .retrieve()
+            .bodyToMono<Map<String, Any?>>()
+            .awaitSingle()
+            .toMutableMap()
+
+        @Suppress("UNCHECKED_CAST")
+        val attributes = (config["attributes"] as? List<Map<String, Any?>>).orEmpty().toMutableList()
+        val existing = attributes.mapNotNull { it["name"] as? String }.toSet()
+        val missing = names.filterNot { it in existing }
+        if (missing.isEmpty()) return
+
+        missing.forEach { name ->
+            attributes += mapOf(
+                "name" to name,
+                "displayName" to name,
+                "validations" to emptyMap<String, Any>(),
+                "annotations" to emptyMap<String, Any>(),
+                "permissions" to mapOf("view" to listOf("admin"), "edit" to listOf("admin")),
+                "multivalued" to true
+            )
+        }
+        config["attributes"] = attributes
+
+        keycloakClient.put()
+            .uri(url)
+            .contentType(MediaType.APPLICATION_JSON)
+            .withAdminToken()
+            .bodyValue(config)
+            .retrieve()
+            .toBodilessEntity()
+            .awaitSingleOrNull()
+        logger.info("Declared user profile attributes in realm {}: {}", keycloakConfig.realm, missing)
+    }
+
     suspend fun createExternalIdpUser(email: String, username: Username, password: String): String {
         val userUrl = "${keycloakConfig.url}/admin/realms/${keycloakConfig.realm}/users"
         val userRequest = mapOf(
@@ -644,10 +688,13 @@ class KeycloakProxy(
         bootstrapToken: String,
         clientId: String,
         clientSecret: String?,
-        rememberMe: Boolean
+        rememberMe: Boolean,
+        // The new access token expires no later than the bootstrap token (see BootstrapTokenGrantAuthenticator)
+        keepExpiry: Boolean = false
     ): Token {
         // There is no way to define a custom grant type in keycloak, so we use a password grant with a custom Bootstrap token field, we defined a custom factory to pars this request
         val tokenUrl = "${keycloakConfig.url}/realms/${keycloakConfig.realm}/protocol/openid-connect/token"
+        val keepExpiryParam = if (keepExpiry) "&keep_expiry=true" else ""
 
         val token = keycloakClient.post()
             .uri(tokenUrl)
@@ -658,7 +705,8 @@ class KeycloakProxy(
                         "&client_secret=$clientSecret" +
                         "&bootstrap_token=$bootstrapToken" +
                         "&username=bootstrap_user" + // Required dummy field
-                        "&password=bootstrap_pass" // Required dummy field
+                        "&password=bootstrap_pass" + // Required dummy field
+                        keepExpiryParam
             )
             .retrieve()
             .onStatus({ it == HttpStatus.valueOf(401) }) {

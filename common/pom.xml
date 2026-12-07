@@ -45,6 +45,12 @@
             <groupId>co.nilin.opex.utility</groupId>
             <artifactId>interceptors</artifactId>
         </dependency>
+        <!-- TokenVersionStore; only services that use it bring Redis in -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-data-redis</artifactId>
+            <optional>true</optional>
+        </dependency>
     </dependencies>
 
     <dependencyManagement>

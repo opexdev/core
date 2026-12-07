@@ -1,5 +1,6 @@
 package co.nilin.opex.price.app.config
 
+import co.nilin.opex.common.security.opexErrorResponses
 import co.nilin.opex.common.security.Permissions.Admin
 import co.nilin.opex.common.security.ReactiveCustomJwtConverter
 import co.nilin.opex.common.security.perm
@@ -36,6 +37,7 @@ class SecurityConfig {
                     jwt.jwtAuthenticationConverter(ReactiveCustomJwtConverter())
                 }
             }
+            .opexErrorResponses()
             .build()
     }
 

@@ -84,6 +84,27 @@ class AuthProxyImpl(@Qualifier("nlbWebClient") private val webClient: WebClient)
             .awaitFirstOrElse { throw OpexError.BadRequest.exception("Failed to refresh token") }
     }
 
+    override suspend fun renewToken(request: RenewTokenRequest, token: String): TokenResponse {
+        return webClient.post()
+            .uri("$baseUrl/v1/oauth/protocol/openid-connect/token/renew")
+            .accept(MediaType.APPLICATION_JSON)
+            .header(HttpHeaders.AUTHORIZATION, "Bearer $token")
+            .body(Mono.just(request))
+            .retrieve()
+            .onStatus({ t -> t.isError }, { it.createException() })
+            .bodyToMono<TokenResponse>()
+            .awaitFirstOrElse { throw OpexError.BadRequest.exception("Failed to renew token") }
+    }
+
+    override suspend fun invalidateAllTokens(token: String) {
+        webClient.post()
+            .uri("$baseUrl/v1/admin/access/invalidate-tokens")
+            .header(HttpHeaders.AUTHORIZATION, "Bearer $token")
+            .retrieve()
+            .onStatus({ t -> t.isError }, { it.createException() })
+            .awaitBodilessEntity()
+    }
+
     override suspend fun registerUser(request: RegisterUserRequest): TempOtpResponse {
         return webClient.post()
             .uri("$baseUrl/v1/user/public/register")

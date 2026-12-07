@@ -1,5 +1,6 @@
 package co.nilin.opex.matching.gateway.app.config
 
+import co.nilin.opex.common.security.opexErrorResponses
 import co.nilin.opex.common.security.Permissions.Admin
 import co.nilin.opex.common.security.ReactiveCustomJwtConverter
 import co.nilin.opex.common.security.perm
@@ -38,7 +39,7 @@ class SecurityConfig {
             .and()
             .oauth2ResourceServer()
             .jwt { it.jwtAuthenticationConverter(ReactiveCustomJwtConverter()) }
-        return http.build()
+        return http.opexErrorResponses().build()
     }
 
 

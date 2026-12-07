@@ -1,5 +1,6 @@
 package co.nilin.opex.auth.config
 
+import co.nilin.opex.common.security.opexErrorResponses
 import co.nilin.opex.auth.utils.AudienceValidator
 import co.nilin.opex.common.security.Permissions
 import co.nilin.opex.common.security.ReactiveCustomJwtConverter
@@ -57,6 +58,7 @@ class SecurityConfig(
                 }
             }
             .oauth2ResourceServer { it.jwt(Customizer.withDefaults()) }
+            .opexErrorResponses()
             .build()
     }
 
@@ -72,6 +74,7 @@ class SecurityConfig(
             .csrf { it.disable() }
             .authorizeExchange { it.anyExchange().authenticated() }
             .oauth2ResourceServer { it.jwt { jwt -> jwt.jwtDecoder(preAuthJwtDecoder()) } }
+            .opexErrorResponses()
             .build()
     }
 
@@ -83,6 +86,7 @@ class SecurityConfig(
             .csrf { it.disable() }
             .authorizeExchange { it.anyExchange().authenticated() }
             .oauth2ResourceServer { it.jwt { jwt -> jwt.jwtDecoder(changePasswordJwtDecoder()) } }
+            .opexErrorResponses()
             .build()
     }
 
@@ -93,6 +97,7 @@ class SecurityConfig(
             .csrf { it.disable() }
             .authorizeExchange {
                 it.pathMatchers("/actuator/**").permitAll()
+                    .pathMatchers("/v1/oauth/protocol/openid-connect/token/renew").authenticated()
                     .pathMatchers("/v1/oauth/protocol/openid-connect/**").permitAll()
                     .pathMatchers("/v1/oauth.***").permitAll()
                     .pathMatchers("/v1/user/public/**").permitAll()
@@ -100,6 +105,7 @@ class SecurityConfig(
                     .pathMatchers("/v1/user/update/**").permitAll()
                     .pathMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                     .pathMatchers(HttpMethod.GET, "/v1/admin/access").hasAuthority(perm(Permissions.Admin.USER_ACCESS_READ))
+                    .pathMatchers(HttpMethod.POST, "/v1/admin/access/invalidate-tokens").hasAuthority(perm(Permissions.Admin.ROLE_WRITE))
                     .pathMatchers(HttpMethod.GET, "/v1/admin/user/*/access").hasAuthority(perm(Permissions.Admin.USER_ACCESS_READ))
                     .pathMatchers("/v1/admin/user/*/access/permissions").hasAuthority(perm(Permissions.Admin.USER_ACCESS_WRITE))
                     .pathMatchers("/v1/admin/user/*/access/roles/**").hasAuthority(perm(Permissions.Admin.ROLE_WRITE))
@@ -120,6 +126,7 @@ class SecurityConfig(
                     .anyExchange().authenticated()
             }
             .oauth2ResourceServer { it.jwt { jwt -> jwt.jwtAuthenticationConverter(ReactiveCustomJwtConverter()) } }
+            .opexErrorResponses()
             .build()
     }
 

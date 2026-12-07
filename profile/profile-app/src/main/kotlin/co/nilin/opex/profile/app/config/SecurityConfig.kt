@@ -1,5 +1,6 @@
 package co.nilin.opex.profile.app.config
 
+import co.nilin.opex.common.security.opexErrorResponses
 import co.nilin.opex.common.security.Permissions
 import co.nilin.opex.common.security.Permissions.Admin
 import co.nilin.opex.common.security.ReactiveCustomJwtConverter
@@ -57,6 +58,7 @@ class SecurityConfig {
                     .anyExchange().authenticated()
             }
             .oauth2ResourceServer { it.jwt { jwt -> jwt.jwtAuthenticationConverter(ReactiveCustomJwtConverter()) } }
+            .opexErrorResponses()
             .build()
     }
 

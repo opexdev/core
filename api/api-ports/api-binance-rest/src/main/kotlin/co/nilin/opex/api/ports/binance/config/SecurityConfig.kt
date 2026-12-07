@@ -1,5 +1,6 @@
 package co.nilin.opex.api.ports.binance.config
 
+import co.nilin.opex.common.security.opexErrorResponses
 import co.nilin.opex.api.core.spi.APIKeyFilter
 import co.nilin.opex.api.ports.binance.util.AudienceValidator
 import co.nilin.opex.common.security.Permissions
@@ -70,6 +71,7 @@ class SecurityConfig(
                     jwt.jwtAuthenticationConverter(ReactiveCustomJwtConverter())
                 }
             }
+            .opexErrorResponses()
             .build()
     }
 
@@ -85,6 +87,7 @@ class SecurityConfig(
             .csrf { it.disable() }
             .authorizeExchange { it.anyExchange().authenticated() }
             .oauth2ResourceServer { it.jwt { jwt -> jwt.jwtDecoder(preAuthJwtDecoder()) } }
+            .opexErrorResponses()
             .build()
     }
 
@@ -98,6 +101,7 @@ class SecurityConfig(
             .csrf { it.disable() }
             .authorizeExchange { it.anyExchange().authenticated() }
             .oauth2ResourceServer { it.jwt { jwt -> jwt.jwtDecoder(changePasswordJwtDecoder()) } }
+            .opexErrorResponses()
             .build()
     }
 
@@ -124,6 +128,7 @@ class SecurityConfig(
                     .pathMatchers(HttpMethod.DELETE, "/v3/order").authenticated()
 
                     // Opex endpoints
+                    .pathMatchers("/opex/v1/oauth/protocol/openid-connect/token/renew").authenticated()
                     .pathMatchers("/opex/v1/oauth/protocol/openid-connect/**").permitAll()
                     .pathMatchers("/opex/v1/oauth.***").permitAll()
                     .pathMatchers("/opex/v1/user/2fa/**").authenticated()
@@ -150,6 +155,7 @@ class SecurityConfig(
                     .pathMatchers("/opex/v1/admin/wallet/**").hasAuthority(perm(Admin.WALLET_READ))
                     .pathMatchers("/opex/v1/admin/stats/**").hasAuthority(perm(Admin.STATS_READ))
                     .pathMatchers(HttpMethod.GET, "/opex/v1/admin/access").hasAuthority(perm(Admin.USER_ACCESS_READ))
+                    .pathMatchers(HttpMethod.POST, "/opex/v1/admin/access/invalidate-tokens").hasAuthority(perm(Admin.ROLE_WRITE))
                     .pathMatchers(HttpMethod.GET, "/opex/v1/admin/user/*/access").hasAuthority(perm(Admin.USER_ACCESS_READ))
                     .pathMatchers("/opex/v1/admin/user/*/access/permissions").hasAuthority(perm(Admin.USER_ACCESS_WRITE))
                     .pathMatchers("/opex/v1/admin/user/*/access/roles/**").hasAuthority(perm(Admin.ROLE_WRITE))
@@ -229,6 +235,7 @@ class SecurityConfig(
             }
             .addFilterBefore(apiKeyFilter as WebFilter, SecurityWebFiltersOrder.AUTHENTICATION)
             .oauth2ResourceServer { it.jwt { jwt -> jwt.jwtAuthenticationConverter(ReactiveCustomJwtConverter()) } }
+            .opexErrorResponses()
             .build()
     }
 

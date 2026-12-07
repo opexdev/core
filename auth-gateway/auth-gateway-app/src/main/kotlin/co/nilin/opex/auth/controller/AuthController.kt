@@ -13,6 +13,7 @@ import org.springframework.http.ResponseEntity
 import org.springframework.http.server.reactive.ServerHttpRequest
 import org.springframework.security.core.annotation.CurrentSecurityContext
 import org.springframework.security.core.context.SecurityContext
+import org.springframework.security.oauth2.jwt.Jwt
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestMapping
@@ -171,6 +172,37 @@ Behavior: Issues a new access token from a valid refresh token.""",
         tokenRequest.ipAddress = tokenRequest.ipAddress ?: resolveClientIp(request)
         val tokenResponse = loginService.refreshToken(tokenRequest)
         return ResponseEntity.ok().body(tokenResponse)
+    }
+
+    @PostMapping("/token/renew")
+    @Operation(
+        summary = "Renew an outdated token",
+        description = """POST /v1/oauth/protocol/openid-connect/token/renew.
+Security: Bearer token required: the outdated access token itself.
+
+Behavior: when a request fails with error 5025 (TokenOutdated) because the user's access changed, call this with
+the same token to get a new access token carrying the current permissions, then retry the request. The new token
+expires at the same time as the old one and has no refresh token. Clients that hold a refresh token can call
+/refresh instead. Fails with 5026 if the token is not outdated.""",
+        security = [SecurityRequirement(name = "bearerAuth")],
+        responses = [
+            ApiResponse(
+                responseCode = "200",
+                description = "Successful response.",
+                content = [Content(
+                    mediaType = "application/json",
+                    schema = Schema(implementation = TokenResponse::class)
+                )]
+            )
+        ]
+    )
+    suspend fun renewToken(
+        @RequestBody(required = false) renewRequest: RenewTokenRequest?,
+        @Parameter(hidden = true)
+        @CurrentSecurityContext securityContext: SecurityContext,
+    ): ResponseEntity<TokenResponse> {
+        val jwt = securityContext.authentication.principal as Jwt
+        return ResponseEntity.ok().body(loginService.renewToken(jwt, renewRequest ?: RenewTokenRequest()))
     }
 
     private fun resolveClientIp(request: ServerHttpRequest): String? {

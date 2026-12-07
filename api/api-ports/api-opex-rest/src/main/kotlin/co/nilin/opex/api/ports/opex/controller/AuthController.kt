@@ -173,6 +173,39 @@ Behavior: Issues a new access token from a valid refresh token.""",
         return ResponseEntity.ok().body(tokenResponse)
     }
 
+    @PostMapping("/token/renew")
+    @Operation(
+        summary = "Renew an outdated token",
+        description = """POST /opex/v1/oauth/protocol/openid-connect/token/renew.
+Security: Bearer token required: the outdated access token itself.
+
+Behavior: when a request fails with 401 and error code 5025 (TokenOutdated) because the user's access changed
+(level, roles, permissions), call this with the same token to get a new access token carrying the current
+permissions, then retry the request. The new token expires at the same time as the old one and has no refresh
+token. Clients that hold a refresh token can call /refresh instead. Fails with 5026 if the token is not outdated.""",
+        security = [SecurityRequirement(name = "bearerAuth")],
+        responses = [
+            ApiResponse(
+                responseCode = "200",
+                description = "Successful response.",
+                content = [Content(
+                    mediaType = "application/json",
+                    schema = Schema(implementation = TokenResponse::class)
+                )]
+            )
+        ]
+    )
+    suspend fun renewToken(
+        @RequestBody(required = false) renewRequest: RenewTokenRequest?,
+        @Parameter(hidden = true) @CurrentSecurityContext securityContext: SecurityContext,
+    ): ResponseEntity<TokenResponse> {
+        val tokenResponse = authProxy.renewToken(
+            renewRequest ?: RenewTokenRequest(),
+            securityContext.jwtAuthentication().tokenValue()
+        )
+        return ResponseEntity.ok().body(tokenResponse)
+    }
+
     private fun resolveClientIp(exchange: ServerWebExchange): String? {
         val realIp = exchange.request.headers.getFirst("X-Real-IP")?.takeIf { it.isNotBlank() }
         if (realIp != null) {

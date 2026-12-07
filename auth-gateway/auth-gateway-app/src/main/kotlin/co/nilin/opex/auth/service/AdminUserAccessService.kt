@@ -8,8 +8,12 @@ import co.nilin.opex.auth.model.UserAccessResponse
 import co.nilin.opex.auth.proxy.KeycloakProxy
 import co.nilin.opex.common.OpexError
 import co.nilin.opex.common.security.Permissions
+import co.nilin.opex.common.security.TokenVersionStore
 import co.nilin.opex.common.security.perm
 import co.nilin.opex.common.utils.LoggerDelegate
+import kotlinx.coroutines.runBlocking
+import org.springframework.boot.context.event.ApplicationReadyEvent
+import org.springframework.context.event.EventListener
 import org.springframework.security.core.Authentication
 import org.springframework.stereotype.Service
 
@@ -20,7 +24,7 @@ import org.springframework.stereotype.Service
 @Service
 class AdminUserAccessService(
     private val keycloakProxy: KeycloakProxy,
-    private val logoutService: LogoutService
+    private val tokenVersionStore: TokenVersionStore
 ) {
     private val logger by LoggerDelegate()
 
@@ -31,6 +35,16 @@ class AdminUserAccessService(
         /** Roles an admin with admin_role:write may hand out. Level roles follow KYC and are never set here. */
         fun isAssignableRole(role: String) =
             role == "super-admin" || role.startsWith("admin-") || role.startsWith("svc-")
+    }
+
+    /** Without these declared in the realm user profile, Keycloak silently drops the overrides on save. */
+    @EventListener(ApplicationReadyEvent::class)
+    fun declareOverrideAttributes() {
+        try {
+            runBlocking { keycloakProxy.ensureUserProfileAttributes(listOf(EXTRA_ATTRIBUTE, REVOKED_ATTRIBUTE)) }
+        } catch (e: Exception) {
+            logger.error("Could not declare {} / {} in the Keycloak user profile; permission overrides will not persist", EXTRA_ATTRIBUTE, REVOKED_ATTRIBUTE, e)
+        }
     }
 
     suspend fun getAccess(uuid: String): UserAccessResponse {
@@ -98,17 +112,20 @@ class AdminUserAccessService(
 
         val before = getAccess(uuid)
         keycloakProxy.setAttributeValues(uuid, mapOf(EXTRA_ATTRIBUTE to extra, REVOKED_ATTRIBUTE to revoked))
+        val storedExtra = keycloakProxy.getAttributeValues(uuid, EXTRA_ATTRIBUTE)
+        val storedRevoked = keycloakProxy.getAttributeValues(uuid, REVOKED_ATTRIBUTE)
+        if (storedExtra.toSet() != extra.toSet() || storedRevoked.toSet() != revoked.toSet()) {
+            logger.error("Keycloak did not store permission overrides of user {} (attributes not declared in the user profile?)", uuid)
+            throw OpexError.InternalServerError.exception("Permission overrides were not stored")
+        }
 
         logger.info(
             "Admin {} changed permissions of user {}: extra {} -> {}, revoked {} -> {}",
             admin.name, uuid, before.extraPermissions, extra, before.revokedPermissions, revoked
         )
 
-        // Grants show up on the next token refresh; a revoke must not wait for it
-        val newlyRevoked = revoked - before.revokedPermissions.toSet()
-        val lostExtra = before.extraPermissions - extra.toSet()
-        if (newlyRevoked.isNotEmpty() || lostExtra.isNotEmpty())
-            logoutService.logoutAll(uuid)
+        // Current tokens of the user are rejected from now on; the client renews them without a new login
+        tokenVersionStore.bumpUser(uuid)
 
         return getAccess(uuid)
     }
@@ -118,6 +135,7 @@ class AdminUserAccessService(
         ensureAssignable(role)
         keycloakProxy.findUserByUuid(uuid) ?: throw OpexError.UserNotFound.exception()
         keycloakProxy.addRealmRole(uuid, role)
+        tokenVersionStore.bumpUser(uuid)
         logger.info("Admin {} added role {} to user {}", admin.name, role, uuid)
         return getAccess(uuid)
     }
@@ -127,9 +145,15 @@ class AdminUserAccessService(
         ensureAssignable(role)
         keycloakProxy.findUserByUuid(uuid) ?: throw OpexError.UserNotFound.exception()
         keycloakProxy.removeRealmRole(uuid, role)
-        logoutService.logoutAll(uuid)
+        tokenVersionStore.bumpUser(uuid)
         logger.info("Admin {} removed role {} from user {}", admin.name, role, uuid)
         return getAccess(uuid)
+    }
+
+    /** After changing which permissions a role carries in Keycloak: every token issued until now becomes stale. */
+    suspend fun invalidateAllTokens(admin: Authentication) {
+        tokenVersionStore.bumpAll()
+        logger.info("Admin {} invalidated the tokens of all users", admin.name)
     }
 
     private fun validatePermission(permission: String, admin: Authentication) {
@@ -137,7 +161,7 @@ class AdminUserAccessService(
             Permissions.isUserPermission(permission) -> Unit
             Permissions.isAdminPermission(permission) || permission == Permissions.ALL ->
                 if (!admin.hasAuthority(perm(Permissions.Admin.ROLE_WRITE)))
-                    throw OpexError.Forbidden.exception("Changing admin permissions requires ${Permissions.Admin.ROLE_WRITE}")
+                    throw OpexError.PermissionDenied.exception("Changing admin permissions requires ${Permissions.Admin.ROLE_WRITE}")
 
             else -> throw OpexError.InvalidRequestBody.exception("Unknown or non-assignable permission: $permission")
         }

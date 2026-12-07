@@ -63,6 +63,9 @@ enum class OpexError(val code: Int, val message: String?, val status: HttpStatus
     UserAlreadyExists(5022, "User is already registered", HttpStatus.BAD_REQUEST),
     PasswordChangeRequired(5023, "Password must be changed before continuing", HttpStatus.FORBIDDEN),
     PasswordChangeNotRequired(5024, "This user is not required to change their password", HttpStatus.FORBIDDEN),
+    TokenOutdated(5025, "Access changed since this token was issued; refresh or renew it", HttpStatus.UNAUTHORIZED),
+    TokenNotOutdated(5026, "Token is up to date; renew is only for outdated tokens", HttpStatus.BAD_REQUEST),
+    PermissionDenied(5027, "You do not have permission to perform this action", HttpStatus.FORBIDDEN),
 
     // code 6000: wallet
     WalletOwnerNotFound(6001, null, HttpStatus.NOT_FOUND),

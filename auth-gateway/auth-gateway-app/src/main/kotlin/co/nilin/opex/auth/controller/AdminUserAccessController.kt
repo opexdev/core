@@ -33,7 +33,7 @@ Response: the user's realm roles and permission overrides. Effective permissions
         summary = "Replace user permission overrides",
         description = """PUT /v1/admin/user/{uuid}/access/permissions.
 Security: Bearer admin-token required. Required authority: PERM_admin_user_access:write; admin permissions in the lists also need PERM_admin_role:write.
-Behavior: replaces both lists. A permission cannot be in both. Admins cannot change their own access. Removing access logs the user out of all sessions.""",
+Behavior: replaces both lists. A permission cannot be in both. Admins cannot change their own access. The user's current tokens become outdated (error 5025) and the client renews them.""",
         security = [SecurityRequirement(name = "bearerAuth")]
     )
     suspend fun updatePermissions(
@@ -65,7 +65,7 @@ Allowed roles: super-admin, admin-*, svc-*. Level roles follow KYC and are not s
         summary = "Remove an admin or service role",
         description = """DELETE /v1/admin/user/{uuid}/access/roles/{role}.
 Security: Bearer admin-token required. Required authority: PERM_admin_role:write.
-Behavior: logs the user out of all sessions.""",
+Behavior: the user's current tokens become outdated (error 5025) and the client renews them.""",
         security = [SecurityRequirement(name = "bearerAuth")]
     )
     suspend fun removeRole(
