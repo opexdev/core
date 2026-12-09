@@ -99,9 +99,10 @@ class DepositServiceTest {
     }
 
     @Test
-    fun `manual and reward deposits are not checked`(): Unit = runBlocking {
+    fun `manual, reward and voucher deposits are not checked`(): Unit = runBlocking {
         assertTrue(service().hasDepositPermission(deposit(DepositType.OFF_CHAIN, TransferMethod.MANUALLY)))
         assertTrue(service().hasDepositPermission(deposit(DepositType.OFF_CHAIN, TransferMethod.REWARD)))
+        assertTrue(service().hasDepositPermission(deposit(DepositType.OFF_CHAIN, TransferMethod.VOUCHER)))
         verifyNoInteractions(userAccessProxy)
     }
 

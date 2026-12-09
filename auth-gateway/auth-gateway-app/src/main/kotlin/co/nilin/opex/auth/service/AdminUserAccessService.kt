@@ -60,14 +60,10 @@ class AdminUserAccessService(
             revokedPermissions = revoked
         )
     }
-
     suspend fun getPermissions(uuid: String): List<String> {
-        keycloakProxy.findUserByUuid(uuid) ?: throw OpexError.UserNotFound.exception()
-        return effectivePermissions(
-            uuid,
-            keycloakProxy.getAttributeValues(uuid, EXTRA_ATTRIBUTE),
-            keycloakProxy.getAttributeValues(uuid, REVOKED_ATTRIBUTE)
-        )
+        val overrides = keycloakProxy.getAttributeValuesOrNull(uuid, listOf(EXTRA_ATTRIBUTE, REVOKED_ATTRIBUTE))
+            ?: throw OpexError.UserNotFound.exception()
+        return effectivePermissions(uuid, overrides.getValue(EXTRA_ATTRIBUTE), overrides.getValue(REVOKED_ATTRIBUTE))
     }
 
     suspend fun getCatalog(): AccessCatalogResponse {

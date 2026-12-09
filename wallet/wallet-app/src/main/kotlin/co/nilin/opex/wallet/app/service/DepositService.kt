@@ -284,7 +284,9 @@ class DepositService(
     suspend fun hasDepositPermission(deposit: Deposit): Boolean {
         val required = when {
             deposit.depositType == DepositType.ON_CHAIN -> Permissions.User.DEPOSIT_CRYPTO
-            deposit.transferMethod == TransferMethod.MANUALLY || deposit.transferMethod == TransferMethod.REWARD -> return true
+            deposit.transferMethod == TransferMethod.MANUALLY ||
+                    deposit.transferMethod == TransferMethod.REWARD ||
+                    deposit.transferMethod == TransferMethod.VOUCHER -> return true
             else -> Permissions.User.DEPOSIT_FIAT
         }
         val granted = required in userAccessProxy.getPermissions(deposit.ownerUuid)
