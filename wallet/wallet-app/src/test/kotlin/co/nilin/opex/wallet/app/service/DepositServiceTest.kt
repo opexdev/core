@@ -1,41 +1,66 @@
 package co.nilin.opex.wallet.app.service
 
 import co.nilin.opex.common.security.Permissions
+import co.nilin.opex.wallet.app.service.otc.GraphService
 import co.nilin.opex.wallet.core.inout.Deposit
 import co.nilin.opex.wallet.core.inout.TransferMethod
 import co.nilin.opex.wallet.core.model.DepositStatus
 import co.nilin.opex.wallet.core.model.DepositType
 import co.nilin.opex.wallet.core.model.WalletType
+import co.nilin.opex.wallet.core.service.AuthService
+import co.nilin.opex.wallet.core.service.GatewayService
+import co.nilin.opex.wallet.core.service.PrecisionService
+import co.nilin.opex.wallet.core.service.otc.RateService
 import co.nilin.opex.wallet.core.spi.*
 import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Test
 import org.mockito.ArgumentCaptor
 import org.mockito.Mockito.*
+import org.springframework.core.env.Environment
 import java.math.BigDecimal
 
+/** Mocks interfaces only: inline mocking of classes fails on Java 21 with the byte-buddy that Spring Boot 2.7 pins. */
 class DepositServiceTest {
 
     private val user = "user-uuid"
     private val userAccessProxy = mock(UserAccessProxy::class.java)
-    private val traceDepositService = mock(TraceDepositService::class.java)
-    private val transferService = mock(TransferService::class.java)
     private val depositPersister = mock(DepositPersister::class.java)
+    private val transferManager = mock(TransferManager::class.java)
 
-    private fun service() = DepositService(
-        mock(WalletOwnerManager::class.java),
-        mock(WalletManager::class.java),
-        depositPersister,
-        transferService,
-        traceDepositService,
-        mock(CurrencyServiceV2::class.java),
-        mock(DepositEventSubmitter::class.java),
-        mock(TransferManager::class.java),
-        mock(CurrencyServiceManager::class.java),
-        mock(ProfileProxy::class.java),
-        userAccessProxy,
-        depositSnapshotEnabled = false
-    )
+    private fun service(): DepositService {
+        val currencyManager = mock(CurrencyServiceManager::class.java)
+        val walletManager = mock(WalletManager::class.java)
+        val walletOwnerManager = mock(WalletOwnerManager::class.java)
+        val transferService = TransferService(
+            transferManager,
+            currencyManager,
+            walletManager,
+            walletOwnerManager,
+            GraphService(mock(RateService::class.java), currencyManager),
+            mock(ReservedTransferManager::class.java),
+            mock(PrecisionService::class.java)
+        )
+        val gatewayService = GatewayService(
+            mock(GatewayPersister::class.java),
+            mock(GatewayPersister::class.java),
+            AuthService(mock(AuthProxy::class.java), mock(Environment::class.java))
+        )
+        return DepositService(
+            walletOwnerManager,
+            walletManager,
+            depositPersister,
+            transferService,
+            TraceDepositService(depositPersister),
+            CurrencyServiceV2(currencyManager, walletManager, gatewayService),
+            mock(DepositEventSubmitter::class.java),
+            transferManager,
+            currencyManager,
+            mock(ProfileProxy::class.java),
+            userAccessProxy,
+            depositSnapshotEnabled = false
+        )
+    }
 
     private fun deposit(type: DepositType, method: TransferMethod? = null) = Deposit(
         ownerUuid = user,
@@ -74,9 +99,9 @@ class DepositServiceTest {
     }
 
     @Test
-    fun `manual and voucher deposits are not checked`(): Unit = runBlocking {
+    fun `manual and reward deposits are not checked`(): Unit = runBlocking {
         assertTrue(service().hasDepositPermission(deposit(DepositType.OFF_CHAIN, TransferMethod.MANUALLY)))
-        assertTrue(service().hasDepositPermission(deposit(DepositType.OFF_CHAIN, TransferMethod.VOUCHER)))
+        assertTrue(service().hasDepositPermission(deposit(DepositType.OFF_CHAIN, TransferMethod.REWARD)))
         verifyNoInteractions(userAccessProxy)
     }
 
@@ -102,8 +127,8 @@ class DepositServiceTest {
 
         assertNull(result)
         val saved = ArgumentCaptor.forClass(Deposit::class.java)
-        verify(traceDepositService).saveDepositInNewTransaction(saved.capture() ?: deposit(DepositType.ON_CHAIN))
+        verify(depositPersister).persist(saved.capture() ?: deposit(DepositType.ON_CHAIN))
         assertEquals(DepositStatus.INVALID, saved.value.status)
-        verifyNoInteractions(transferService, depositPersister)
+        verifyNoInteractions(transferManager)
     }
 }
