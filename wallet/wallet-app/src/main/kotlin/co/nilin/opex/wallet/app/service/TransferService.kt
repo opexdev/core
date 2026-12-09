@@ -10,6 +10,7 @@ import co.nilin.opex.wallet.core.inout.TransferResultDetailed
 import co.nilin.opex.wallet.core.model.Amount
 import co.nilin.opex.wallet.core.model.FetchCurrency
 import co.nilin.opex.wallet.core.model.TransferCategory
+import co.nilin.opex.wallet.core.model.isLimitExempt
 import co.nilin.opex.wallet.core.model.WalletType
 import co.nilin.opex.wallet.core.model.otc.Rate
 import co.nilin.opex.wallet.core.model.otc.ReservedTransfer
@@ -50,6 +51,8 @@ class TransferService(
         transferRef: String?,
         transferCategory: TransferCategory = TransferCategory.NO_CATEGORY,
     ): TransferResultDetailed {
+        if (transferCategory.isLimitExempt)
+            throw OpexError.BadRequest.exception("Transfer category $transferCategory is not allowed")
         return _transfer(
             symbol,
             senderWalletType,

@@ -4,6 +4,7 @@ import co.nilin.opex.common.OpexError
 import co.nilin.opex.utility.error.data.OpexException
 import co.nilin.opex.wallet.app.service.otc.GraphService
 import co.nilin.opex.wallet.core.inout.TransferResultDetailed
+import co.nilin.opex.wallet.core.model.TransferCategory
 import co.nilin.opex.wallet.core.model.WalletType
 import co.nilin.opex.wallet.core.model.otc.ReservedTransfer
 import co.nilin.opex.wallet.core.model.otc.ReservedTransferType
@@ -71,6 +72,20 @@ class TransferServiceTest {
         givenReserve(ReservedTransferType.IMPERSONATED)
         assertFails(OpexError.CurrencyNotFound) {
             transferService.advanceTransferByAdmin(reserveNumber, null, null, applicator = "admin")
+        }
+    }
+
+    @Test
+    fun givenUnlimitedCategory_whenGenericTransfer_thenBadRequest() {
+        listOf(TransferCategory.IMPERSONATED_WITHDRAW, TransferCategory.IMPERSONATED_PURCHASE_FINALIZED).forEach {
+            assertFails(OpexError.BadRequest) {
+                transferService.transfer("BTC", WalletType.MAIN, user, WalletType.MAIN, "other", BigDecimal.ONE, null, null, it)
+            }
+        }
+        assertFails(OpexError.CurrencyNotFound) {
+            transferService.transfer(
+                "BTC", WalletType.MAIN, user, WalletType.MAIN, "other", BigDecimal.ONE, null, null, TransferCategory.TRADE
+            )
         }
     }
 

@@ -24,12 +24,6 @@ class TransferManagerImpl(
 
     private val logger = LoggerFactory.getLogger(TransferManagerImpl::class.java)
 
-    // wallet limits are not checked for these categories, the balance always is
-    private val unlimitedCategories = setOf(
-        TransferCategory.IMPERSONATED_WITHDRAW,
-        TransferCategory.IMPERSONATED_PURCHASE_FINALIZED
-    )
-
     @Transactional
     override suspend fun transfer(transferCommand: TransferCommand): TransferResultDetailed {
         resolveIdempotentTransfer(transferCommand)?.let { return it }
@@ -44,7 +38,7 @@ class TransferManagerImpl(
             throw OpexError.BadRequest.exception()
         if (srcWalletBalance.amount < transferCommand.amount.amount)
             throw OpexError.NotEnoughBalance.exception()
-        val limited = transferCommand.transferCategory !in unlimitedCategories
+        val limited = !transferCommand.transferCategory.isLimitExempt
         if (limited && !walletOwnerManager.isWithdrawAllowed(srcWalletOwner, transferCommand.amount))
             throw OpexError.WithdrawNotAllowed.exception()
         if (limited && !walletManager.isWithdrawAllowed(srcWallet, transferCommand.amount.amount))
