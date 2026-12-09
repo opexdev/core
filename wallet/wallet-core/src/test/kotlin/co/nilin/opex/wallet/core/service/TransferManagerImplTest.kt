@@ -1,14 +1,14 @@
 package co.nilin.opex.wallet.core.service
 
 import co.nilin.opex.common.OpexError
-import co.nilin.opex.wallet.core.model.Amount
-import co.nilin.opex.wallet.core.model.Transaction
+import co.nilin.opex.wallet.core.model.*
 import co.nilin.opex.wallet.core.service.sample.VALID
 import co.nilin.opex.wallet.core.spi.*
 import io.mockk.MockKException
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
+import io.mockk.slot
 import kotlinx.coroutines.runBlocking
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
@@ -87,6 +87,72 @@ private class TransferManagerImplTest {
                 transferManager.transfer(VALID.TRANSFER_COMMAND)
             }
         }.isNotInstanceOf(MockKException::class.java)
+    }
+
+    @Test
+    fun givenImpersonatedWithdraw_whenTransfer_thenLimitsAreNotChecked(): Unit = runBlocking {
+        coEvery { walletOwnerManager.isWithdrawAllowed(any(), any()) } returns false
+        coEvery { walletManager.isWithdrawAllowed(any(), any()) } returns false
+        coEvery { walletOwnerManager.isDepositAllowed(any(), any()) } returns false
+        coEvery { walletManager.isDepositAllowed(any(), any()) } returns false
+        coEvery { walletManager.decreaseBalance(any(), any()) } returns Unit
+        coEvery { walletManager.increaseBalance(any(), any()) } returns Unit
+        coEvery { walletManager.findWalletById(any()) } returns VALID.SOURCE_WALLET
+        coEvery { transactionManager.save(any()) } returns 1
+        stubWalletListener()
+
+        val userTx = slot<UserTransaction>()
+        coEvery { walletManager.findWallet(any(), any(), WalletType.MAIN) } returns mockk(relaxed = true)
+        coEvery { userTxManager.save(capture(userTx)) } returns mockk(relaxed = true)
+
+        val done = VALID.TRANSFER_COMMAND.copy(
+            transferRef = null, transferCategory = TransferCategory.IMPERSONATED_WITHDRAW
+        )
+        val request = done.copy(destWallet = done.destWallet.copy(owner = done.sourceWallet.owner))
+
+        transferManager.transfer(request)
+        coVerify(exactly = 0) { userTxManager.save(any()) }
+
+        transferManager.transfer(done)
+        coVerify(exactly = 2) { walletManager.decreaseBalance(any(), VALID.TRANSFER_COMMAND.amount.amount) }
+        // only the settled withdraw shows up in the user's history
+        coVerify(exactly = 1) { userTxManager.save(any()) }
+        assertThat(userTx.captured.category).isEqualTo(UserTransactionCategory.WITHDRAW)
+    }
+
+    @Test
+    fun givenSwap_whenTransfer_thenLimitsAreCheckedOnlyForUserSwap(): Unit = runBlocking {
+        coEvery { walletOwnerManager.isWithdrawAllowed(any(), any()) } returns false
+        coEvery { walletManager.isWithdrawAllowed(any(), any()) } returns false
+        coEvery { walletOwnerManager.isDepositAllowed(any(), any()) } returns false
+        coEvery { walletManager.isDepositAllowed(any(), any()) } returns false
+        coEvery { walletManager.decreaseBalance(any(), any()) } returns Unit
+        coEvery { walletManager.increaseBalance(any(), any()) } returns Unit
+        coEvery { walletManager.findWalletById(any()) } returns VALID.SOURCE_WALLET
+        coEvery { transactionManager.save(any()) } returns 1
+        coEvery { userTxManager.save(any()) } returns mockk(relaxed = true)
+        stubWalletListener()
+        val swap = VALID.TRANSFER_COMMAND.copy(transferRef = null)
+
+        assertThatThrownBy {
+            runBlocking { transferManager.transfer(swap.copy(transferCategory = TransferCategory.PURCHASE_FINALIZED)) }
+        }.hasFieldOrPropertyWithValue("error", OpexError.WithdrawNotAllowed)
+
+        transferManager.transfer(swap.copy(transferCategory = TransferCategory.IMPERSONATED_PURCHASE_FINALIZED))
+        coVerify(exactly = 1) { walletManager.decreaseBalance(any(), swap.amount.amount) }
+        coVerify(exactly = 2) { userTxManager.save(match { it.category == UserTransactionCategory.SWAP }) }
+    }
+
+    @Test
+    fun givenImpersonatedWithdrawWithoutEnoughBalance_whenTransfer_thenThrow(): Unit = runBlocking {
+        val command = VALID.TRANSFER_COMMAND.copy(
+            sourceWallet = VALID.SOURCE_WALLET.copy(balance = Amount(VALID.CURRENCY, BigDecimal.ZERO)),
+            transferRef = null,
+            transferCategory = TransferCategory.IMPERSONATED_WITHDRAW
+        )
+
+        assertThatThrownBy { runBlocking { transferManager.transfer(command) } }
+            .hasFieldOrPropertyWithValue("error", OpexError.NotEnoughBalance)
     }
 
     @Test

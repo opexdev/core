@@ -2,6 +2,7 @@ package co.nilin.opex.wallet.ports.postgres.model
 
 import co.nilin.opex.wallet.core.model.WalletType
 import co.nilin.opex.wallet.core.model.otc.ReservedStatus
+import co.nilin.opex.wallet.core.model.otc.ReservedTransferType
 import org.springframework.data.annotation.Id
 import org.springframework.data.relational.core.mapping.Table
 import java.math.BigDecimal
@@ -24,5 +25,6 @@ data class ReservedTransferModel(
     var expDate: LocalDateTime? = null,
     var status: ReservedStatus? = null,
     var rate: BigDecimal? = null,
-    val applicator: String? = null
+    val applicator: String? = null,
+    val type: ReservedTransferType = ReservedTransferType.INDIVIDUAL
 )

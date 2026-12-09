@@ -151,7 +151,8 @@ class ReservedTransferImpl(
             expDate,
             status,
             rate,
-            applicator
+            applicator,
+            type
         )
     }
 
@@ -171,7 +172,8 @@ class ReservedTransferImpl(
             this.expDate,
             this.status,
             this.rate,
-            this.applicator
+            this.applicator,
+            this.type
         )
     }
 

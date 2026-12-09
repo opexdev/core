@@ -2,6 +2,7 @@ package co.nilin.opex.wallet.app.controller
 
 import co.nilin.opex.common.OpexError
 import co.nilin.opex.wallet.app.dto.AdminSearchWithdrawRequest
+import co.nilin.opex.wallet.app.dto.ImpersonateWithdrawRequest
 import co.nilin.opex.wallet.app.dto.ManualTransferRequest
 import co.nilin.opex.wallet.app.service.ManualWithdrawService
 import co.nilin.opex.wallet.core.inout.*
@@ -84,6 +85,27 @@ class WithdrawAdminController(
             body.ascendingByTime,
             offset,
             size
+        )
+    }
+
+    @PostMapping("/impersonate")
+    suspend fun impersonateWithdraw(
+        @RequestBody request: ImpersonateWithdrawRequest,
+        @CurrentSecurityContext securityContext: SecurityContext
+    ): WithdrawActionResult {
+        return withdrawService.impersonateWithdraw(
+            with(request) {
+                ImpersonateWithdrawCommand(
+                    userUuid,
+                    currency,
+                    amount,
+                    fee,
+                    destAddress,
+                    destNote,
+                    gatewayUuid,
+                    securityContext.authentication.name
+                )
+            }
         )
     }
 

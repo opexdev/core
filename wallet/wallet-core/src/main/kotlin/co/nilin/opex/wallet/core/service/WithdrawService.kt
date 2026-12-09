@@ -124,6 +124,67 @@ class WithdrawService(
         }
     }
 
+    @Transactional
+    suspend fun impersonateWithdraw(command: ImpersonateWithdrawCommand): WithdrawActionResult {
+        if (command.amount <= BigDecimal.ZERO)
+            throw OpexError.InvalidAmount.exception("Amount must be greater than zero")
+        if (command.fee < BigDecimal.ZERO || command.fee >= command.amount)
+            throw OpexError.InvalidAmount.exception("Fee must be zero or more and less than the amount")
+        precisionService.validatePrecision(command.amount, command.currency)
+        precisionService.validatePrecision(command.fee, command.currency)
+
+        val withdrawCommand = with(command) {
+            WithdrawCommand(
+                userUuid, currency, amount, null, destAddress, null, destNote, gatewayUuid, null, null
+            )
+        }
+        val gatewayData = fetchWithdrawData(withdrawCommand) ?: throw OpexError.GatewayNotFount.exception()
+        if (!gatewayData.isEnabled)
+            throw OpexError.WithdrawNotAllowed.exception()
+        if (withdrawCommand.withdrawType != WithdrawType.OFF_CHAIN)
+            validateDestAddress(withdrawCommand)
+
+        val currency = currencyService.fetchCurrency(FetchCurrency(symbol = withdrawCommand.currency))
+            ?: throw OpexError.CurrencyNotFound.exception()
+        val owner = walletOwnerManager.findWalletOwner(command.userUuid)
+            ?: throw OpexError.WalletOwnerNotFound.exception()
+        val sourceWallet = walletManager.findWalletByOwnerAndCurrencyAndType(owner, WalletType.MAIN, currency)
+            ?: throw OpexError.WalletNotFound.exception()
+        if (command.amount > sourceWallet.balance.amount)
+            throw OpexError.WithdrawAmountExceedsWalletBalance.exception()
+        val receiverWallet = walletManager.findWalletByOwnerAndCurrencyAndType(owner, WalletType.CASHOUT, currency)
+            ?: walletManager.createWallet(owner, Amount(currency, BigDecimal.ZERO), currency, WalletType.CASHOUT)
+
+        val withdraw = withdrawPersister.persist(
+            Withdraw(
+                withdrawUuid = UUID.randomUUID().toString(),
+                ownerUuid = owner.uuid,
+                currency = currency.symbol,
+                wallet = receiverWallet.id!!,
+                amount = command.amount - command.fee,
+                appliedFee = command.fee,
+                destSymbol = withdrawCommand.destSymbol,
+                destAddress = withdrawCommand.destAddress,
+                destNetwork = withdrawCommand.destNetwork,
+                destNote = withdrawCommand.destNote,
+                status = WithdrawStatus.REQUESTED,
+                applicator = command.applicator,
+                withdrawType = withdrawCommand.withdrawType!!,
+                transferMethod = withdrawCommand.transferMethod,
+                otpRequired = 0,
+                impersonated = true
+            )
+        )
+        createWithdraw(null, withdraw.withdrawUuid!!)
+        logger.info(
+            "Withdraw {} created by admin {} on behalf of user {}",
+            withdraw.withdrawUuid, command.applicator, owner.uuid
+        )
+        return WithdrawActionResult(
+            withdraw.withdrawUuid, WithdrawStatus.CREATED, WithdrawNextAction.WAITING_FOR_ADMIN
+        )
+    }
+
     suspend fun requestOTP(
         token: String,
         uuid: String,
@@ -193,14 +254,15 @@ class WithdrawService(
 
     }
 
-    private suspend fun createWithdraw(token: String, withdrawUuid: String) {
+    /** @param token token of the withdraw owner, needed for the limit check; null only for an impersonated withdraw */
+    private suspend fun createWithdraw(token: String?, withdrawUuid: String) {
         val withdraw =
             withdrawPersister.findByWithdrawUuid(withdrawUuid) ?: throw OpexError.WithdrawNotFound.exception()
         val currency = currencyService.fetchCurrency(FetchCurrency(symbol = withdraw.currency))
             ?: throw OpexError.CurrencyNotFound.exception()
         val owner =
             walletOwnerManager.findWalletOwner(withdraw.ownerUuid) ?: throw OpexError.WalletOwnerNotFound.exception()
-        validateUserWithdrawLimit(token, owner, withdraw.currency, withdraw.amount)
+        if (!withdraw.impersonated) validateUserWithdrawLimit(token!!, owner, withdraw.currency, withdraw.amount)
         val sourceWallet = walletManager.findWalletByOwnerAndCurrencyAndType(owner, WalletType.MAIN, currency)
             ?: throw OpexError.WalletNotFound.exception()
         val receiverWallet = walletManager.findWalletByOwnerAndCurrencyAndType(
@@ -215,7 +277,7 @@ class WithdrawService(
                 Amount(currency, withdraw.amount + withdraw.appliedFee),
                 null,
                 "wallet:withdraw:${owner.uuid}:${WithdrawStatus.CREATED}:${LocalDateTime.now()}",
-                TransferCategory.WITHDRAW_REQUEST
+                if (withdraw.impersonated) TransferCategory.IMPERSONATED_WITHDRAW else TransferCategory.WITHDRAW_REQUEST
             )
         )
 
@@ -348,7 +410,7 @@ class WithdrawService(
                 Amount(currency, withdraw.amount + withdraw.appliedFee),
                 null,
                 "wallet:withdraw:${withdraw.withdrawId}:${WithdrawStatus.CANCELED}:${LocalDateTime.now()}",
-                TransferCategory.WITHDRAW_CANCEL
+                if (withdraw.impersonated) TransferCategory.IMPERSONATED_WITHDRAW else TransferCategory.WITHDRAW_CANCEL
             )
         )
     }
@@ -374,7 +436,7 @@ class WithdrawService(
                 Amount(sourceWallet.currency, withdraw.amount + withdraw.appliedFee),
                 rejectCommand.statusReason,
                 "wallet:withdraw:${withdraw.withdrawId}:${WithdrawStatus.REJECTED}:${LocalDateTime.now()}",
-                TransferCategory.WITHDRAW_REJECT
+                if (withdraw.impersonated) TransferCategory.IMPERSONATED_WITHDRAW else TransferCategory.WITHDRAW_REJECT
             )
         )
         withdrawPersister.persist(
@@ -402,7 +464,8 @@ class WithdrawService(
                 withdraw.createDate,
                 LocalDateTime.now(),
                 withdraw.transferMethod,
-                otpRequired = otpRequiredCount
+                otpRequired = withdraw.otpRequired,
+                impersonated = withdraw.impersonated
             )
         )
         publishWithdrawEvent(withdraw, WithdrawStatus.REJECTED)
@@ -432,7 +495,7 @@ class WithdrawService(
                 Amount(sourceWallet.currency, withdraw.amount + withdraw.appliedFee),
                 null,
                 "wallet:withdraw:${sourceWallet.owner.uuid}:${WithdrawStatus.ACCEPTED}:${doneCommand.destTransactionRef}",
-                TransferCategory.WITHDRAW_ACCEPT
+                if (withdraw.impersonated) TransferCategory.IMPERSONATED_WITHDRAW else TransferCategory.WITHDRAW_ACCEPT
             )
         )
 
@@ -461,7 +524,8 @@ class WithdrawService(
                 withdraw.createDate,
                 LocalDateTime.now(),
                 withdraw.transferMethod,
-                otpRequired = otpRequiredCount
+                otpRequired = withdraw.otpRequired,
+                impersonated = withdraw.impersonated
             )
         )
         return WithdrawActionResult(updateWithdraw.withdrawUuid!!, WithdrawStatus.DONE)

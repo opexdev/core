@@ -1312,6 +1312,156 @@ class WithdrawServiceTest {
     }
 
     @Nested
+    inner class ImpersonateWithdrawTests {
+
+        private val adminUuid = "admin-uuid"
+        private val persisted = mutableListOf<Withdraw>()
+        private val transfer = slot<TransferCommand>()
+
+        private fun command(amount: String = "1.0", fee: String = "0.05") = ImpersonateWithdrawCommand(
+            USER_UUID, CURRENCY, BigDecimal(amount), BigDecimal(fee), DEST_ADDRESS, null, "gateway-uuid", adminUuid
+        )
+
+        // every limit is on and would reject a user: OTP, level limit, bank account validation
+        private fun prepare(balance: BigDecimal = BigDecimal("100"), gatewayActive: Boolean = true) {
+            withdrawService = WithdrawService(
+                withdrawPersister, walletManager, walletOwnerManager, currencyService,
+                transferManager, meterRegistry, gatewayService, precisionService,
+                accountantProxy, withdrawRequestEventSubmitter, otpProxy, profileProxy,
+                withdrawOtpPersister, gatewayPersister, SYSTEM_UUID,
+                withdrawLimitEnabled = true, otpRequiredCount = 2, bankAccountValidation = true
+            )
+            val owner = createOwner().copy(level = "1")
+            val currency = createCurrency()
+            coEvery { precisionService.validatePrecision(any(), any()) } returns Unit
+            coEvery { currencyService.fetchCurrency(any()) } returns currency
+            coEvery { accountantProxy.canRequestWithdraw(any(), any(), any(), any()) } returns false
+            coEvery { walletOwnerManager.findWalletOwner(USER_UUID) } returns owner
+            coEvery {
+                walletManager.findWalletByOwnerAndCurrencyAndType(owner, WalletType.MAIN, currency)
+            } returns createWallet(owner, WalletType.MAIN, balance)
+            coEvery {
+                walletManager.findWalletByOwnerAndCurrencyAndType(owner, WalletType.CASHOUT, currency)
+            } returns createWallet(owner, WalletType.CASHOUT)
+            coEvery { gatewayService.fetchGateway(any(), any()) } returns OnChainGatewayCommand(
+                currencySymbol = CURRENCY,
+                implementationSymbol = DEST_SYMBOL,
+                chain = DEST_NETWORK,
+                decimal = DECIMAL,
+                isWithdrawActive = gatewayActive,
+                withdrawAllowed = true,
+                withdrawFee = WITHDRAW_FEE,
+                withdrawMin = MIN_AMOUNT,
+                withdrawMax = MAX_AMOUNT
+            )
+            coEvery { gatewayPersister.getAddressRegex(DEST_NETWORK) } returns ".*"
+            coEvery { withdrawPersister.persist(any()) } answers {
+                firstArg<Withdraw>().copy(withdrawId = 1L).also { persisted.add(it) }
+            }
+            coEvery { withdrawPersister.findByWithdrawUuid(any()) } answers { persisted.last().copy() }
+            coEvery { transferManager.transfer(capture(transfer)) } returns TransferResultDetailed(mockk(), "tx-test")
+            coEvery { withdrawRequestEventSubmitter.send(any(), any(), any(), any(), any(), any()) } returns Unit
+        }
+
+        private fun assertFails(error: OpexError, command: ImpersonateWithdrawCommand) {
+            val ex = Assertions.assertThrows(OpexException::class.java) {
+                runBlocking { withdrawService.impersonateWithdraw(command) }
+            }
+            Assertions.assertEquals(error, ex.error)
+            coVerify(exactly = 0) { transferManager.transfer(any()) }
+        }
+
+        @Test
+        fun `should create withdraw with admin fee and without otp`(): Unit = runBlocking {
+            prepare()
+
+            val result = withdrawService.impersonateWithdraw(command())
+
+            Assertions.assertEquals(WithdrawStatus.CREATED, result.status)
+            Assertions.assertEquals(WithdrawNextAction.WAITING_FOR_ADMIN, result.nextAction)
+            with(persisted.last()) {
+                Assertions.assertEquals(WithdrawStatus.CREATED, status)
+                Assertions.assertEquals(USER_UUID, ownerUuid)
+                Assertions.assertEquals(adminUuid, applicator)
+                Assertions.assertEquals(BigDecimal("0.05"), appliedFee)
+                Assertions.assertEquals(0, BigDecimal("0.95").compareTo(amount))
+                Assertions.assertEquals(0, otpRequired)
+                Assertions.assertTrue(impersonated)
+                Assertions.assertEquals("tx-test", requestTransaction)
+            }
+            with(transfer.captured) {
+                Assertions.assertEquals(TransferCategory.IMPERSONATED_WITHDRAW, transferCategory)
+                Assertions.assertEquals(WalletType.MAIN, sourceWallet.type)
+                Assertions.assertEquals(WalletType.CASHOUT, destWallet.type)
+                Assertions.assertEquals(0, BigDecimal.ONE.compareTo(amount.amount))
+            }
+            coVerify(exactly = 0) { otpProxy.requestOTP(any()) }
+        }
+
+        @Test
+        fun `should use impersonated category for done, reject and cancel`(): Unit = runBlocking {
+            prepare()
+            val system = createSystemOwner()
+            val userWallet = createWallet(createOwner(), WalletType.CASHOUT)
+            coEvery { walletOwnerManager.findWalletOwner(SYSTEM_UUID) } returns system
+            coEvery { walletManager.findWalletById(any()) } returns userWallet
+            coEvery { walletManager.findWalletByOwnerAndCurrencyAndType(any(), any(), any()) } returns userWallet
+
+            fun given(status: WithdrawStatus) =
+                persisted.add(createWithdraw(status).copy(impersonated = true, otpRequired = 0))
+
+            suspend fun assertImpersonated(status: WithdrawStatus, action: suspend () -> Unit) {
+                given(status)
+                action()
+                Assertions.assertEquals(TransferCategory.IMPERSONATED_WITHDRAW, transfer.captured.transferCategory)
+                Assertions.assertTrue(persisted.last().impersonated)
+                Assertions.assertEquals(0, persisted.last().otpRequired)
+            }
+
+            assertImpersonated(WithdrawStatus.ACCEPTED) {
+                withdrawService.doneWithdraw(WithdrawDoneCommand(WITHDRAW_UUID, null, "ref", null, null, adminUuid))
+            }
+            assertImpersonated(WithdrawStatus.CREATED) {
+                withdrawService.rejectWithdraw(WithdrawRejectCommand(WITHDRAW_UUID, "reason", null, adminUuid))
+            }
+            assertImpersonated(WithdrawStatus.CREATED) {
+                withdrawService.cancelWithdraw(USER_UUID, WITHDRAW_UUID)
+            }
+        }
+
+        @Test
+        fun `should ignore level limit and gateway min and max`(): Unit = runBlocking {
+            prepare()
+
+            withdrawService.impersonateWithdraw(command(amount = "50", fee = "0"))
+            withdrawService.impersonateWithdraw(command(amount = "0.001", fee = "0"))
+
+            coVerify(exactly = 2) { transferManager.transfer(any()) }
+            coVerify(exactly = 0) { accountantProxy.canRequestWithdraw(any(), any(), any(), any()) }
+        }
+
+        @Test
+        fun `should reject invalid amount or fee`() {
+            prepare()
+            assertFails(OpexError.InvalidAmount, command(amount = "0", fee = "0"))
+            assertFails(OpexError.InvalidAmount, command(fee = "-0.1"))
+            assertFails(OpexError.InvalidAmount, command(amount = "1", fee = "1"))
+        }
+
+        @Test
+        fun `should still require enough balance`() {
+            prepare(balance = BigDecimal("0.99"))
+            assertFails(OpexError.WithdrawAmountExceedsWalletBalance, command())
+        }
+
+        @Test
+        fun `should still require an active gateway`() {
+            prepare(gatewayActive = false)
+            assertFails(OpexError.WithdrawNotAllowed, command())
+        }
+    }
+
+    @Nested
     inner class WithdrawLimitTests {
 
         @Test
