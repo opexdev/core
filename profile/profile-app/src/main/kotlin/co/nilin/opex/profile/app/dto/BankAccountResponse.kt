@@ -4,7 +4,8 @@ import co.nilin.opex.profile.core.data.profile.BankAccountStatus
 
 data class BankAccountResponse(
     var id: Long? = null,
-    var name: String? = null,
+    var title: String? = null,
+    var ownerName: String? = null,
     var cardNumber: String? = null,
     var iban: String? = null,
     var accountNumber: String? = null,

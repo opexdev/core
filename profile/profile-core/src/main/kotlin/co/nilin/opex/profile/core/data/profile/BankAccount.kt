@@ -5,7 +5,8 @@ import java.time.LocalDateTime
 data class BankAccount(
     var id: Long? = null,
     var uuid: String,
-    var name: String? = null,
+    var title: String? = null,
+    var ownerName: String? = null,
     var cardNumber: String? = null,
     var iban: String? = null,
     var accountNumber: String? = null,
