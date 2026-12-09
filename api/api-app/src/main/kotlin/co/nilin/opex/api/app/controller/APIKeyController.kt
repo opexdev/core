@@ -65,7 +65,7 @@ Source of values: Use the Bearer token of the user who should own the API key.""
             ),
             ApiResponse(
                 responseCode = "401",
-                description = "Unauthorized. Bearer token is missing, invalid, or expired. No response body.",
+                description = "Unauthorized. Bearer token is missing, invalid, or expired. Error body: code 1003, or 5025 when the token is outdated.",
                 content = [Content()]
             )
         ]
@@ -114,7 +114,7 @@ Source of values: Use the Bearer token of the user who should own the API key.""
     @Operation(
         summary = "List API keys",
         description = """GET /v1/api-key.
-Security: Bearer admin-token required. Required authority: ROLE_admin.
+Security: Bearer admin-token required. Required authority: an admin permission, see SecurityConfig.
 
 Behavior: Returns API key metadata. Secrets are not returned.""",
         security = [SecurityRequirement(name = "bearerAuth")],
@@ -129,12 +129,12 @@ Behavior: Returns API key metadata. Secrets are not returned.""",
             ),
             ApiResponse(
                 responseCode = "401",
-                description = "Unauthorized. Bearer token is missing, invalid, or expired. No response body.",
+                description = "Unauthorized. Bearer token is missing, invalid, or expired. Error body: code 1003, or 5025 when the token is outdated.",
                 content = [Content()]
             ),
             ApiResponse(
                 responseCode = "403",
-                description = "Forbidden. Required authority is missing: ROLE_admin. No response body.",
+                description = "Forbidden. Required admin permission is missing. Error body: code 5027.",
                 content = [Content()]
             )
         ]
@@ -155,7 +155,7 @@ Behavior: Returns API key metadata. Secrets are not returned.""",
     @Operation(
         summary = "Get API key",
         description = """GET /v1/api-key/{apiKeyId}.
-Security: Bearer admin-token required. Required authority: ROLE_admin.
+Security: Bearer admin-token required. Required authority: an admin permission, see SecurityConfig.
 
 Behavior: Returns API key metadata. Secret is not returned.""",
         security = [SecurityRequirement(name = "bearerAuth")],
@@ -176,12 +176,12 @@ Behavior: Returns API key metadata. Secret is not returned.""",
             ),
             ApiResponse(
                 responseCode = "401",
-                description = "Unauthorized. Bearer token is missing, invalid, or expired. No response body.",
+                description = "Unauthorized. Bearer token is missing, invalid, or expired. Error body: code 1003, or 5025 when the token is outdated.",
                 content = [Content()]
             ),
             ApiResponse(
                 responseCode = "403",
-                description = "Forbidden. Required authority is missing: ROLE_admin. No response body.",
+                description = "Forbidden. Required admin permission is missing. Error body: code 5027.",
                 content = [Content()]
             )
         ]
@@ -203,7 +203,7 @@ Behavior: Returns API key metadata. Secret is not returned.""",
     @Operation(
         summary = "Rotate API key secret",
         description = """POST /v1/api-key/{apiKeyId}/rotate.
-Security: Bearer admin-token required. Required authority: ROLE_admin.
+Security: Bearer admin-token required. Required authority: an admin permission, see SecurityConfig.
 
 Behavior: Rotates the API key secret. The new secret is returned only once in this response.""",
         security = [SecurityRequirement(name = "bearerAuth")],
@@ -224,12 +224,12 @@ Behavior: Rotates the API key secret. The new secret is returned only once in th
             ),
             ApiResponse(
                 responseCode = "401",
-                description = "Unauthorized. Bearer token is missing, invalid, or expired. No response body.",
+                description = "Unauthorized. Bearer token is missing, invalid, or expired. Error body: code 1003, or 5025 when the token is outdated.",
                 content = [Content()]
             ),
             ApiResponse(
                 responseCode = "403",
-                description = "Forbidden. Required authority is missing: ROLE_admin. No response body.",
+                description = "Forbidden. Required admin permission is missing. Error body: code 5027.",
                 content = [Content()]
             )
         ]
@@ -255,7 +255,7 @@ Behavior: Rotates the API key secret. The new secret is returned only once in th
     @Operation(
         summary = "Update API key",
         description = """PUT /v1/api-key/{apiKeyId}.
-Security: Bearer admin-token required. Required authority: ROLE_admin.
+Security: Bearer admin-token required. Required authority: an admin permission, see SecurityConfig.
 
 Behavior: Updates API key metadata and enabled status. Secret is not returned.""",
         security = [SecurityRequirement(name = "bearerAuth")],
@@ -276,12 +276,12 @@ Behavior: Updates API key metadata and enabled status. Secret is not returned.""
             ),
             ApiResponse(
                 responseCode = "401",
-                description = "Unauthorized. Bearer token is missing, invalid, or expired. No response body.",
+                description = "Unauthorized. Bearer token is missing, invalid, or expired. Error body: code 1003, or 5025 when the token is outdated.",
                 content = [Content()]
             ),
             ApiResponse(
                 responseCode = "403",
-                description = "Forbidden. Required authority is missing: ROLE_admin. No response body.",
+                description = "Forbidden. Required admin permission is missing. Error body: code 5027.",
                 content = [Content()]
             )
         ]
@@ -314,7 +314,7 @@ Behavior: Updates API key metadata and enabled status. Secret is not returned.""
     @Operation(
         summary = "Delete API key",
         description = """DELETE /v1/api-key/{apiKeyId}.
-Security: Bearer admin-token required. Required authority: ROLE_admin.
+Security: Bearer admin-token required. Required authority: an admin permission, see SecurityConfig.
 
 Behavior: Deletes or revokes the API key.
 Response body: No response body.""",
@@ -333,12 +333,12 @@ Response body: No response body.""",
             ),
             ApiResponse(
                 responseCode = "401",
-                description = "Unauthorized. Bearer token is missing, invalid, or expired. No response body.",
+                description = "Unauthorized. Bearer token is missing, invalid, or expired. Error body: code 1003, or 5025 when the token is outdated.",
                 content = [Content()]
             ),
             ApiResponse(
                 responseCode = "403",
-                description = "Forbidden. Required authority is missing: ROLE_admin. No response body.",
+                description = "Forbidden. Required admin permission is missing. Error body: code 5027.",
                 content = [Content()]
             )
         ]

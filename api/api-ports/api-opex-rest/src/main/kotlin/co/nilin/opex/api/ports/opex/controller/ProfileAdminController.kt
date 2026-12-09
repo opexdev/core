@@ -25,7 +25,7 @@ class ProfileAdminController(private val profileProxy: ProfileProxy) {
     @Operation(
         summary = "Get profiles",
         description = """POST /opex/v1/admin/profile.
-Security: Bearer admin-token required. Required authority: ROLE_admin.
+Security: Bearer admin-token required. Required authority: an admin permission, see SecurityConfig.
 Filtering: every field is optional and omitted fields are ignored. `firstName`, `lastName`, `mobile`,
 `email` and `companyName` match on a case insensitive substring; the rest match exactly.
 `companyName` keeps only profiles that represent a company whose name matches, so a natural person is
@@ -48,12 +48,12 @@ Allowed values:
             ),
             ApiResponse(
                 responseCode = "401",
-                description = "Unauthorized. Bearer token is missing, invalid, or expired. No response body.",
+                description = "Unauthorized. Bearer token is missing, invalid, or expired. Error body: code 1003, or 5025 when the token is outdated.",
                 content = [Content()]
             ),
             ApiResponse(
                 responseCode = "403",
-                description = "Forbidden. Required authority is missing: ROLE_admin. No response body.",
+                description = "Forbidden. Required admin permission is missing. Error body: code 5027.",
                 content = [Content()]
             )
         ]
@@ -73,7 +73,7 @@ Allowed values:
     @Operation(
         summary = "Get profile",
         description = """GET /opex/v1/admin/profile/{uuid}.
-Security: Bearer admin-token required. Required authority: ROLE_admin.
+Security: Bearer admin-token required. Required authority: an admin permission, see SecurityConfig.
 Allowed values:
 - nationality: IRANIAN, NON_IRANIAN.
 - gender: FEMALE, MALE.
@@ -89,12 +89,12 @@ Allowed values:
             ),
             ApiResponse(
                 responseCode = "401",
-                description = "Unauthorized. Bearer token is missing, invalid, or expired. No response body.",
+                description = "Unauthorized. Bearer token is missing, invalid, or expired. Error body: code 1003, or 5025 when the token is outdated.",
                 content = [Content()]
             ),
             ApiResponse(
                 responseCode = "403",
-                description = "Forbidden. Required authority is missing: ROLE_admin. No response body.",
+                description = "Forbidden. Required admin permission is missing. Error body: code 5027.",
                 content = [Content()]
             )
         ]
@@ -117,7 +117,7 @@ Allowed values:
         summary = "Get profile history",
         description = """GET /opex/v1/admin/profile/history/{uuid}.
 Behavior: `limit` defaults to 10 and `offset` defaults to 0 when omitted.
-Security: Bearer admin-token required. Required authority: ROLE_admin.
+Security: Bearer admin-token required. Required authority: an admin permission, see SecurityConfig.
 Allowed values:
 - nationality: IRANIAN, NON_IRANIAN.
 - gender: FEMALE, MALE.
@@ -136,12 +136,12 @@ Allowed values:
             ),
             ApiResponse(
                 responseCode = "401",
-                description = "Unauthorized. Bearer token is missing, invalid, or expired. No response body.",
+                description = "Unauthorized. Bearer token is missing, invalid, or expired. Error body: code 1003, or 5025 when the token is outdated.",
                 content = [Content()]
             ),
             ApiResponse(
                 responseCode = "403",
-                description = "Forbidden. Required authority is missing: ROLE_admin. No response body.",
+                description = "Forbidden. Required admin permission is missing. Error body: code 5027.",
                 content = [Content()]
             )
         ]
@@ -168,7 +168,7 @@ Allowed values:
     @Operation(
         summary = "Get approval requests",
         description = """POST /opex/v1/admin/profile/approval-requests.
-Security: Bearer admin-token required. Required authority: ROLE_admin.
+Security: Bearer admin-token required. Required authority: an admin permission, see SecurityConfig.
 Allowed values:
 - nationality: IRANIAN, NON_IRANIAN.
 - gender: FEMALE, MALE.
@@ -187,12 +187,12 @@ Allowed values:
             ),
             ApiResponse(
                 responseCode = "401",
-                description = "Unauthorized. Bearer token is missing, invalid, or expired. No response body.",
+                description = "Unauthorized. Bearer token is missing, invalid, or expired. Error body: code 1003, or 5025 when the token is outdated.",
                 content = [Content()]
             ),
             ApiResponse(
                 responseCode = "403",
-                description = "Forbidden. Required authority is missing: ROLE_admin. No response body.",
+                description = "Forbidden. Required admin permission is missing. Error body: code 5027.",
                 content = [Content()]
             )
         ]
@@ -209,7 +209,7 @@ Allowed values:
     @Operation(
         summary = "Get approval request",
         description = """GET /opex/v1/admin/profile/approval-request/{id}.
-Security: Bearer admin-token required. Required authority: ROLE_admin.
+Security: Bearer admin-token required. Required authority: an admin permission, see SecurityConfig.
 Allowed values:
 - nationality: IRANIAN, NON_IRANIAN.
 - gender: FEMALE, MALE.
@@ -228,12 +228,12 @@ Allowed values:
             ),
             ApiResponse(
                 responseCode = "401",
-                description = "Unauthorized. Bearer token is missing, invalid, or expired. No response body.",
+                description = "Unauthorized. Bearer token is missing, invalid, or expired. Error body: code 1003, or 5025 when the token is outdated.",
                 content = [Content()]
             ),
             ApiResponse(
                 responseCode = "403",
-                description = "Forbidden. Required authority is missing: ROLE_admin. No response body.",
+                description = "Forbidden. Required admin permission is missing. Error body: code 5027.",
                 content = [Content()]
             )
         ]
@@ -251,7 +251,7 @@ Allowed values:
     @Operation(
         summary = "Update approval request status",
         description = """PUT /opex/v1/admin/profile/approval-request.
-Security: Bearer admin-token required. Required authority: ROLE_admin.
+Security: Bearer admin-token required. Required authority: an admin permission, see SecurityConfig.
 Allowed values:
 - nationality: IRANIAN, NON_IRANIAN.
 - gender: FEMALE, MALE.
@@ -270,12 +270,12 @@ Allowed values:
             ),
             ApiResponse(
                 responseCode = "401",
-                description = "Unauthorized. Bearer token is missing, invalid, or expired. No response body.",
+                description = "Unauthorized. Bearer token is missing, invalid, or expired. Error body: code 1003, or 5025 when the token is outdated.",
                 content = [Content()]
             ),
             ApiResponse(
                 responseCode = "403",
-                description = "Forbidden. Required authority is missing: ROLE_admin. No response body.",
+                description = "Forbidden. Required admin permission is missing. Error body: code 5027.",
                 content = [Content()]
             )
         ]

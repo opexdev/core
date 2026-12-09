@@ -32,14 +32,14 @@ class WalletAdminController(
         summary = "Get users wallets",
         description = """GET /opex/v1/admin/wallet/users.
 Behavior: Optional filters include uuid, currency, excludeSystem, limit, and offset. `excludeSystem` defaults to false.
-Security: Bearer admin-token required. Required authority: ROLE_admin.
+Security: Bearer admin-token required. Required authority: an admin permission, see SecurityConfig.
 Allowed values:
 - excludeSystem: true, false.""",
         security = [SecurityRequirement(name = "bearerAuth")],
         responses = [
             ApiResponse(responseCode = "200", description = "Successful response.", content = [Content(mediaType = "application/json", array = ArraySchema(schema = Schema(implementation = WalletDataResponse::class)))]),
-            ApiResponse(responseCode = "401", description = "Unauthorized. Bearer token is missing, invalid, or expired. No response body.", content = [Content()]),
-            ApiResponse(responseCode = "403", description = "Forbidden. Required authority is missing: ROLE_admin. No response body.", content = [Content()])
+            ApiResponse(responseCode = "401", description = "Unauthorized. Bearer token is missing, invalid, or expired. Error body: code 1003, or 5025 when the token is outdated.", content = [Content()]),
+            ApiResponse(responseCode = "403", description = "Forbidden. Required admin permission is missing. Error body: code 5027.", content = [Content()])
         ]
     )
     suspend fun getUsersWallets(
@@ -70,14 +70,14 @@ Allowed values:
     @Operation(
         summary = "Get system wallets total",
         description = """GET /opex/v1/admin/wallet/system/total.
-Security: Bearer admin-token required. Required authority: ROLE_admin.
+Security: Bearer admin-token required. Required authority: an admin permission, see SecurityConfig.
 Allowed values:
 - excludeSystem: true, false.""",
         security = [SecurityRequirement(name = "bearerAuth")],
         responses = [
             ApiResponse(responseCode = "200", description = "Successful response.", content = [Content(mediaType = "application/json", array = ArraySchema(schema = Schema(implementation = WalletTotal::class)))]),
-            ApiResponse(responseCode = "401", description = "Unauthorized. Bearer token is missing, invalid, or expired. No response body.", content = [Content()]),
-            ApiResponse(responseCode = "403", description = "Forbidden. Required authority is missing: ROLE_admin. No response body.", content = [Content()])
+            ApiResponse(responseCode = "401", description = "Unauthorized. Bearer token is missing, invalid, or expired. Error body: code 1003, or 5025 when the token is outdated.", content = [Content()]),
+            ApiResponse(responseCode = "403", description = "Forbidden. Required admin permission is missing. Error body: code 5027.", content = [Content()])
         ]
     )
     suspend fun getSystemWalletsTotal(@Parameter(hidden = true)
@@ -89,14 +89,14 @@ Allowed values:
     @Operation(
         summary = "Get users wallets total",
         description = """GET /opex/v1/admin/wallet/users/total.
-Security: Bearer admin-token required. Required authority: ROLE_admin.
+Security: Bearer admin-token required. Required authority: an admin permission, see SecurityConfig.
 Allowed values:
 - excludeSystem: true, false.""",
         security = [SecurityRequirement(name = "bearerAuth")],
         responses = [
             ApiResponse(responseCode = "200", description = "Successful response.", content = [Content(mediaType = "application/json", array = ArraySchema(schema = Schema(implementation = WalletTotal::class)))]),
-            ApiResponse(responseCode = "401", description = "Unauthorized. Bearer token is missing, invalid, or expired. No response body.", content = [Content()]),
-            ApiResponse(responseCode = "403", description = "Forbidden. Required authority is missing: ROLE_admin. No response body.", content = [Content()])
+            ApiResponse(responseCode = "401", description = "Unauthorized. Bearer token is missing, invalid, or expired. Error body: code 1003, or 5025 when the token is outdated.", content = [Content()]),
+            ApiResponse(responseCode = "403", description = "Forbidden. Required admin permission is missing. Error body: code 5027.", content = [Content()])
         ]
     )
     suspend fun getUsersWalletsTotal(@Parameter(hidden = true)

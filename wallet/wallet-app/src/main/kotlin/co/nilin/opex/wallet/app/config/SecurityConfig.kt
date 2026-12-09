@@ -1,6 +1,13 @@
 package co.nilin.opex.wallet.app.config
 
+import co.nilin.opex.common.security.opexErrorResponses
+import co.nilin.opex.common.security.Permissions
+import co.nilin.opex.common.security.Permissions.Admin
+import co.nilin.opex.common.security.Permissions.Service
+import co.nilin.opex.common.security.Permissions.User
 import co.nilin.opex.common.security.ReactiveCustomJwtConverter
+import co.nilin.opex.common.security.perm
+import co.nilin.opex.common.security.perms
 import co.nilin.opex.wallet.app.utils.AudienceValidator
 import co.nilin.opex.wallet.app.utils.hasRoleAndLevel
 import org.springframework.beans.factory.annotation.Value
@@ -34,56 +41,58 @@ class SecurityConfig {
             .pathMatchers("/v1/deposit/webhook").permitAll()
             .pathMatchers("/balanceOf/**").authenticated()
             .pathMatchers("/owner/**").authenticated()
-            .pathMatchers("/withdraw").authenticated()
-            .pathMatchers("/currency/localization/**").hasAuthority("ROLE_admin")
-            .pathMatchers("/offchain-gateway/**").hasAuthority("ROLE_admin")
-            .pathMatchers(HttpMethod.PUT, "/currency/**").hasAuthority("ROLE_admin")
-            .pathMatchers(HttpMethod.POST, "/currency/**").hasAuthority("ROLE_admin")
-            .pathMatchers(HttpMethod.DELETE, "/currency/**").hasAuthority("ROLE_admin")
-            .pathMatchers("/manually/**").hasAuthority("ROLE_admin")
+            .pathMatchers("/currency/localization/**").hasAuthority(perm(Admin.CURRENCY_WRITE))
+            .pathMatchers("/offchain-gateway/**").hasAuthority(perm(Admin.GATEWAY_WRITE))
+            .pathMatchers(HttpMethod.GET, "/currency/**").permitAll()
+            .pathMatchers("/currency/*/gateway/**", "/currency/gateway/**").hasAuthority(perm(Admin.GATEWAY_WRITE))
+            .pathMatchers("/currency/**").hasAuthority(perm(Admin.CURRENCY_WRITE))
+            .pathMatchers("/manually/**").hasAnyAuthority(*perms(Admin.MANUAL_DEPOSIT_WRITE, Admin.MANUAL_WITHDRAW_WRITE))
+            // the exact withdraw permission (crypto/fiat) is checked in WithdrawService
             .pathMatchers("/withdraw/history/**").authenticated()
             .pathMatchers("/withdraw").authenticated()
             .pathMatchers("/withdraw/**").authenticated()
             .pathMatchers("/transaction/**").authenticated()
-            .pathMatchers("/admin/v2/transaction/**").hasAnyAuthority("ROLE_monitoring", "ROLE_admin")
-            .pathMatchers("/admin/withdraw/history").hasAnyAuthority("ROLE_monitoring", "ROLE_admin")
-            .pathMatchers("/admin/deposit/history").hasAnyAuthority("ROLE_monitoring", "ROLE_admin")
-            .pathMatchers("/admin/v1/swap/history").hasAnyAuthority("ROLE_monitoring", "ROLE_admin")
-            .pathMatchers("/admin/**").hasAuthority("ROLE_admin")
+            .pathMatchers("/admin/v2/transaction/**").hasAuthority(perm(Admin.TRANSACTION_READ))
+            .pathMatchers("/admin/v1/swap/history").hasAuthority(perm(Admin.TRANSACTION_READ))
+            .pathMatchers("/admin/v1/transfer/**").hasAuthority(perm(Admin.TRANSFER_WRITE))
+            .pathMatchers("/admin/withdraw/manually/**").hasAuthority(perm(Admin.MANUAL_WITHDRAW_WRITE))
+            .pathMatchers(HttpMethod.POST, "/admin/withdraw/*/accept", "/admin/withdraw/*/reject")
+            .hasAuthority(perm(Admin.WITHDRAW_APPROVE))
+            .pathMatchers(HttpMethod.POST, "/admin/withdraw/*/done").hasAuthority(perm(Admin.WITHDRAW_SETTLE))
+            .pathMatchers("/admin/withdraw/history").hasAnyAuthority(*perms(Admin.WITHDRAW_READ, Admin.TRANSACTION_READ))
+            .pathMatchers("/admin/withdraw/**").hasAuthority(perm(Admin.WITHDRAW_READ))
+            .pathMatchers("/admin/deposit/manually/**").hasAuthority(perm(Admin.MANUAL_DEPOSIT_WRITE))
+            .pathMatchers("/admin/deposit/history").hasAnyAuthority(*perms(Admin.DEPOSIT_READ, Admin.TRANSACTION_READ))
+            .pathMatchers("/admin/deposit/search").hasAuthority(perm(Admin.DEPOSIT_READ))
+            .pathMatchers("/admin/deposit/terminal/**", "/admin/terminal/**").hasAuthority(perm(Admin.GATEWAY_WRITE))
+            .pathMatchers(HttpMethod.POST, "/admin/voucher/sell").hasAuthority(perm(Admin.VOUCHER_WRITE))
+            .pathMatchers("/admin/voucher/**").hasAuthority(perm(Admin.VOUCHER_READ))
+            // admin endpoints without a mapping above are super-admin only
+            .pathMatchers("/admin/**").hasAuthority(perm(Permissions.ALL))
             .pathMatchers("/stats/total-assets/**").permitAll()
             .pathMatchers("/stats/detail-assets/**").permitAll()
-            .pathMatchers(HttpMethod.GET, "/currency/**").permitAll()
+            .pathMatchers("/stats/balance/**").authenticated()
+            .pathMatchers("/stats/**").hasAuthority(perm(Admin.WALLET_READ))
             .pathMatchers("/actuator/**").permitAll()
-            .pathMatchers("/storage/**").hasAuthority("ROLE_admin")
+            .pathMatchers(HttpMethod.GET, "/storage/**").hasAuthority(perm(Admin.STORAGE_READ))
+            .pathMatchers("/storage/**").hasAuthority(perm(Admin.STORAGE_WRITE))
+            // internal, reached only from inside the network
             .pathMatchers("/deposit/**").permitAll()
             .pathMatchers("/internal/deposit/**").permitAll()
             .pathMatchers("/internal/otc/**").permitAll()
             .pathMatchers("/payment/internal/**").permitAll()
             .pathMatchers("/inquiry/**").permitAll()
             .pathMatchers("/v2/transfer/**").permitAll()
-            .pathMatchers("/voucher/**").hasAuthority("PERM_voucher:submit")
+            .pathMatchers("/voucher/**").hasAuthority(perm(User.VOUCHER_REDEEM))
             //otc
-            .pathMatchers("/admin/**").hasAuthority("ROLE_admin")
             .pathMatchers(HttpMethod.GET, "/otc/**").permitAll()
-            .pathMatchers(HttpMethod.PUT, "/otc/rate").hasAnyAuthority("ROLE_rate_bot", "ROLE_admin")
-            .pathMatchers(HttpMethod.PUT, "/otc/**").hasAuthority("ROLE_admin")
-            .pathMatchers(HttpMethod.POST, "/otc/**").hasAuthority("ROLE_admin")
-            .pathMatchers(HttpMethod.DELETE, "/otc/**").hasAuthority("ROLE_admin")
-            .pathMatchers(HttpMethod.GET, "/currency/**").permitAll()
-            .pathMatchers(HttpMethod.PUT, "/currency/**").hasAuthority("ROLE_admin")
-            .pathMatchers(HttpMethod.POST, "/currency/**").hasAuthority("ROLE_admin")
-            .pathMatchers(HttpMethod.DELETE, "/currency/**").hasAuthority("ROLE_admin")
-            .pathMatchers("/manually/**").hasAuthority("ROLE_admin")
-            .pathMatchers("/deposit/**").hasAuthority("ROLE_system")
-            .pathMatchers("/internal/deposit/**").hasAuthority("ROLE_system")
-            .pathMatchers("/stats/balance/**").authenticated()
-            .pathMatchers("/stats/**").hasAuthority("ROLE_admin")
-            .pathMatchers("/storage/**").hasAuthority("ROLE_admin")
+            .pathMatchers(HttpMethod.PUT, "/otc/rate").hasAnyAuthority(*perms(Admin.OTC_WRITE, Service.OTC_RATE_WRITE))
+            .pathMatchers("/otc/**").hasAuthority(perm(Admin.OTC_WRITE))
             .anyExchange().authenticated()
             .and()
             .oauth2ResourceServer()
             .jwt { it.jwtAuthenticationConverter(ReactiveCustomJwtConverter()) }
-        return http.build()
+        return http.opexErrorResponses().build()
     }
 
 
@@ -119,7 +128,7 @@ class SecurityConfig {
             .and()
             .oauth2ResourceServer()
             .jwt()
-        return http.build()
+        return http.opexErrorResponses().build()
     }
 
 

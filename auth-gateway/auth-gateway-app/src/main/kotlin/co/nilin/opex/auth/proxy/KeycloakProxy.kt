@@ -12,6 +12,7 @@ import kotlinx.coroutines.reactive.awaitSingle
 import kotlinx.coroutines.reactor.awaitSingleOrNull
 import org.keycloak.admin.client.resource.RealmResource
 import org.keycloak.admin.client.resource.UserResource
+import org.keycloak.representations.idm.RoleRepresentation
 import org.springframework.beans.factory.annotation.Qualifier
 import org.springframework.http.HttpHeaders
 import org.springframework.http.HttpStatus
@@ -32,6 +33,11 @@ class KeycloakProxy(
 
     private val adminClient = keycloakConfig.adminClient
     private val logger by LoggerDelegate()
+
+    private companion object {
+        /** Role attribute the Keycloak role-attributes-mapper turns into the `permissions` claim. */
+        const val PERMISSIONS_ATTRIBUTE = "permissions"
+    }
 
     suspend fun getAdminAccessToken(): String {
         val tokenUrl = "${keycloakConfig.url}/realms/${keycloakConfig.realm}/protocol/openid-connect/token"
@@ -261,6 +267,128 @@ class KeycloakProxy(
         val roleRepresentation = opexRealm.roles().get(role.keycloakName).toRepresentation()
         val userResource = opexRealm.users().get(userId)
         userResource.roles().realmLevel().add(listOf(roleRepresentation))
+    }
+
+    /**
+     * Makes [level] the user's only level role: level roles are a composite chain
+     * (user-3 -> user-2 -> user-1), so holding a lower one next to it is redundant, and a stale
+     * higher one would keep permissions after a downgrade.
+     */
+    suspend fun setLevel(userId: String, level: UserRole) {
+        val userRoles = opexRealm.users().get(userId).roles().realmLevel()
+        val levelNames = UserRole.values().map { it.keycloakName }.toSet()
+        val stale = userRoles.listAll().filter { it.name in levelNames && it.name != level.keycloakName }
+        if (stale.isNotEmpty()) userRoles.remove(stale)
+        if (userRoles.listAll().none { it.name == level.keycloakName })
+            userRoles.add(listOf(opexRealm.roles().get(level.keycloakName).toRepresentation()))
+    }
+
+    /** Roles assigned to the user directly; roles reached through composites are not listed. */
+    suspend fun getRealmRoleNames(userId: String): List<String> {
+        return opexRealm.users().get(userId).roles().realmLevel().listAll().map { it.name }
+    }
+
+    suspend fun addRealmRole(userId: String, roleName: String) {
+        val role = try {
+            opexRealm.roles().get(roleName).toRepresentation()
+        } catch (e: NotFoundException) {
+            throw OpexError.NotFound.exception("Role $roleName not found")
+        }
+        opexRealm.users().get(userId).roles().realmLevel().add(listOf(role))
+    }
+
+    suspend fun removeRealmRole(userId: String, roleName: String) {
+        val userRoles = opexRealm.users().get(userId).roles().realmLevel()
+        val role = userRoles.listAll().find { it.name == roleName } ?: return
+        userRoles.remove(listOf(role))
+    }
+
+    /** Realm role names, without the attributes. */
+    suspend fun listRealmRoleNames(): List<String> {
+        return opexRealm.roles().list().mapNotNull { it.name }
+    }
+
+    /**
+     * The permissions a realm role hands out, read from its `permissions` attribute. The same
+     * attribute the Keycloak role-attributes-mapper puts into the token. An unknown role yields
+     * an empty list rather than an error, so one stale role cannot break a whole listing.
+     */
+    suspend fun getRealmRolePermissions(roleName: String): List<String> {
+        val role = try {
+            opexRealm.roles().get(roleName).toRepresentation()
+        } catch (e: NotFoundException) {
+            logger.warn("Role $roleName no longer exists in the realm")
+            return emptyList()
+        }
+        return role.permissions()
+    }
+
+    /** Permissions of every realm role the user holds, including those reached through composites and groups. */
+    suspend fun getEffectiveRolePermissions(userId: String): Set<String> {
+        // the brief representation leaves out the attributes
+        return opexRealm.users().get(userId).roles().realmLevel().listEffective(false)
+            .flatMapTo(mutableSetOf()) { it.permissions() }
+    }
+
+    private fun RoleRepresentation.permissions() = attributes?.get(PERMISSIONS_ATTRIBUTE).orEmpty()
+        .flatMap { it.split(",") }
+        .map { it.trim() }
+        .filter { it.isNotEmpty() }
+
+    suspend fun getAttributeValues(userId: String, attribute: String): List<String> {
+        val user = findUserByUuid(userId) ?: throw OpexError.UserNotFound.exception()
+        return user.attributes?.get(attribute).orEmpty()
+            .flatMap { it.split(",") }
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+    }
+
+    suspend fun setAttributeValues(userId: String, values: Map<String, List<String>>) {
+        updateUserFields(userId, mapOf("attributes" to values))
+    }
+
+    /**
+     * Keycloak 24+ silently drops user attributes the realm's declarative user profile does not declare.
+     * `--import-realm` skips realms that already exist, so an older realm never receives newly declared
+     * attributes; declare the missing ones at runtime.
+     */
+    suspend fun ensureUserProfileAttributes(names: Collection<String>) {
+        val url = "${keycloakConfig.url}/admin/realms/${keycloakConfig.realm}/users/profile"
+        val config = keycloakClient.get()
+            .uri(url)
+            .withAdminToken()
+            .retrieve()
+            .bodyToMono<Map<String, Any?>>()
+            .awaitSingle()
+            .toMutableMap()
+
+        @Suppress("UNCHECKED_CAST")
+        val attributes = (config["attributes"] as? List<Map<String, Any?>>).orEmpty().toMutableList()
+        val existing = attributes.mapNotNull { it["name"] as? String }.toSet()
+        val missing = names.filterNot { it in existing }
+        if (missing.isEmpty()) return
+
+        missing.forEach { name ->
+            attributes += mapOf(
+                "name" to name,
+                "displayName" to name,
+                "validations" to emptyMap<String, Any>(),
+                "annotations" to emptyMap<String, Any>(),
+                "permissions" to mapOf("view" to listOf("admin"), "edit" to listOf("admin")),
+                "multivalued" to true
+            )
+        }
+        config["attributes"] = attributes
+
+        keycloakClient.put()
+            .uri(url)
+            .contentType(MediaType.APPLICATION_JSON)
+            .withAdminToken()
+            .bodyValue(config)
+            .retrieve()
+            .toBodilessEntity()
+            .awaitSingleOrNull()
+        logger.info("Declared user profile attributes in realm {}: {}", keycloakConfig.realm, missing)
     }
 
     suspend fun createExternalIdpUser(email: String, username: Username, password: String): String {
@@ -571,10 +699,13 @@ class KeycloakProxy(
         bootstrapToken: String,
         clientId: String,
         clientSecret: String?,
-        rememberMe: Boolean
+        rememberMe: Boolean,
+        // The new access token expires no later than the bootstrap token (see BootstrapTokenGrantAuthenticator)
+        keepExpiry: Boolean = false
     ): Token {
         // There is no way to define a custom grant type in keycloak, so we use a password grant with a custom Bootstrap token field, we defined a custom factory to pars this request
         val tokenUrl = "${keycloakConfig.url}/realms/${keycloakConfig.realm}/protocol/openid-connect/token"
+        val keepExpiryParam = if (keepExpiry) "&keep_expiry=true" else ""
 
         val token = keycloakClient.post()
             .uri(tokenUrl)
@@ -585,7 +716,8 @@ class KeycloakProxy(
                         "&client_secret=$clientSecret" +
                         "&bootstrap_token=$bootstrapToken" +
                         "&username=bootstrap_user" + // Required dummy field
-                        "&password=bootstrap_pass" // Required dummy field
+                        "&password=bootstrap_pass" + // Required dummy field
+                        keepExpiryParam
             )
             .retrieve()
             .onStatus({ it == HttpStatus.valueOf(401) }) {

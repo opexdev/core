@@ -36,7 +36,7 @@ Security: Public endpoint. No Bearer token is required.""",
                     array = ArraySchema(schema = Schema(implementation = UserLevelConfig::class))
                 )]
             ),
-            ApiResponse(responseCode = "401", description = "Unauthorized. No response body.", content = [Content()])
+            ApiResponse(responseCode = "401", description = "Unauthorized. Error body: code 1003, or 5025 when the token is outdated.", content = [Content()])
         ]
     )
     suspend fun getUserLevelConfig(): List<UserLevelConfig> {

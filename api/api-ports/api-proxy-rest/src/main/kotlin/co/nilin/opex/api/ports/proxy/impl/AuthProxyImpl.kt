@@ -84,6 +84,27 @@ class AuthProxyImpl(@Qualifier("nlbWebClient") private val webClient: WebClient)
             .awaitFirstOrElse { throw OpexError.BadRequest.exception("Failed to refresh token") }
     }
 
+    override suspend fun renewToken(request: RenewTokenRequest, token: String): TokenResponse {
+        return webClient.post()
+            .uri("$baseUrl/v1/oauth/protocol/openid-connect/token/renew")
+            .accept(MediaType.APPLICATION_JSON)
+            .header(HttpHeaders.AUTHORIZATION, "Bearer $token")
+            .body(Mono.just(request))
+            .retrieve()
+            .onStatus({ t -> t.isError }, { it.createException() })
+            .bodyToMono<TokenResponse>()
+            .awaitFirstOrElse { throw OpexError.BadRequest.exception("Failed to renew token") }
+    }
+
+    override suspend fun invalidateAllTokens(token: String) {
+        webClient.post()
+            .uri("$baseUrl/v1/admin/access/invalidate-tokens")
+            .header(HttpHeaders.AUTHORIZATION, "Bearer $token")
+            .retrieve()
+            .onStatus({ t -> t.isError }, { it.createException() })
+            .awaitBodilessEntity()
+    }
+
     override suspend fun registerUser(request: RegisterUserRequest): TempOtpResponse {
         return webClient.post()
             .uri("$baseUrl/v1/user/public/register")
@@ -475,5 +496,65 @@ class AuthProxyImpl(@Qualifier("nlbWebClient") private val webClient: WebClient)
             .onStatus({ t -> t.isError }, { it.createException() })
             .bodyToMono<UserSecurityResponse>()
             .awaitFirstOrElse { throw OpexError.BadRequest.exception("Failed to update security settings of $uuid") }
+    }
+
+    override suspend fun getAccessCatalog(token: String): AccessCatalogResponse {
+        return webClient.get()
+            .uri("$baseUrl/v1/admin/access")
+            .accept(MediaType.APPLICATION_JSON)
+            .header(HttpHeaders.AUTHORIZATION, "Bearer $token")
+            .retrieve()
+            .onStatus({ t -> t.isError }, { it.createException() })
+            .bodyToMono<AccessCatalogResponse>()
+            .awaitFirstOrElse { throw OpexError.BadRequest.exception("Failed to get the access catalog") }
+    }
+
+    override suspend fun getUserAccess(uuid: String, token: String): UserAccessResponse {
+        return webClient.get()
+            .uri("$baseUrl/v1/admin/user/$uuid/access")
+            .accept(MediaType.APPLICATION_JSON)
+            .header(HttpHeaders.AUTHORIZATION, "Bearer $token")
+            .retrieve()
+            .onStatus({ t -> t.isError }, { it.createException() })
+            .bodyToMono<UserAccessResponse>()
+            .awaitFirstOrElse { throw OpexError.BadRequest.exception("Failed to get access of $uuid") }
+    }
+
+    override suspend fun updateUserPermissions(
+        uuid: String,
+        request: UpdateUserPermissionsRequest,
+        token: String
+    ): UserAccessResponse {
+        return webClient.put()
+            .uri("$baseUrl/v1/admin/user/$uuid/access/permissions")
+            .accept(MediaType.APPLICATION_JSON)
+            .header(HttpHeaders.AUTHORIZATION, "Bearer $token")
+            .body(Mono.just(request))
+            .retrieve()
+            .onStatus({ t -> t.isError }, { it.createException() })
+            .bodyToMono<UserAccessResponse>()
+            .awaitFirstOrElse { throw OpexError.BadRequest.exception("Failed to update permissions of $uuid") }
+    }
+
+    override suspend fun addUserRole(uuid: String, role: String, token: String): UserAccessResponse {
+        return webClient.put()
+            .uri("$baseUrl/v1/admin/user/{uuid}/access/roles/{role}", uuid, role)
+            .accept(MediaType.APPLICATION_JSON)
+            .header(HttpHeaders.AUTHORIZATION, "Bearer $token")
+            .retrieve()
+            .onStatus({ t -> t.isError }, { it.createException() })
+            .bodyToMono<UserAccessResponse>()
+            .awaitFirstOrElse { throw OpexError.BadRequest.exception("Failed to add role $role to $uuid") }
+    }
+
+    override suspend fun removeUserRole(uuid: String, role: String, token: String): UserAccessResponse {
+        return webClient.delete()
+            .uri("$baseUrl/v1/admin/user/{uuid}/access/roles/{role}", uuid, role)
+            .accept(MediaType.APPLICATION_JSON)
+            .header(HttpHeaders.AUTHORIZATION, "Bearer $token")
+            .retrieve()
+            .onStatus({ t -> t.isError }, { it.createException() })
+            .bodyToMono<UserAccessResponse>()
+            .awaitFirstOrElse { throw OpexError.BadRequest.exception("Failed to remove role $role from $uuid") }
     }
 }

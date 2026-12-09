@@ -15,6 +15,8 @@ interface AuthProxy {
     suspend fun resendLoginOtp(request: ResendOtpRequest, token: String): ResendOtpResponse
     suspend fun getToken(request: ExternalIdpTokenRequest): TokenResponse
     suspend fun refreshToken(request: RefreshTokenRequest): TokenResponse
+    suspend fun renewToken(request: RenewTokenRequest, token: String): TokenResponse
+    suspend fun invalidateAllTokens(token: String)
     suspend fun registerUser(request: RegisterUserRequest): TempOtpResponse
     suspend fun resendRegistrationOtp(request: ResendOtpRequest): TempOtpResponse
     suspend fun verifyRegister(request: VerifyOTPRequest): OTPActionTokenResponse
@@ -51,5 +53,10 @@ interface AuthProxy {
     suspend fun sendCredentials(uuid: String, token: String): SendCredentialsResponse
     suspend fun getUserSecurity(uuid: String, token: String): UserSecurityResponse
     suspend fun updateUserSecurity(uuid: String, request: UpdateUserSecurityRequest, token: String): UserSecurityResponse
+    suspend fun getAccessCatalog(token: String): AccessCatalogResponse
+    suspend fun getUserAccess(uuid: String, token: String): UserAccessResponse
+    suspend fun updateUserPermissions(uuid: String, request: UpdateUserPermissionsRequest, token: String): UserAccessResponse
+    suspend fun addUserRole(uuid: String, role: String, token: String): UserAccessResponse
+    suspend fun removeUserRole(uuid: String, role: String, token: String): UserAccessResponse
 
 }

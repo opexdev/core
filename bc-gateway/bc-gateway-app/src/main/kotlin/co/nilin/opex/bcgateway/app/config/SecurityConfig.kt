@@ -1,8 +1,11 @@
 package co.nilin.opex.bcgateway.app.config
 
+import co.nilin.opex.common.security.opexErrorResponses
 import co.nilin.opex.bcgateway.app.utils.AudienceValidator
 import co.nilin.opex.bcgateway.app.utils.hasRoleAndLevel
+import co.nilin.opex.common.security.Permissions.Admin
 import co.nilin.opex.common.security.ReactiveCustomJwtConverter
+import co.nilin.opex.common.security.perm
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Profile
@@ -32,24 +35,25 @@ class SecurityConfig(private val webClient: WebClient) {
             .pathMatchers("/actuator/**").permitAll()
             .pathMatchers("/swagger-ui/**").permitAll()
             .pathMatchers("/swagger-resources/**").permitAll()
+            // called without a token by the chain scanner
             .pathMatchers("/wallet-sync/**").permitAll()
             .pathMatchers("/currency/**").permitAll()
             .pathMatchers("/filter/**").authenticated()
-            .pathMatchers("/admin/**").hasAuthority("ROLE_admin")
-            .pathMatchers("/v1/address/assign").permitAll() //TODO Permission Required ???
-            .pathMatchers(HttpMethod.PUT, "/v1/address").hasAuthority("ROLE_admin")
+            .pathMatchers(HttpMethod.POST, "/admin/address/assignments/search", "/admin/address/reserved/search")
+            .hasAuthority(perm(Admin.ADDRESS_READ))
+            .pathMatchers(HttpMethod.GET, "/admin/address/**").hasAuthority(perm(Admin.ADDRESS_READ))
+            .pathMatchers("/admin/address/**", "/admin/addresses").hasAuthority(perm(Admin.ADDRESS_WRITE))
+            .pathMatchers("/admin/**").hasAuthority(perm(Admin.GATEWAY_WRITE))
+            // called by api without a user token; the gateway checks deposit:crypto before it gets here
+            .pathMatchers("/v1/address/assign").permitAll()
+            .pathMatchers(HttpMethod.PUT, "/v1/address").hasAuthority(perm(Admin.ADDRESS_WRITE))
             .pathMatchers("/deposit/**").permitAll()
-            .pathMatchers("/addresses/**").hasAuthority("ROLE_admin")
+            .pathMatchers("/addresses/**").hasAuthority(perm(Admin.ADDRESS_READ))
             .pathMatchers("/scanner/**").permitAll()
+            // called without a token by wallet and api
             .pathMatchers("/crypto-currency/**").permitAll()
             .pathMatchers("/currency/**").permitAll()
-            //otc
-            .pathMatchers(HttpMethod.PUT, "/v1/address").hasAuthority("ROLE_admin")
-            .pathMatchers("/admin/**").hasAuthority("ROLE_admin")
-            .pathMatchers("/wallet-sync/**").hasAuthority("ROLE_system")
-            .pathMatchers("/crypto-currency/chain").hasAuthority("ROLE_admin")
-            .pathMatchers("/crypto-currency/**").hasAuthority("ROLE_system")
-            .pathMatchers("/omni-balance/bc/**").hasAuthority("ROLE_admin")
+            .pathMatchers("/omni-balance/bc/**").hasAuthority(perm(Admin.WALLET_READ))
             .pathMatchers("/actuator/**").permitAll()
             .pathMatchers("/scanner/**").permitAll()
             .pathMatchers(HttpMethod.GET,"/v1/address/*/holder").permitAll()
@@ -57,7 +61,7 @@ class SecurityConfig(private val webClient: WebClient) {
             .and()
             .oauth2ResourceServer()
             .jwt { it.jwtAuthenticationConverter(ReactiveCustomJwtConverter()) }
-        return http.build()
+        return http.opexErrorResponses().build()
     }
 
 
@@ -81,7 +85,7 @@ class SecurityConfig(private val webClient: WebClient) {
             .and()
             .oauth2ResourceServer()
             .jwt()
-        return http.build()
+        return http.opexErrorResponses().build()
     }
 
 

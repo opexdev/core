@@ -1,6 +1,7 @@
 package co.nilin.opex.wallet.core.service
 
 import co.nilin.opex.common.OpexError
+import co.nilin.opex.common.security.Permissions
 import co.nilin.opex.utility.error.data.OpexException
 import co.nilin.opex.wallet.core.inout.*
 import co.nilin.opex.wallet.core.inout.otp.OTPReceiver
@@ -545,6 +546,22 @@ class WithdrawServiceTest {
             }
 
             Assertions.assertEquals(OpexError.Forbidden, ex.error)
+        }
+
+        @Test
+        fun `should throw PermissionDenied on otp and cancel when permission of the withdraw type is missing`() {
+            val withdraw = createWithdraw().apply { withdrawType = WithdrawType.ON_CHAIN }
+            coEvery { withdrawPersister.findByWithdrawUuid(WITHDRAW_UUID) } returns withdraw
+            val fiatOnly = setOf(Permissions.User.WITHDRAW_FIAT)
+
+            listOf<suspend () -> Any>(
+                { withdrawService.requestOTP(TOKEN, USER_UUID, WITHDRAW_UUID, OTPType.SMS, fiatOnly) },
+                { withdrawService.verifyOTP(TOKEN, WITHDRAW_UUID, OTPType.SMS, VALID_OTP, fiatOnly) },
+                { withdrawService.cancelWithdraw(USER_UUID, WITHDRAW_UUID, fiatOnly) }
+            ).forEach { action ->
+                val ex = Assertions.assertThrows(OpexException::class.java) { runBlocking { action() } }
+                Assertions.assertEquals(OpexError.PermissionDenied, ex.error)
+            }
         }
 
         @Test

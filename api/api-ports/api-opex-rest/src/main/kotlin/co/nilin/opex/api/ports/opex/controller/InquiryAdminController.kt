@@ -47,7 +47,7 @@ class InquiryAdminController(
     @Operation(
         summary = "Run a shahkar inquiry",
         description = """POST /opex/v1/admin/inquiry/shahkar.
-Security: Bearer admin-token required. Required authority: ROLE_admin.
+Security: Bearer admin-token required. Required authority: an admin permission, see SecurityConfig.
 Validation: `nationalCode` and `mobile` are required.$SHARED_NOTES
 Answer: `matched` tells whether the national code and the mobile number belong to each other.""",
         security = [SecurityRequirement(name = "bearerAuth")],
@@ -63,12 +63,12 @@ Answer: `matched` tells whether the national code and the mobile number belong t
             ApiResponse(responseCode = "400", description = "A required field is missing.", content = [Content()]),
             ApiResponse(
                 responseCode = "401",
-                description = "Unauthorized. Bearer token is missing, invalid, or expired. No response body.",
+                description = "Unauthorized. Bearer token is missing, invalid, or expired. Error body: code 1003, or 5025 when the token is outdated.",
                 content = [Content()]
             ),
             ApiResponse(
                 responseCode = "403",
-                description = "Forbidden. Required authority is missing: ROLE_admin. No response body.",
+                description = "Forbidden. Required admin permission is missing. Error body: code 5027.",
                 content = [Content()]
             ),
             ApiResponse(responseCode = "503", description = "The provider did not answer.", content = [Content()])
@@ -86,7 +86,7 @@ Answer: `matched` tells whether the national code and the mobile number belong t
     @Operation(
         summary = "Run an identity similarity inquiry",
         description = """POST /opex/v1/admin/inquiry/identity-similarity.
-Security: Bearer admin-token required. Required authority: ROLE_admin.
+Security: Bearer admin-token required. Required authority: an admin permission, see SecurityConfig.
 Validation: `nationalCode`, `firstName` and `lastName` are required. `birthDate` is epoch millis.$SHARED_NOTES
 Answer: `firstNameSimilarityPercentage` and `lastNameSimilarityPercentage` are 0 to 100. The profile flow requires at least 95 for both.""",
         security = [SecurityRequirement(name = "bearerAuth")],
@@ -102,12 +102,12 @@ Answer: `firstNameSimilarityPercentage` and `lastNameSimilarityPercentage` are 0
             ApiResponse(responseCode = "400", description = "A required field is missing.", content = [Content()]),
             ApiResponse(
                 responseCode = "401",
-                description = "Unauthorized. Bearer token is missing, invalid, or expired. No response body.",
+                description = "Unauthorized. Bearer token is missing, invalid, or expired. Error body: code 1003, or 5025 when the token is outdated.",
                 content = [Content()]
             ),
             ApiResponse(
                 responseCode = "403",
-                description = "Forbidden. Required authority is missing: ROLE_admin. No response body.",
+                description = "Forbidden. Required admin permission is missing. Error body: code 5027.",
                 content = [Content()]
             ),
             ApiResponse(responseCode = "503", description = "The provider did not answer.", content = [Content()])
@@ -125,7 +125,7 @@ Answer: `firstNameSimilarityPercentage` and `lastNameSimilarityPercentage` are 0
     @Operation(
         summary = "Run a card ownership inquiry",
         description = """POST /opex/v1/admin/inquiry/card-ownership.
-Security: Bearer admin-token required. Required authority: ROLE_admin.
+Security: Bearer admin-token required. Required authority: an admin permission, see SecurityConfig.
 Validation: `cardNumber` and `nationalCode` are required. `birthDate` is epoch millis.$SHARED_NOTES
 Answer: `matched` tells whether the card belongs to the given national code and birth date.""",
         security = [SecurityRequirement(name = "bearerAuth")],
@@ -141,12 +141,12 @@ Answer: `matched` tells whether the card belongs to the given national code and 
             ApiResponse(responseCode = "400", description = "A required field is missing.", content = [Content()]),
             ApiResponse(
                 responseCode = "401",
-                description = "Unauthorized. Bearer token is missing, invalid, or expired. No response body.",
+                description = "Unauthorized. Bearer token is missing, invalid, or expired. Error body: code 1003, or 5025 when the token is outdated.",
                 content = [Content()]
             ),
             ApiResponse(
                 responseCode = "403",
-                description = "Forbidden. Required authority is missing: ROLE_admin. No response body.",
+                description = "Forbidden. Required admin permission is missing. Error body: code 5027.",
                 content = [Content()]
             ),
             ApiResponse(responseCode = "503", description = "The provider did not answer.", content = [Content()])
@@ -164,7 +164,7 @@ Answer: `matched` tells whether the card belongs to the given national code and 
     @Operation(
         summary = "Run an iban ownership inquiry",
         description = """POST /opex/v1/admin/inquiry/iban-ownership.
-Security: Bearer admin-token required. Required authority: ROLE_admin.
+Security: Bearer admin-token required. Required authority: an admin permission, see SecurityConfig.
 Validation: `iban` and `nationalCode` are required. `birthDate` is epoch millis.$SHARED_NOTES
 Answer: `matched` tells whether the iban belongs to the given national code and birth date.""",
         security = [SecurityRequirement(name = "bearerAuth")],
@@ -180,12 +180,12 @@ Answer: `matched` tells whether the iban belongs to the given national code and 
             ApiResponse(responseCode = "400", description = "A required field is missing.", content = [Content()]),
             ApiResponse(
                 responseCode = "401",
-                description = "Unauthorized. Bearer token is missing, invalid, or expired. No response body.",
+                description = "Unauthorized. Bearer token is missing, invalid, or expired. Error body: code 1003, or 5025 when the token is outdated.",
                 content = [Content()]
             ),
             ApiResponse(
                 responseCode = "403",
-                description = "Forbidden. Required authority is missing: ROLE_admin. No response body.",
+                description = "Forbidden. Required admin permission is missing. Error body: code 5027.",
                 content = [Content()]
             ),
             ApiResponse(responseCode = "503", description = "The provider did not answer.", content = [Content()])
@@ -203,7 +203,7 @@ Answer: `matched` tells whether the iban belongs to the given national code and 
     @Operation(
         summary = "Look up the iban of a card",
         description = """POST /opex/v1/admin/inquiry/card-info.
-Security: Bearer admin-token required. Required authority: ROLE_admin.
+Security: Bearer admin-token required. Required authority: an admin permission, see SecurityConfig.
 Validation: `cardNumber` is required.$SHARED_NOTES
 Answer: `ibanInfo` carries the bank, the deposit number and the iban behind the card. This is the inquiry that fills `accountNumber` and `bank` on a bank account.""",
         security = [SecurityRequirement(name = "bearerAuth")],
@@ -219,12 +219,12 @@ Answer: `ibanInfo` carries the bank, the deposit number and the iban behind the 
             ApiResponse(responseCode = "400", description = "A required field is missing.", content = [Content()]),
             ApiResponse(
                 responseCode = "401",
-                description = "Unauthorized. Bearer token is missing, invalid, or expired. No response body.",
+                description = "Unauthorized. Bearer token is missing, invalid, or expired. Error body: code 1003, or 5025 when the token is outdated.",
                 content = [Content()]
             ),
             ApiResponse(
                 responseCode = "403",
-                description = "Forbidden. Required authority is missing: ROLE_admin. No response body.",
+                description = "Forbidden. Required admin permission is missing. Error body: code 5027.",
                 content = [Content()]
             ),
             ApiResponse(responseCode = "503", description = "The provider did not answer.", content = [Content()])
@@ -242,7 +242,7 @@ Answer: `ibanInfo` carries the bank, the deposit number and the iban behind the 
     @Operation(
         summary = "Look up the details of an iban",
         description = """POST /opex/v1/admin/inquiry/iban-info.
-Security: Bearer admin-token required. Required authority: ROLE_admin.
+Security: Bearer admin-token required. Required authority: an admin permission, see SecurityConfig.
 Validation: `iban` is required.$SHARED_NOTES
 Answer: `ibanInfo` carries the bank and the deposit number behind the iban.""",
         security = [SecurityRequirement(name = "bearerAuth")],
@@ -258,12 +258,12 @@ Answer: `ibanInfo` carries the bank and the deposit number behind the iban.""",
             ApiResponse(responseCode = "400", description = "A required field is missing.", content = [Content()]),
             ApiResponse(
                 responseCode = "401",
-                description = "Unauthorized. Bearer token is missing, invalid, or expired. No response body.",
+                description = "Unauthorized. Bearer token is missing, invalid, or expired. Error body: code 1003, or 5025 when the token is outdated.",
                 content = [Content()]
             ),
             ApiResponse(
                 responseCode = "403",
-                description = "Forbidden. Required authority is missing: ROLE_admin. No response body.",
+                description = "Forbidden. Required admin permission is missing. Error body: code 5027.",
                 content = [Content()]
             ),
             ApiResponse(responseCode = "503", description = "The provider did not answer.", content = [Content()])

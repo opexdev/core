@@ -57,7 +57,7 @@ class CompanyAdminController(
     @Operation(
         summary = "Register legal account",
         description = """POST /opex/v1/admin/company/legal-account.
-Security: Bearer admin-token required. Required authority: ROLE_admin.
+Security: Bearer admin-token required. Required authority: an admin permission, see SecurityConfig.
 Validation: `firstName`, `lastName`, `nationalCode`, `companyName`, `companyRegistrationNumber` and `companyNationalId` are required, and at least one of `email` and `mobile`. Every document part is optional. Allowed document formats: jpg, jpeg, png, webp, svg, pdf. Each file is capped at 5MB by the storage service.
 Allowed values: otpConfig: SMS, EMAIL, NONE. TOTP is refused because the representative has no authenticator yet.
 Defaults: `otpConfig` falls back to the contact the account is opened with, SMS when a mobile is given and EMAIL otherwise. An explicit choice is refused when the representative could not receive it.
@@ -79,12 +79,12 @@ Rollback: A failure before the password email removes the Keycloak user and the 
             ),
             ApiResponse(
                 responseCode = "401",
-                description = "Unauthorized. Bearer token is missing, invalid, or expired. No response body.",
+                description = "Unauthorized. Bearer token is missing, invalid, or expired. Error body: code 1003, or 5025 when the token is outdated.",
                 content = [Content()]
             ),
             ApiResponse(
                 responseCode = "403",
-                description = "Forbidden. Required authority is missing: ROLE_admin. No response body.",
+                description = "Forbidden. Required admin permission is missing. Error body: code 5027.",
                 content = [Content()]
             ),
             ApiResponse(
@@ -159,7 +159,7 @@ Rollback: A failure before the password email removes the Keycloak user and the 
     @Operation(
         summary = "Get company by national id",
         description = """GET /opex/v1/admin/company/national-id/{nationalId}.
-Security: Bearer admin-token required. Required authority: ROLE_admin.
+Security: Bearer admin-token required. Required authority: an admin permission, see SecurityConfig.
 Behavior: Returns the company with this national id, including the storage keys of its documents.""",
         security = [SecurityRequirement(name = "bearerAuth")],
         responses = [
@@ -170,12 +170,12 @@ Behavior: Returns the company with this national id, including the storage keys 
             ),
             ApiResponse(
                 responseCode = "401",
-                description = "Unauthorized. Bearer token is missing, invalid, or expired. No response body.",
+                description = "Unauthorized. Bearer token is missing, invalid, or expired. Error body: code 1003, or 5025 when the token is outdated.",
                 content = [Content()]
             ),
             ApiResponse(
                 responseCode = "403",
-                description = "Forbidden. Required authority is missing: ROLE_admin. No response body.",
+                description = "Forbidden. Required admin permission is missing. Error body: code 5027.",
                 content = [Content()]
             ),
             ApiResponse(responseCode = "404", description = "No company has this national id.", content = [Content()])
@@ -194,7 +194,7 @@ Behavior: Returns the company with this national id, including the storage keys 
     @Operation(
         summary = "Get company of user",
         description = """GET /opex/v1/admin/company/{uuid}.
-Security: Bearer admin-token required. Required authority: ROLE_admin.
+Security: Bearer admin-token required. Required authority: an admin permission, see SecurityConfig.
 Behavior: Returns the company the given profile is a representative of, including the storage keys of its documents.""",
         security = [SecurityRequirement(name = "bearerAuth")],
         responses = [
@@ -205,12 +205,12 @@ Behavior: Returns the company the given profile is a representative of, includin
             ),
             ApiResponse(
                 responseCode = "401",
-                description = "Unauthorized. Bearer token is missing, invalid, or expired. No response body.",
+                description = "Unauthorized. Bearer token is missing, invalid, or expired. Error body: code 1003, or 5025 when the token is outdated.",
                 content = [Content()]
             ),
             ApiResponse(
                 responseCode = "403",
-                description = "Forbidden. Required authority is missing: ROLE_admin. No response body.",
+                description = "Forbidden. Required admin permission is missing. Error body: code 5027.",
                 content = [Content()]
             ),
             ApiResponse(responseCode = "404", description = "Profile does not represent a company.", content = [Content()])
@@ -233,7 +233,7 @@ Behavior: Returns the company the given profile is a representative of, includin
     @Operation(
         summary = "Update company",
         description = """PUT /opex/v1/admin/company/{companyUuid}.
-Security: Bearer admin-token required. Required authority: ROLE_admin.
+Security: Bearer admin-token required. Required authority: an admin permission, see SecurityConfig.
 Validation: At least one part must be sent. A sent text part must not be blank. Allowed document formats: jpg, jpeg, png, webp, svg, pdf. Each file is capped at 5MB by the storage service.
 Behavior: Multipart update of the company identified by `companyUuid`. Every part is optional; an omitted part keeps its current value. `registrationNumber` and `nationalId` must not belong to another company.
 Documents: A sent document replaces the current one. Sending any `boardMemberNationalCards` replaces the whole board member set. Each update that sends documents gets the next version folder, `company/{companyUuid}/v{n}/` (registration is v1), holding only the files sent in that update; the folder is independent of `nationalId`. Documents that are not sent keep their existing storage keys.
@@ -254,12 +254,12 @@ Response: The updated company, including the storage keys of its documents.""",
             ),
             ApiResponse(
                 responseCode = "401",
-                description = "Unauthorized. Bearer token is missing, invalid, or expired. No response body.",
+                description = "Unauthorized. Bearer token is missing, invalid, or expired. Error body: code 1003, or 5025 when the token is outdated.",
                 content = [Content()]
             ),
             ApiResponse(
                 responseCode = "403",
-                description = "Forbidden. Required authority is missing: ROLE_admin. No response body.",
+                description = "Forbidden. Required admin permission is missing. Error body: code 5027.",
                 content = [Content()]
             ),
             ApiResponse(responseCode = "404", description = "Company not found.", content = [Content()]),
@@ -310,7 +310,7 @@ Response: The updated company, including the storage keys of its documents.""",
     @Operation(
         summary = "Search companies",
         description = """POST /opex/v1/admin/company/search.
-Security: Bearer admin-token required. Required authority: ROLE_admin.
+Security: Bearer admin-token required. Required authority: an admin permission, see SecurityConfig.
 Validation: At least one search criteria must be provided.
 Behavior: Search companies by multiple criteria: company name, representative name, national id, registration number, and date range. Search uses LIKE pattern matching for names (case-insensitive).""",
         security = [SecurityRequirement(name = "bearerAuth")],
@@ -327,12 +327,12 @@ Behavior: Search companies by multiple criteria: company name, representative na
             ),
             ApiResponse(
                 responseCode = "401",
-                description = "Unauthorized. Bearer token is missing, invalid, or expired. No response body.",
+                description = "Unauthorized. Bearer token is missing, invalid, or expired. Error body: code 1003, or 5025 when the token is outdated.",
                 content = [Content()]
             ),
             ApiResponse(
                 responseCode = "403",
-                description = "Forbidden. Required authority is missing: ROLE_admin. No response body.",
+                description = "Forbidden. Required admin permission is missing. Error body: code 5027.",
                 content = [Content()]
             )
         ]
@@ -349,7 +349,7 @@ Behavior: Search companies by multiple criteria: company name, representative na
     @Operation(
         summary = "Download company document",
         description = """GET /opex/v1/admin/company/document.
-Security: Bearer admin-token required. Required authority: ROLE_admin.
+Security: Bearer admin-token required. Required authority: an admin permission, see SecurityConfig.
 Validation: `key` must be one of the document keys of the company identified by `nationalId`.
 Behavior: Streams the stored document. Documents are uploaded private, so this is the only way to read them.""",
         security = [SecurityRequirement(name = "bearerAuth")],
@@ -364,12 +364,12 @@ Behavior: Streams the stored document. Documents are uploaded private, so this i
             ),
             ApiResponse(
                 responseCode = "401",
-                description = "Unauthorized. Bearer token is missing, invalid, or expired. No response body.",
+                description = "Unauthorized. Bearer token is missing, invalid, or expired. Error body: code 1003, or 5025 when the token is outdated.",
                 content = [Content()]
             ),
             ApiResponse(
                 responseCode = "403",
-                description = "Forbidden. Required authority is missing: ROLE_admin. No response body.",
+                description = "Forbidden. Required admin permission is missing. Error body: code 5027.",
                 content = [Content()]
             ),
             ApiResponse(

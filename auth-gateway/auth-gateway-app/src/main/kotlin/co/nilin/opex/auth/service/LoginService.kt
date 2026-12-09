@@ -10,8 +10,11 @@ import co.nilin.opex.auth.proxy.KeycloakProxy
 import co.nilin.opex.auth.proxy.OTPProxy
 import co.nilin.opex.common.OpexError
 import co.nilin.opex.common.security.JwtUtils
+import co.nilin.opex.common.security.TokenVersionStore
 import co.nilin.opex.common.utils.LoggerDelegate
+import kotlinx.coroutines.reactor.awaitSingle
 import org.springframework.beans.factory.annotation.Value
+import org.springframework.security.oauth2.jwt.Jwt
 import org.springframework.stereotype.Service
 import java.time.LocalDateTime
 
@@ -24,6 +27,7 @@ class LoginService(
     private val authEventProducer: AuthEventProducer,
     private val tempTokenService: TempTokenService,
     private val otpResendService: OtpResendService,
+    private val tokenVersionStore: TokenVersionStore,
     @Value("\${app.pre-auth-client-secret}")
     private val preAuthClientSecretKey: String,
     @Value("\${app.name}")
@@ -173,6 +177,10 @@ class LoginService(
                 mustChangePassword = true
             )
 
+        val bootstrapSubject = runCatching { extractUserUuidFromToken(request.token) }.getOrNull()
+        if (bootstrapSubject != user.id)
+            throw OpexError.InvalidToken.exception()
+
         val token = keycloakProxy.getClientBTokenWithBootstrap(
             bootstrapToken = request.token,
             clientId = request.clientId,
@@ -233,8 +241,27 @@ class LoginService(
     }
 
     suspend fun refreshToken(request: RefreshTokenRequest): TokenResponse {
-        val token = keycloakProxy.refreshUserToken(request.refreshToken, request.clientId, request.clientSecret)
+        val token = tokenVersionStore.issueFresh({ it.accessToken }) {
+            keycloakProxy.refreshUserToken(request.refreshToken, request.clientId, request.clientSecret)
+        }
         sendLoginEvent(extractUserUuidFromToken(token.accessToken), token.sessionState, request, token.expiresIn)
+        return TokenResponse(token, null, null)
+    }
+
+    suspend fun renewToken(jwt: Jwt, request: RenewTokenRequest): TokenResponse {
+        if (!tokenVersionStore.isStale(jwt).awaitSingle())
+            throw OpexError.TokenNotOutdated.exception()
+        val clientId = jwt.getClaimAsString("azp") ?: throw OpexError.InvalidToken.exception()
+
+        val token = tokenVersionStore.issueFresh({ it.accessToken }) {
+            keycloakProxy.getClientBTokenWithBootstrap(
+                bootstrapToken = jwt.tokenValue,
+                clientId = clientId,
+                clientSecret = request.clientSecret,
+                rememberMe = false,
+                keepExpiry = true
+            )
+        }
         return TokenResponse(token, null, null)
     }
 

@@ -33,7 +33,7 @@ class GatewayAdminController(
         description = """
 Security:
 - Bearer admin-token is required.
-- Required authority: ROLE_admin.
+- Required authority: an admin permission, see SecurityConfig.
 
 Behavior:
 - OffChain gateways use type=OffChain and transferMethod.
@@ -236,8 +236,8 @@ Response body: CurrencyGatewayCommand.
                     )
                 ]
             ),
-            ApiResponse(responseCode = "401", description = "Unauthorized. No response body.", content = [Content()]),
-            ApiResponse(responseCode = "403", description = "Forbidden. No response body.", content = [Content()])
+            ApiResponse(responseCode = "401", description = "Unauthorized. Error body: code 1003, or 5025 when the token is outdated.", content = [Content()]),
+            ApiResponse(responseCode = "403", description = "Forbidden. Error body: code 5027.", content = [Content()])
         ]
     )
     suspend fun addGatewayToCurrency(
@@ -255,7 +255,7 @@ Response body: CurrencyGatewayCommand.
         description = """
 Security:
 - Bearer admin-token is required.
-- Required authority: ROLE_admin.
+- Required authority: an admin permission, see SecurityConfig.
 
 Behavior:
 - OffChain gateways use type=OffChain and transferMethod.
@@ -376,8 +376,8 @@ Response body: CurrencyGatewayCommand.
                     )
                 )]
             ),
-            ApiResponse(responseCode = "401", description = "Unauthorized. No response body.", content = [Content()]),
-            ApiResponse(responseCode = "403", description = "Forbidden. No response body.", content = [Content()])
+            ApiResponse(responseCode = "401", description = "Unauthorized. Error body: code 1003, or 5025 when the token is outdated.", content = [Content()]),
+            ApiResponse(responseCode = "403", description = "Forbidden. Error body: code 5027.", content = [Content()])
         ]
     )
     suspend fun updateGateway(
@@ -401,7 +401,7 @@ Response body: CurrencyGatewayCommand.
         description = """
 Security:
 - Bearer admin-token is required.
-- Required authority: ROLE_admin.
+- Required authority: an admin permission, see SecurityConfig.
 
 Behavior:
 - Response can be OffChainGatewayCommand, OnChainGatewayCommand, or OnChainGatewayCommand with isToken=true for token gateways.
@@ -501,8 +501,8 @@ Response body: CurrencyGatewayCommand.
                     )
                 ]
             ),
-            ApiResponse(responseCode = "401", description = "Unauthorized. No response body.", content = [Content()]),
-            ApiResponse(responseCode = "403", description = "Forbidden. No response body.", content = [Content()])
+            ApiResponse(responseCode = "401", description = "Unauthorized. Error body: code 1003, or 5025 when the token is outdated.", content = [Content()]),
+            ApiResponse(responseCode = "403", description = "Forbidden. Error body: code 5027.", content = [Content()])
         ]
     )
     suspend fun getGateway(
@@ -524,7 +524,7 @@ Response body: CurrencyGatewayCommand.
         description = """
 Security:
 - Bearer admin-token is required.
-- Required authority: ROLE_admin.
+- Required authority: an admin permission, see SecurityConfig.
 
 Response body: No response body.
         """,
@@ -535,8 +535,8 @@ Response body: No response body.
                 description = "Gateway deleted successfully. No response body.",
                 content = [Content()]
             ),
-            ApiResponse(responseCode = "401", description = "Unauthorized. No response body.", content = [Content()]),
-            ApiResponse(responseCode = "403", description = "Forbidden. No response body.", content = [Content()])
+            ApiResponse(responseCode = "401", description = "Unauthorized. Error body: code 1003, or 5025 when the token is outdated.", content = [Content()]),
+            ApiResponse(responseCode = "403", description = "Forbidden. Error body: code 5027.", content = [Content()])
         ]
     )
     suspend fun deleteGateway(

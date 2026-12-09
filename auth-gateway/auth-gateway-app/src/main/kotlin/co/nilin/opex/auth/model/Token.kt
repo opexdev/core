@@ -36,6 +36,10 @@ data class RefreshTokenRequest(
     val refreshToken: String
 ):Device()
 
+data class RenewTokenRequest(
+    val clientSecret: String? = null
+)
+
 data class ExternalIdpTokenRequest(
     val idToken: String,
     val accessToken: String,

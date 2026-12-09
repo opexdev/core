@@ -37,7 +37,7 @@ class PriceManagementController(
 
 Required authentication:
 - Bearer admin-token is required.
-- Required role: ROLE_admin.""",
+- Required permission: an admin permission, see SecurityConfig.""",
         security = [SecurityRequirement(name = "bearerAuth")],
         responses = [
             ApiResponse(
@@ -52,12 +52,12 @@ Required authentication:
             ),
             ApiResponse(
                 responseCode = "401",
-                description = "Unauthorized. Bearer token is missing, invalid, or expired. No response body.",
+                description = "Unauthorized. Bearer token is missing, invalid, or expired. Error body: code 1003, or 5025 when the token is outdated.",
                 content = [Content()]
             ),
             ApiResponse(
                 responseCode = "403",
-                description = "Forbidden. Required role is missing: ROLE_admin. No response body.",
+                description = "Forbidden. Required admin permission is missing. Error body: code 5027.",
                 content = [Content()]
             )
         ]
@@ -77,7 +77,7 @@ Required authentication:
 
 Required authentication:
 - Bearer admin-token is required.
-- Required role: ROLE_admin.
+- Required permission: an admin permission, see SecurityConfig.
 
 Path parameters:""",
         security = [SecurityRequirement(name = "bearerAuth")],
@@ -101,12 +101,12 @@ Path parameters:""",
             ),
             ApiResponse(
                 responseCode = "401",
-                description = "Unauthorized. Bearer token is missing, invalid, or expired. No response body.",
+                description = "Unauthorized. Bearer token is missing, invalid, or expired. Error body: code 1003, or 5025 when the token is outdated.",
                 content = [Content()]
             ),
             ApiResponse(
                 responseCode = "403",
-                description = "Forbidden. Required role is missing: ROLE_admin. No response body.",
+                description = "Forbidden. Required admin permission is missing. Error body: code 5027.",
                 content = [Content()]
             ),
             ApiResponse(
@@ -133,7 +133,7 @@ priceMode is MANUAL and a price is included — its price, all in one call.
 
 Required authentication:
 - Bearer admin-token is required.
-- Required role: ROLE_admin.
+- Required permission: an admin permission, see SecurityConfig.
 
 Request body: UpsertPairRateConfigRequest.""",
         security = [SecurityRequirement(name = "bearerAuth")],
@@ -159,12 +159,12 @@ Request body: UpsertPairRateConfigRequest.""",
             ),
             ApiResponse(
                 responseCode = "401",
-                description = "Unauthorized. Bearer token is missing, invalid, or expired. No response body.",
+                description = "Unauthorized. Bearer token is missing, invalid, or expired. Error body: code 1003, or 5025 when the token is outdated.",
                 content = [Content()]
             ),
             ApiResponse(
                 responseCode = "403",
-                description = "Forbidden. Required role is missing: ROLE_admin. No response body.",
+                description = "Forbidden. Required admin permission is missing. Error body: code 5027.",
                 content = [Content()]
             )
         ]
@@ -186,7 +186,7 @@ useful for picking which providers to include when creating/updating a config.
 
 Required authentication:
 - Bearer admin-token is required.
-- Required role: ROLE_admin.
+- Required permission: an admin permission, see SecurityConfig.
 
 Path parameters:""",
         security = [SecurityRequirement(name = "bearerAuth")],
@@ -213,12 +213,12 @@ Path parameters:""",
             ),
             ApiResponse(
                 responseCode = "401",
-                description = "Unauthorized. Bearer token is missing, invalid, or expired. No response body.",
+                description = "Unauthorized. Bearer token is missing, invalid, or expired. Error body: code 1003, or 5025 when the token is outdated.",
                 content = [Content()]
             ),
             ApiResponse(
                 responseCode = "403",
-                description = "Forbidden. Required role is missing: ROLE_admin. No response body.",
+                description = "Forbidden. Required admin permission is missing. Error body: code 5027.",
                 content = [Content()]
             )
         ]

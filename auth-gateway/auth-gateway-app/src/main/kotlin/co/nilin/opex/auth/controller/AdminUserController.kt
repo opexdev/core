@@ -22,7 +22,7 @@ class AdminUserController(private val adminUserService: AdminUserService) {
     @Operation(
         summary = "Create legal representative",
         description = """POST /v1/admin/user/legal-representative.
-Security: Bearer admin-token required. Required authority: ROLE_admin.
+Security: Bearer admin-token required. Required authority: an admin permission, see SecurityConfig.
 Validation: `firstName` and `lastName` are required, and at least one of `email` and `mobile`.
 Allowed values: otpConfig: SMS, EMAIL, NONE. TOTP is refused because the user has no authenticator yet.
 Defaults: `otpConfig` falls back to the contact the account is opened with, SMS when a mobile is given and EMAIL otherwise. An explicit choice is refused when the user could not receive it.
@@ -62,7 +62,7 @@ Response: the user `uuid`, the effective `otpConfig` and `mustChangePassword`, a
     @Operation(
         summary = "Create natural user",
         description = """POST /v1/admin/user/natural.
-Security: Bearer admin-token required. Required authority: ROLE_admin.
+Security: Bearer admin-token required. Required authority: an admin permission, see SecurityConfig.
 Validation: `firstName` and `lastName` are required, and at least one of `email` and `mobile`.
 Allowed values: otpConfig: SMS, EMAIL, NONE. TOTP is refused because the user has no authenticator yet.
 Defaults: `otpConfig` falls back to the contact the account is opened with, SMS when a mobile is given and EMAIL otherwise. An explicit choice is refused when the user could not receive it.
@@ -102,7 +102,7 @@ Response: the user `uuid`, the effective `otpConfig` and `mustChangePassword`, a
     @Operation(
         summary = "Generate and email a password",
         description = """POST /v1/admin/user/{uuid}/credentials.
-Security: Bearer admin-token required. Required authority: ROLE_admin.
+Security: Bearer admin-token required. Required authority: an admin permission, see SecurityConfig.
 Behavior: Generates a random 10-character password, stores it in Keycloak and emails it to the user. The password is never returned, and because the user never chose it the first login asks for a new one.
 Response: `emailSent` reports whether delivery succeeded. A false value means the password was set but not delivered.""",
         security = [SecurityRequirement(name = "bearerAuth")],
@@ -131,7 +131,7 @@ Response: `emailSent` reports whether delivery succeeded. A false value means th
     @Operation(
         summary = "Get user security settings",
         description = """GET /v1/admin/user/{uuid}/security.
-Security: Bearer admin-token required. Required authority: ROLE_admin.
+Security: Bearer admin-token required. Required authority: an admin permission, see SecurityConfig.
 Behavior: Returns the Keycloak `otpConfig` and `mustChangePassword` attributes of the user. A missing or unknown otpConfig is reported as NONE.""",
         security = [SecurityRequirement(name = "bearerAuth")],
         responses = [
@@ -157,7 +157,7 @@ Behavior: Returns the Keycloak `otpConfig` and `mustChangePassword` attributes o
     @Operation(
         summary = "Update user security settings",
         description = """PUT /v1/admin/user/{uuid}/security.
-Security: Bearer admin-token required. Required authority: ROLE_admin.
+Security: Bearer admin-token required. Required authority: an admin permission, see SecurityConfig.
 Validation: at least one of `otpConfig` and `mustChangePassword` is required; an omitted field is left unchanged.
 Allowed values: otpConfig: SMS, EMAIL, TOTP, NONE.
 Rules: SMS needs a mobile number on the user, EMAIL an email address, and TOTP an activated authenticator, so an admin cannot lock a user out.
@@ -193,7 +193,7 @@ Response: the settings after the update.""",
     @Operation(
         summary = "Delete user",
         description = """DELETE /v1/admin/user/{uuid}.
-Security: Bearer admin-token required. Required authority: ROLE_admin.
+Security: Bearer admin-token required. Required authority: an admin permission, see SecurityConfig.
 Behavior: Removes the Keycloak user. Used to compensate a failed provisioning flow.""",
         security = [SecurityRequirement(name = "bearerAuth")],
         responses = [ApiResponse(responseCode = "200", description = "User deleted.")]

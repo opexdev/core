@@ -24,16 +24,16 @@ class RateLimitController(
     @GetMapping
     @Operation(
         summary = "Reload rate-limit config",
-        description = """POST /v1/rate-limit.
-Security: Bearer admin-token required. Required authority: ROLE_admin.
+        description = """GET /v1/rate-limit.
+Security: Bearer admin-token required. Required authority: PERM_admin_api_key:write.
 
 Behavior: Reloads rate-limit configuration from the configured source.
 Response body: No response body.""",
         security = [SecurityRequirement(name = "bearerAuth")],
         responses = [
             ApiResponse(responseCode = "200", description = "Successful response. No response body.", content = [Content()]),
-            ApiResponse(responseCode = "401", description = "Unauthorized. Bearer token is missing, invalid, or expired. No response body.", content = [Content()]),
-            ApiResponse(responseCode = "403", description = "Forbidden. Required authority is missing: ROLE_admin. No response body.", content = [Content()])
+            ApiResponse(responseCode = "401", description = "Unauthorized. Bearer token is missing, invalid, or expired. Error body: code 1003, or 5025 when the token is outdated.", content = [Content()]),
+            ApiResponse(responseCode = "403", description = "Forbidden. Required admin permission is missing. Error body: code 5027.", content = [Content()])
         ]
     )
     suspend fun reloadRateLimits() {
