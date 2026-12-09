@@ -445,6 +445,7 @@ services:
       - SPRING_PROFILES_ACTIVE=${WALLET_SPRING_PROFILES_ACTIVE:-}
       - ACCOUNTANT_URL=${ACCOUNTANT_URL:-http://accountant:8080}
       - AUTH_URL=${AUTH_URL}
+      - AUTH_GATEWAY_URL=${AUTH_GATEWAY_URL:-http://auth-gateway:8080}
       - BC_GATEWAY_URL=${BC_GATEWAY_URL:-http://bc-gateway:8080}
       - CONFIG_URL=${CONFIG_URL:-http://config:8080}
       - KEYCLOAK_BASE_URL=${KEYCLOAK_BASE_URL:-http://keycloak:8080}

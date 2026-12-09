@@ -61,7 +61,15 @@ class AdminUserAccessService(
         )
     }
 
-    /** Every role an admin may hand out, with its permissions, plus the whole permission list. */
+    suspend fun getPermissions(uuid: String): List<String> {
+        keycloakProxy.findUserByUuid(uuid) ?: throw OpexError.UserNotFound.exception()
+        return effectivePermissions(
+            uuid,
+            keycloakProxy.getAttributeValues(uuid, EXTRA_ATTRIBUTE),
+            keycloakProxy.getAttributeValues(uuid, REVOKED_ATTRIBUTE)
+        )
+    }
+
     suspend fun getCatalog(): AccessCatalogResponse {
         val roles = keycloakProxy.listRealmRoleNames()
             .filter { isAssignableRole(it) }
