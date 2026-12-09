@@ -8,6 +8,7 @@ import co.nilin.opex.wallet.core.model.WalletType
 import co.nilin.opex.wallet.core.model.otc.ReservedTransfer
 import co.nilin.opex.wallet.core.model.otc.ReservedTransferType
 import co.nilin.opex.wallet.core.service.PrecisionService
+import co.nilin.opex.wallet.core.service.otc.RateService
 import co.nilin.opex.wallet.core.spi.*
 import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -28,7 +29,7 @@ class TransferServiceTest {
         mock(CurrencyServiceManager::class.java),
         mock(WalletManager::class.java),
         walletOwnerManager,
-        mock(GraphService::class.java),
+        GraphService(mock(RateService::class.java), mock(CurrencyServiceManager::class.java)),
         reservedTransferManager,
         mock(PrecisionService::class.java)
     )
