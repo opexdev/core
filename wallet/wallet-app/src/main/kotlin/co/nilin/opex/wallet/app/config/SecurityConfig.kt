@@ -55,7 +55,7 @@ class SecurityConfig {
             .pathMatchers("/admin/v2/transaction/**").hasAuthority(perm(Admin.TRANSACTION_READ))
             .pathMatchers("/admin/v1/swap/history").hasAuthority(perm(Admin.TRANSACTION_READ))
             .pathMatchers("/admin/v1/transfer/**").hasAuthority(perm(Admin.TRANSFER_WRITE))
-            .pathMatchers("/admin/withdraw/manually/**").hasAuthority(perm(Admin.MANUAL_WITHDRAW_WRITE))
+            .pathMatchers("/admin/withdraw/manually/**", "/admin/withdraw/impersonate").hasAuthority(perm(Admin.MANUAL_WITHDRAW_WRITE))
             .pathMatchers(HttpMethod.POST, "/admin/withdraw/*/accept", "/admin/withdraw/*/reject")
             .hasAuthority(perm(Admin.WITHDRAW_APPROVE))
             .pathMatchers(HttpMethod.POST, "/admin/withdraw/*/done").hasAuthority(perm(Admin.WITHDRAW_SETTLE))
