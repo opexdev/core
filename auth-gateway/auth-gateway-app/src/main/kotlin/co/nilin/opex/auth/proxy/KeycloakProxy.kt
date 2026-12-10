@@ -337,11 +337,22 @@ class KeycloakProxy(
 
     suspend fun getAttributeValues(userId: String, attribute: String): List<String> {
         val user = findUserByUuid(userId) ?: throw OpexError.UserNotFound.exception()
-        return user.attributes?.get(attribute).orEmpty()
-            .flatMap { it.split(",") }
-            .map { it.trim() }
-            .filter { it.isNotEmpty() }
+        return user.attributes?.get(attribute).splitValues()
     }
+
+    suspend fun getAttributeValuesOrNull(userId: String, attributes: Collection<String>): Map<String, List<String>>? {
+        val user = try {
+            opexRealm.users().get(userId).toRepresentation()
+        } catch (e: NotFoundException) {
+            return null
+        }
+        return attributes.associateWith { user.attributes?.get(it).splitValues() }
+    }
+
+    private fun List<String>?.splitValues() = orEmpty()
+        .flatMap { it.split(",") }
+        .map { it.trim() }
+        .filter { it.isNotEmpty() }
 
     suspend fun setAttributeValues(userId: String, values: Map<String, List<String>>) {
         updateUserFields(userId, mapOf("attributes" to values))

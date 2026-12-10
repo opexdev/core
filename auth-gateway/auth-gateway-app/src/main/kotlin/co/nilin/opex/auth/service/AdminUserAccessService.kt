@@ -60,8 +60,12 @@ class AdminUserAccessService(
             revokedPermissions = revoked
         )
     }
+    suspend fun getPermissions(uuid: String): List<String> {
+        val overrides = keycloakProxy.getAttributeValuesOrNull(uuid, listOf(EXTRA_ATTRIBUTE, REVOKED_ATTRIBUTE))
+            ?: throw OpexError.UserNotFound.exception()
+        return effectivePermissions(uuid, overrides.getValue(EXTRA_ATTRIBUTE), overrides.getValue(REVOKED_ATTRIBUTE))
+    }
 
-    /** Every role an admin may hand out, with its permissions, plus the whole permission list. */
     suspend fun getCatalog(): AccessCatalogResponse {
         val roles = keycloakProxy.listRealmRoleNames()
             .filter { isAssignableRole(it) }

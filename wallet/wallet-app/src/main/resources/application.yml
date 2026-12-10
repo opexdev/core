@@ -148,6 +148,8 @@ app:
     url: ${OTP_URL:lb://opex-otp/v1}
   profile:
     url: ${PROFILE_URL:lb://opex-profile}
+  auth-gateway:
+    url: ${AUTH_GATEWAY_URL:http://auth-gateway:8080}
   storage:
     url: ${STORAGE_URL:lb://storage}
   config:

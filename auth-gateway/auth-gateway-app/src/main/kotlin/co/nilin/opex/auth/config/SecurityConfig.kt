@@ -109,6 +109,7 @@ class SecurityConfig(
                     .pathMatchers(HttpMethod.POST, "/v1/user/password/force-change").permitAll()
                     .pathMatchers("/v1/user/update/**").permitAll()
                     .pathMatchers(HttpMethod.OPTIONS, "/**").permitAll()
+                    .pathMatchers(HttpMethod.GET, "/internal/user/*/permissions").permitAll()
                     .pathMatchers(HttpMethod.GET, "/v1/admin/access").hasAuthority(perm(Permissions.Admin.USER_ACCESS_READ))
                     .pathMatchers(HttpMethod.POST, "/v1/admin/access/invalidate-tokens").hasAuthority(perm(Permissions.Admin.ROLE_WRITE))
                     .pathMatchers(HttpMethod.GET, "/v1/admin/user/*/access").hasAuthority(perm(Permissions.Admin.USER_ACCESS_READ))

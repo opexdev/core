@@ -1,6 +1,7 @@
 package co.nilin.opex.wallet.app.service
 
 import co.nilin.opex.common.OpexError
+import co.nilin.opex.common.security.Permissions
 import co.nilin.opex.utility.error.data.OpexException
 import co.nilin.opex.wallet.app.dto.ManualTransferRequest
 import co.nilin.opex.wallet.app.dto.PaymentDepositRequest
@@ -29,6 +30,7 @@ class DepositService(
     private val transferManager: TransferManager,
     private val currencyService: CurrencyServiceManager,
     private val profileProxy: ProfileProxy,
+    private val userAccessProxy: UserAccessProxy,
     @Value("\${app.deposit.snapshot.enabled:true}")
     private val depositSnapshotEnabled: Boolean
 ) {
@@ -223,7 +225,7 @@ class DepositService(
             throw OpexError.GatewayNotFount.exception()
         }
 
-        val isValid = isValidDeposit(depositCommand, gatewayData)
+        val isValid = isValidDeposit(depositCommand, gatewayData) && hasDepositPermission(depositCommand)
         if (!isValid) {
             logger.info(
                 "An invalid deposit command : $symbol-$chain-$receiverUuid-$amount"
@@ -277,6 +279,20 @@ class DepositService(
         return deposit.transferMethod == TransferMethod.MANUALLY || (gatewayData.isEnabled &&
                 deposit.amount >= gatewayData.minimum &&
                 deposit.amount <= gatewayData.maximum)
+    }
+
+    suspend fun hasDepositPermission(deposit: Deposit): Boolean {
+        val required = when {
+            deposit.depositType == DepositType.ON_CHAIN -> Permissions.User.DEPOSIT_CRYPTO
+            deposit.transferMethod == TransferMethod.MANUALLY ||
+                    deposit.transferMethod == TransferMethod.REWARD ||
+                    deposit.transferMethod == TransferMethod.VOUCHER -> return true
+            else -> Permissions.User.DEPOSIT_FIAT
+        }
+        val granted = required in userAccessProxy.getPermissions(deposit.ownerUuid)
+        if (!granted)
+            logger.info("Deposit of ${deposit.ownerUuid} on ${deposit.currency} is invalid: missing permission $required")
+        return granted
     }
 
     suspend fun fetchDepositData(
@@ -420,18 +436,6 @@ class DepositService(
         val sourceWallet = getOrCreateMainWallet(sourceOwner, currency)
 
         val receiverOwner = getOrCreateWalletOwner(request.userId)
-        val receiverWallet = getOrCreateMainWallet(receiverOwner, currency)
-
-        transferManager.transfer(
-            TransferCommand(
-                sourceWallet,
-                receiverWallet,
-                Amount(currency, request.amount),
-                request.description,
-                request.reference,
-                TransferCategory.DEPOSIT
-            )
-        )
 
         val deposit = Deposit(
             ownerUuid = receiverOwner.uuid,
@@ -446,6 +450,25 @@ class DepositService(
             attachment = null,
             transferMethod = request.transferMethod
 
+        )
+
+        if (!hasDepositPermission(deposit)) {
+            deposit.status = DepositStatus.INVALID
+            traceDepositService.saveDepositInNewTransaction(deposit)
+            return PaymentDepositResponse(false)
+        }
+
+        val receiverWallet = getOrCreateMainWallet(receiverOwner, currency)
+
+        transferManager.transfer(
+            TransferCommand(
+                sourceWallet,
+                receiverWallet,
+                Amount(currency, request.amount),
+                request.description,
+                request.reference,
+                TransferCategory.DEPOSIT
+            )
         )
 
         traceDepositService.saveDepositInNewTransaction(deposit)
