@@ -8,7 +8,8 @@ import co.nilin.opex.profile.core.data.profile.BankAccount
 
 fun BankAccount.toBankAccountResponse() = BankAccountResponse(
     id = this.id,
-    name = this.name,
+    title = this.title,
+    ownerName = this.ownerName,
     cardNumber = this.cardNumber,
     iban = this.iban,
     accountNumber = this.accountNumber,
@@ -19,7 +20,8 @@ fun BankAccount.toBankAccountResponse() = BankAccountResponse(
 fun BankAccount.toBankAccountAdminResponse() = BankAccountAdminResponse(
     id = this.id!!,
     uuid = this.uuid,
-    name = this.name,
+    title = this.title,
+    ownerName = this.ownerName,
     cardNumber = this.cardNumber,
     iban = this.iban,
     accountNumber = this.accountNumber,

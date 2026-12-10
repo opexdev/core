@@ -3,7 +3,8 @@ package co.nilin.opex.api.core.inout
 import java.time.LocalDateTime
 
 data class AddBankAccountAdminRequest(
-    val name: String? = null,
+    val title: String? = null,
+    val ownerName: String? = null,
     val cardNumber: String? = null,
     val iban: String? = null,
     val accountNumber: String? = null,
@@ -13,7 +14,8 @@ data class AddBankAccountAdminRequest(
 data class BankAccountAdminResponse(
     val id: Long,
     val uuid: String,
-    val name: String?,
+    val title: String?,
+    val ownerName: String?,
     val cardNumber: String?,
     val iban: String?,
     val accountNumber: String?,
