@@ -144,9 +144,9 @@ app:
     url: ${REFERRAL_URL:http://opex-referral}
   support:
     url: ${SUPPORT_URL:http://opex-support}
+    attachments-bucket: ${SUPPORT_ATTACHMENTS_BUCKET:opex-support-attachments}
   accounting-report:
     url: ${ACCOUNTING_REPORT_URL:http://opex-accounting-report}
-    attachments-bucket: ${SUPPORT_ATTACHMENTS_BUCKET:opex-support-attachments}
   company:
     documents-bucket: ${COMPANY_DOCUMENTS_BUCKET:opex-company-documents}
   auth:

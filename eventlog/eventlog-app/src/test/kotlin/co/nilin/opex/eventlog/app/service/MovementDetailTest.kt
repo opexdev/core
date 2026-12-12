@@ -73,7 +73,7 @@ class MovementDetailTest {
     }
 
     @Test
-    fun `withdrawals use their DONE time; movements without a parent use their own time`() {
+    fun `withdrawals use their DONE time movements without a parent use their own time`() {
         val doneAt = LocalDateTime.parse("2026-11-20T11:30:00")
         val done = FundingRecord(
             eventId = "e1", operationId = "op-1", type = "WITHDRAW", userId = "u1", currency = "IRT",

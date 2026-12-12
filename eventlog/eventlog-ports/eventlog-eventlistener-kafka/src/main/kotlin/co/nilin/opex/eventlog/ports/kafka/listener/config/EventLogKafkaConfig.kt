@@ -153,7 +153,7 @@ class EventLogKafkaConfig {
     @ConditionalOnBean(OrderKafkaListener::class)
     fun configureDLTListener(
         orderListener: DLTKafkaListener,
-        consumerFactory: ConsumerFactory<String?, String>
+        @Qualifier("dltConsumerFactory") consumerFactory: ConsumerFactory<String?, String>
     ) {
         val containerProps = ContainerProperties(Pattern.compile(".*\\.DLT"))
         containerProps.messageListener = orderListener

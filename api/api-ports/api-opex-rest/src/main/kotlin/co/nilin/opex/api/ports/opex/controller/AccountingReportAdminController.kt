@@ -43,7 +43,7 @@ class AccountingReportAdminController(
         summary = "Report summary",
         description = """GET /opex/v1/admin/accounting-report/summary.
 Security: Bearer admin-token required. Required authority: ROLE_admin.
-Behavior: Totals for dashboards: overview (trade volume, fee income, swap volume and margin, deposits, withdrawals, net deposits, rewards paid, number of external operations, rows without a price), trades by market, deposits and withdrawals by currency. Only completed (DONE) deposits and withdrawals and APPROVED external operations are counted.
+Behavior: Totals for dashboards: overview (trade volume, fee income, swap volume, deposits, withdrawals, net deposits, rewards paid, number of external operations, rows without a price), trades by market, deposits and withdrawals by currency. Only completed (DONE) deposits and withdrawals and APPROVED external operations are counted.
 Filters (all optional; empty means no restriction):
 - from, to: epoch millis (UTC). from is exclusive, to is inclusive. Any range is allowed (a day, a month, 3 or 6 months, or custom).
 - uuid: only actions of this user.
@@ -98,7 +98,7 @@ Security: Bearer admin-token required. Required authority: ROLE_admin.
 Behavior: Every row of every sheet of the Excel report, one row per action, plus the totals:
 - trades: one row per trade with buyer, seller, owner types, taker side (BUYER or SELLER), amount, price, total, base and quote rates in USDT, USDT/IRT rate and total value.
 - fees: one row per fee; parentId is the trade id, payerRole is BUYER or SELLER.
-- swaps: one row per OTC swap as it happened (e.g. BTC to ETH); systemMargin = value the system received - value it gave.
+- swaps: one row per OTC swap as it happened (e.g. BTC to ETH); each side is valued in USDT and IRT at the swap time.
 - deposits, withdrawals: completed (DONE) only. Reward payouts are in rewards, not deposits.
 - rewards: rewards and referral payouts; parentType REWARD_CLAIM with the reward claim reference, or OPERATION.
 - uncategorized: wallet transfers without a category, to review.

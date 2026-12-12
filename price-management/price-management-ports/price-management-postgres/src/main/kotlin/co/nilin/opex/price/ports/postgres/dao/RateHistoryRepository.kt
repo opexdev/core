@@ -1,6 +1,7 @@
 package co.nilin.opex.price.ports.postgres.dao
 
 import co.nilin.opex.price.ports.postgres.model.CrossRateSparkPoint
+import co.nilin.opex.price.ports.postgres.model.PriceAtModel
 import co.nilin.opex.price.ports.postgres.model.RateHistoryModel
 import org.springframework.data.r2dbc.repository.Query
 import org.springframework.data.repository.reactive.ReactiveCrudRepository

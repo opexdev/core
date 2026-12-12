@@ -35,7 +35,9 @@ data class AccountingTradeRow(
     val quoteUsdtRate: BigDecimal?,
     val usdtIrtRate: BigDecimal?,
     val totalUsdt: BigDecimal?,
-    val totalIrt: BigDecimal?
+    val totalIrt: BigDecimal?,
+    /** Buyer and seller are the same user; left out of trade volume. */
+    val selfTrade: Boolean = false
 )
 
 data class AccountingFeeRow(
@@ -48,6 +50,8 @@ data class AccountingFeeRow(
     val paidByType: String,
     /** BUYER or SELLER for trade fees. */
     val payerRole: String?,
+    /** TAKER or MAKER for trade fees. */
+    val liquidityRole: String? = null,
     val receivedByUuid: String?,
     val currency: String,
     val amount: BigDecimal,
@@ -72,9 +76,11 @@ data class AccountingSwapRow(
     val toUsdt: BigDecimal?,
     val fromIrt: BigDecimal?,
     val toIrt: BigDecimal?,
-    /** Value the system received minus value it gave, each at its market rate. */
-    val systemMarginUsdt: BigDecimal?,
-    val systemMarginIrt: BigDecimal?
+    /** MARKET, or SWAP_RATE when there was no market price and the swap's own wallet rate was used. */
+    val priceSource: String? = null,
+    /** What the customer gave minus what the customer received: positive = the exchange earned. */
+    val profitUsdt: BigDecimal? = null,
+    val profitIrt: BigDecimal? = null
 )
 
 data class AccountingFundingRow(
@@ -83,17 +89,29 @@ data class AccountingFundingRow(
     val doneAt: LocalDateTime,
     val userUuid: String,
     val userType: String,
+    /** Readable kind: manual by admin, user requested, user deposit (on-chain / off-chain). */
+    val kind: String? = null,
+    val transferCategory: String? = null,
     val method: String?,
     val network: String?,
+    val gatewayId: String? = null,
     val fromOwnerUuid: String?,
+    /** Wallet type or address the money came from. */
+    val source: String? = null,
     val toOwnerUuid: String?,
+    /** Wallet type or address the money went to. */
+    val receiver: String? = null,
     val currency: String,
     val amount: BigDecimal,
     val fee: BigDecimal,
     val netAmount: BigDecimal,
     val value: AccountingValuation,
     val reference: String?,
-    val doneByAdmin: String?
+    val counterpartyReference: String? = null,
+    val note: String? = null,
+    val doneByAdmin: String?,
+    /** The admin who completed it is the customer. */
+    val doneBySameUser: Boolean = false
 )
 
 data class AccountingRewardRow(
@@ -159,8 +177,15 @@ data class AccountingReportOverview(
     val feeIncomeUsdt: BigDecimal,
     val feeIncomeIrt: BigDecimal,
     val swapVolumeUsdt: BigDecimal,
-    val swapMarginUsdt: BigDecimal,
-    val swapMarginIrt: BigDecimal,
+    /** Customers gave minus customers received over all swaps: positive = the exchange earned. */
+    val swapProfitUsdt: BigDecimal = BigDecimal.ZERO,
+    val swapProfitIrt: BigDecimal = BigDecimal.ZERO,
+    /** Trades where buyer and seller are the same user; not in trade volume. */
+    val selfTrades: Long = 0,
+    val selfTradeVolumeUsdt: BigDecimal = BigDecimal.ZERO,
+    val externalFeesUsdt: BigDecimal = BigDecimal.ZERO,
+    /** Fee income + swap profit - rewards paid - external fees. */
+    val netResultUsdt: BigDecimal = BigDecimal.ZERO,
     val depositsUsdt: BigDecimal,
     val withdrawalsUsdt: BigDecimal,
     val netDepositsUsdt: BigDecimal,
