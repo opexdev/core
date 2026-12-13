@@ -76,11 +76,25 @@ data class AccountingSwapRow(
     val toUsdt: BigDecimal?,
     val fromIrt: BigDecimal?,
     val toIrt: BigDecimal?,
-    /** MARKET, or SWAP_RATE when there was no market price and the swap's own wallet rate was used. */
+    /**
+     * How both sides are valued: MARKET (last trade before the swap); for a pair that never traded PRICE_MANAGEMENT,
+     * or SWAP_RATE (the swap's own wallet rate) when there was no price there either.
+     */
     val priceSource: String? = null,
     /** What the customer gave minus what the customer received: positive = the exchange earned. */
     val profitUsdt: BigDecimal? = null,
-    val profitIrt: BigDecimal? = null
+    val profitIrt: BigDecimal? = null,
+    /** The pair the two prices below are quoted in, e.g. USDT/IRT = IRT per one USDT. */
+    val priceMarket: String? = null,
+    /** The price this swap was really done at (OTC). */
+    val otcPrice: BigDecimal? = null,
+    /** Last trade on our exchange before the swap; null when there was none. */
+    val marketPrice: BigDecimal? = null,
+    val marketPriceAt: LocalDateTime? = null,
+    /** Distance between the OTC and the market price: positive = in the exchange's favour. */
+    val marginPrice: BigDecimal? = null,
+    /** The margin as a percentage of the market price. */
+    val marginPercent: BigDecimal? = null
 )
 
 data class AccountingFundingRow(
@@ -125,7 +139,29 @@ data class AccountingRewardRow(
     val amount: BigDecimal,
     val value: AccountingValuation,
     val parentType: String?,
-    val parentId: String?
+    val parentId: String?,
+    /** The invited user a referral reward was paid for. */
+    val referentUuid: String? = null,
+    /** The same reward was already paid before for this referent. */
+    val repeatedForReferent: Boolean = false,
+    /** The referral service did not answer, so the referent is not known. */
+    val referentUnavailable: Boolean = false
+)
+
+/** One wallet over the period. Opening + in - out = closing; [difference] is what no recorded transfer explains. */
+data class AccountingBalanceRow(
+    val ownerUuid: String,
+    val ownerKind: WalletOwnerKind,
+    val ownerType: String,
+    val walletType: String?,
+    val walletId: String,
+    val currency: String,
+    val openingBalance: BigDecimal,
+    val totalIn: BigDecimal,
+    val totalOut: BigDecimal,
+    val closingBalance: BigDecimal,
+    val difference: BigDecimal,
+    val closingValue: AccountingValuation
 )
 
 data class AccountingUncategorizedRow(
@@ -180,6 +216,8 @@ data class AccountingReportOverview(
     /** Customers gave minus customers received over all swaps: positive = the exchange earned. */
     val swapProfitUsdt: BigDecimal = BigDecimal.ZERO,
     val swapProfitIrt: BigDecimal = BigDecimal.ZERO,
+    /** Swap profit as a percentage of what the swaps with a market price were worth. */
+    val swapMarginPercent: BigDecimal? = null,
     /** Trades where buyer and seller are the same user; not in trade volume. */
     val selfTrades: Long = 0,
     val selfTradeVolumeUsdt: BigDecimal = BigDecimal.ZERO,
@@ -195,6 +233,31 @@ data class AccountingReportOverview(
     val unpricedRows: Long
 )
 
+/** Swaps of one market, by what the customers did with the base currency; gave - received = profit. */
+data class AccountingSwapTotal(
+    /** base/quote; prices are quote per one base. */
+    val market: String,
+    /** BOUGHT, SOLD or ALL. */
+    val customers: String,
+    val swaps: Long,
+    /** Base amount; on ALL what we bought minus what we sold (the open amount). */
+    val baseAmount: BigDecimal,
+    val averageOtcPrice: BigDecimal?,
+    val gaveUsdt: BigDecimal,
+    val receivedUsdt: BigDecimal,
+    val profitUsdt: BigDecimal,
+    val gaveIrt: BigDecimal,
+    val receivedIrt: BigDecimal,
+    val profitIrt: BigDecimal,
+    val marginPercent: BigDecimal?,
+    /** On ALL only: our average selling price minus our average buying price. */
+    val otcPriceDifference: BigDecimal? = null,
+    /** On ALL only: amount both bought and sold. */
+    val matchedAmount: BigDecimal? = null,
+    /** On ALL only: otcPriceDifference x matchedAmount, in the quote currency. */
+    val lockedInProfit: BigDecimal? = null
+)
+
 data class AccountingReportResponse(
     val overview: AccountingReportOverview,
     val trades: List<AccountingTradeRow>,
@@ -207,14 +270,17 @@ data class AccountingReportResponse(
     val externalOperations: List<AccountingExternalRow>,
     val tradesByMarket: List<AccountingMarketTotal>,
     val depositsByCurrency: List<AccountingCurrencyTotal>,
-    val withdrawalsByCurrency: List<AccountingCurrencyTotal>
+    val withdrawalsByCurrency: List<AccountingCurrencyTotal>,
+    val balances: List<AccountingBalanceRow> = emptyList(),
+    val swapTotals: List<AccountingSwapTotal> = emptyList()
 )
 
 data class AccountingReportSummaryResponse(
     val overview: AccountingReportOverview,
     val tradesByMarket: List<AccountingMarketTotal>,
     val depositsByCurrency: List<AccountingCurrencyTotal>,
-    val withdrawalsByCurrency: List<AccountingCurrencyTotal>
+    val withdrawalsByCurrency: List<AccountingCurrencyTotal>,
+    val swapTotals: List<AccountingSwapTotal> = emptyList()
 )
 
 /** Filters of a report; null/empty means no restriction. Times in epoch millis (UTC): from exclusive, to inclusive. */

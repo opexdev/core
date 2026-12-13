@@ -171,4 +171,18 @@ class FundingPublicationTest {
         assertThat(event.counterpartyReferenceId).isEqualTo("payout-ref")
         assertThat(f.commands.single().operationId).isEqualTo("withdraw-1")
     }
+
+    @Test
+    fun `a customer request paid by hand is not published as a manual withdrawal`() = runBlocking<Unit> {
+        val f = Fixture()
+        coEvery { f.withdrawals.findByWithdrawUuid("withdraw-1") } returns Withdraw(withdrawId = 42,
+            withdrawUuid = "withdraw-1", ownerUuid = "customer", currency = "USDT", wallet = 11,
+            amount = BigDecimal("100"), appliedFee = BigDecimal.ZERO, requestTransaction = "hold-tx",
+            status = WithdrawStatus.ACCEPTED, withdrawType = WithdrawType.OFF_CHAIN,
+            transferMethod = TransferMethod.MANUALLY, gatewayUuid = "gateway", destAddress = "account", destSymbol = "USDT")
+        f.withdrawService.doneWithdraw(WithdrawDoneCommand("withdraw-1", BigDecimal("100"), "payout-ref", "Paid", null, "admin"))
+        val event = f.withdrawEvents.single()
+        assertThat(event.transferCategory).isEqualTo("WITHDRAW_ACCEPT")
+        assertThat(event.transferMethod).isEqualTo("MANUALLY")
+    }
 }

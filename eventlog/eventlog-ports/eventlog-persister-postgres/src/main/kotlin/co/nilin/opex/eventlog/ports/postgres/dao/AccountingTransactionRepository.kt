@@ -2,6 +2,7 @@ package co.nilin.opex.eventlog.ports.postgres.dao
 
 import co.nilin.opex.eventlog.ports.postgres.model.AccountingMovementSummaryModel
 import co.nilin.opex.eventlog.ports.postgres.model.AccountingTransactionModel
+import co.nilin.opex.eventlog.ports.postgres.model.WalletBalanceModel
 import org.springframework.data.domain.Pageable
 import org.springframework.data.r2dbc.repository.Query
 import org.springframework.data.repository.reactive.ReactiveCrudRepository
@@ -154,4 +155,85 @@ interface AccountingTransactionRepository : ReactiveCrudRepository<AccountingTra
         storedZone: String,
         zone: String
     ): Flux<AccountingMovementSummaryModel>
+
+    /**
+     * Opening balance, money in, money out and closing balance per wallet, from the balances recorded with each movement.
+     * Opening = balance after the last movement up to :from, or before the first movement when there is none.
+     * Movements logged before balances were recorded are left out.
+     */
+    @Query(
+        """
+        with admins(uuid) as ($ADMIN_UUIDS_SQL),
+        entries as (
+            select id, occurred_at, sender_wallet_id as wallet_id, sender_wallet_type as wallet_type,
+                   sender_party_id as uuid, sender_owner_level as owner_level, asset as currency,
+                   0::numeric as amount_in, amount as amount_out,
+                   sender_balance_before as balance_before, sender_balance_after as balance_after
+            from opex_accounting_transactions
+            where sender_wallet_id is not null and sender_party_id is not null
+                and sender_balance_before is not null and sender_balance_after is not null
+                and (:to is null or occurred_at <= :to)
+                and (:uuid is null or sender_party_id = :uuid)
+                and (:currencies is null or asset = any(:currencies))
+            union all
+            select id, occurred_at, receiver_wallet_id, receiver_wallet_type,
+                   receiver_party_id, receiver_owner_level, coalesce(destination_asset, asset),
+                   coalesce(destination_amount, amount), 0::numeric,
+                   receiver_balance_before, receiver_balance_after
+            from opex_accounting_transactions
+            where receiver_wallet_id is not null and receiver_party_id is not null
+                and receiver_balance_before is not null and receiver_balance_after is not null
+                and (:to is null or occurred_at <= :to)
+                and (:uuid is null or receiver_party_id = :uuid)
+                and (:currencies is null or coalesce(destination_asset, asset) = any(:currencies))
+        ),
+        before_period as (
+            select distinct on (wallet_id) wallet_id, balance_after
+            from entries where :from is not null and occurred_at <= :from
+            order by wallet_id, occurred_at desc, id desc
+        ),
+        first_in_period as (
+            select distinct on (wallet_id) wallet_id, balance_before
+            from entries where :from is null or occurred_at > :from
+            order by wallet_id, occurred_at, id
+        ),
+        last_entry as (
+            select distinct on (wallet_id) wallet_id, wallet_type, uuid, owner_level, currency, balance_after
+            from entries
+            order by wallet_id, occurred_at desc, id desc
+        ),
+        totals as (
+            select wallet_id, sum(amount_in) as total_in, sum(amount_out) as total_out
+            from entries where :from is null or occurred_at > :from
+            group by wallet_id
+        ),
+        balances as (
+            select l.wallet_id, l.wallet_type, l.uuid, upper(coalesce(l.owner_level, 'UNKNOWN')) as owner_level, l.currency,
+                   coalesce(b.balance_after, f.balance_before) as opening_balance,
+                   coalesce(t.total_in, 0) as total_in, coalesce(t.total_out, 0) as total_out,
+                   l.balance_after as closing_balance
+            from last_entry l
+                left join before_period b on b.wallet_id = l.wallet_id
+                left join first_in_period f on f.wallet_id = l.wallet_id
+                left join totals t on t.wallet_id = l.wallet_id
+        )
+        select b.*, case when owner_level = 'SYSTEM' then 'SYSTEM'
+                        when owner_level = 'ADMIN' or uuid in (select uuid from admins) then 'ADMIN'
+                        else 'CUSTOMER' end as owner_kind
+        from balances b
+        where (opening_balance <> 0 or closing_balance <> 0 or total_in <> 0 or total_out <> 0)
+            and (:ownerLevels is null or owner_level = any(:ownerLevels))
+        order by uuid, currency, wallet_type, wallet_id
+        limit :limit offset :offset
+        """
+    )
+    fun findBalances(
+        from: LocalDateTime?,
+        to: LocalDateTime?,
+        uuid: String?,
+        currencies: Array<String>?,
+        ownerLevels: Array<String>?,
+        limit: Int,
+        offset: Int
+    ): Flux<WalletBalanceModel>
 }

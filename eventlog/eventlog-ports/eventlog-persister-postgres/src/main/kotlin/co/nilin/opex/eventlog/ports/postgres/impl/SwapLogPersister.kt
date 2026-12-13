@@ -46,6 +46,11 @@ class SwapLogPersister(
         if (txIds.isEmpty()) emptyList()
         else repository.findByTxIdIn(txIds.toSet()).map { it.toCore() }.collectList().awaitFirst()
 
+    override suspend fun marketPrices(txIds: Collection<String>): Map<String, SwapMarketPrice> =
+        if (txIds.isEmpty()) emptyMap()
+        else repository.findMarketPrices(txIds.toSet().toTypedArray()).collectList().awaitFirst()
+            .associate { it.txId to SwapMarketPrice(it.baseAsset, it.quoteAsset, it.matchedPrice, it.tradeDateTime) }
+
     override suspend fun find(query: SwapQuery): List<SwapRecord> =
         repository.findSwaps(
             from = query.from,

@@ -22,4 +22,5 @@ data class WithdrawRequestEvent(
     val createDate: LocalDateTime,
     val lifecycleTransitionDate: LocalDateTime? = null,
     val completionDate: LocalDateTime? = null,
+    val requestTransactionId: String? = null,
 )

@@ -7,8 +7,11 @@ import co.nilin.opex.accountant.ports.kafka.listener.inout.FinancialActionRespon
 import co.nilin.opex.accountant.ports.kafka.listener.inout.WithdrawRequestEvent
 import co.nilin.opex.matching.engine.core.eventh.events.CoreEvent
 import org.apache.kafka.clients.consumer.ConsumerConfig
+import org.apache.kafka.clients.producer.ProducerConfig
 import org.apache.kafka.common.TopicPartition
+import org.apache.kafka.common.serialization.ByteArraySerializer
 import org.apache.kafka.common.serialization.StringDeserializer
+import org.apache.kafka.common.serialization.StringSerializer
 import org.springframework.beans.factory.annotation.Qualifier
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean
@@ -16,7 +19,9 @@ import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 import org.springframework.kafka.core.*
 import org.springframework.kafka.listener.*
+import org.springframework.kafka.support.serializer.ErrorHandlingDeserializer
 import org.springframework.kafka.support.serializer.JsonDeserializer
+import org.springframework.kafka.support.serializer.JsonSerializer
 import org.springframework.util.backoff.FixedBackOff
 import java.util.regex.Pattern
 
@@ -35,10 +40,26 @@ class AccountantKafkaConfig {
             ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG to bootstrapServers,
             ConsumerConfig.GROUP_ID_CONFIG to groupId,
             ConsumerConfig.KEY_DESERIALIZER_CLASS_CONFIG to StringDeserializer::class.java,
-            ConsumerConfig.VALUE_DESERIALIZER_CLASS_CONFIG to JsonDeserializer::class.java,
+            // Hands an unreadable message to the error handler (dead letter topic) instead of retrying it forever
+            ConsumerConfig.VALUE_DESERIALIZER_CLASS_CONFIG to ErrorHandlingDeserializer::class.java,
+            ErrorHandlingDeserializer.VALUE_DESERIALIZER_CLASS to JsonDeserializer::class.java,
             JsonDeserializer.TRUSTED_PACKAGES to "co.nilin.opex.*",
             JsonDeserializer.TYPE_MAPPINGS to "order_request_event:co.nilin.opex.accountant.ports.kafka.listener.inout.OrderRequestEvent,order_request_submit:co.nilin.opex.accountant.ports.kafka.listener.inout.OrderSubmitRequestEvent,order_request_cancel:co.nilin.opex.accountant.ports.kafka.listener.inout.OrderCancelRequestEvent,kyc_level_updated_event:co.nilin.opex.accountant.core.inout.KycLevelUpdatedEvent,fiAction_response_event:co.nilin.opex.accountant.ports.kafka.listener.inout.FinancialActionResponseEvent,withdrawRequestEvent:co.nilin.opex.accountant.ports.kafka.listener.inout.WithdrawRequestEvent,depositEvent:co.nilin.opex.accountant.ports.kafka.listener.inout.DepositEvent"
         )
+    }
+
+    private fun deadLetterProducerConfigs(valueSerializer: Class<*>): Map<String, Any> {
+        return mapOf(
+            ProducerConfig.BOOTSTRAP_SERVERS_CONFIG to bootstrapServers,
+            ProducerConfig.KEY_SERIALIZER_CLASS_CONFIG to StringSerializer::class.java,
+            ProducerConfig.VALUE_SERIALIZER_CLASS_CONFIG to valueSerializer
+        )
+    }
+
+    // Unreadable messages reach the dead letter topic as their original bytes
+    @Bean("deadLetterBytesKafkaTemplate")
+    fun deadLetterBytesKafkaTemplate(): KafkaTemplate<String, ByteArray> {
+        return KafkaTemplate(DefaultKafkaProducerFactory(deadLetterProducerConfigs(ByteArraySerializer::class.java)))
     }
 
     @Bean("accountantConsumerFactory")
@@ -140,8 +161,8 @@ class AccountantKafkaConfig {
     }
 
     @Bean("kycLevelUpdatedProducerFactory")
-    fun kycLevelUpdatedProducerFactory(@Qualifier("consumerConfig") producerConfigs: Map<String, Any>): ProducerFactory<String, KycLevelUpdatedEvent> {
-        return DefaultKafkaProducerFactory(producerConfigs)
+    fun kycLevelUpdatedProducerFactory(): ProducerFactory<String, KycLevelUpdatedEvent> {
+        return DefaultKafkaProducerFactory(deadLetterProducerConfigs(JsonSerializer::class.java))
     }
 
     @Bean("kycLevelUpdatedKafkaTemplate")
@@ -165,8 +186,8 @@ class AccountantKafkaConfig {
     }
 
     @Bean("withdrawRequestProducerFactory")
-    fun withdrawRequestProducerFactory(@Qualifier("consumerConfig") producerConfigs: Map<String, Any>): ProducerFactory<String, WithdrawRequestEvent> {
-        return DefaultKafkaProducerFactory(producerConfigs)
+    fun withdrawRequestProducerFactory(): ProducerFactory<String, WithdrawRequestEvent> {
+        return DefaultKafkaProducerFactory(deadLetterProducerConfigs(JsonSerializer::class.java))
     }
 
     @Bean("withdrawRequestKafkaTemplate")
@@ -190,8 +211,8 @@ class AccountantKafkaConfig {
     }
 
     @Bean("depositProducerFactory")
-    fun depositProducerFactory(@Qualifier("consumerConfig") producerConfigs: Map<String, Any>): ProducerFactory<String, DepositEvent> {
-        return DefaultKafkaProducerFactory(producerConfigs)
+    fun depositProducerFactory(): ProducerFactory<String, DepositEvent> {
+        return DefaultKafkaProducerFactory(deadLetterProducerConfigs(JsonSerializer::class.java))
     }
 
     @Bean("depositKafkaTemplate")
@@ -215,7 +236,11 @@ class AccountantKafkaConfig {
     }
 
     private fun createConsumerErrorHandler(kafkaTemplate: KafkaTemplate<*, *>, dltTopic: String): CommonErrorHandler {
-        val recoverer = DeadLetterPublishingRecoverer(kafkaTemplate) { cr, _ ->
+        val templates = linkedMapOf<Class<*>, KafkaOperations<*, *>>(
+            ByteArray::class.java to deadLetterBytesKafkaTemplate(),
+            Any::class.java to kafkaTemplate
+        )
+        val recoverer = DeadLetterPublishingRecoverer(templates) { cr, _ ->
             cr.headers().add("dlt-origin-module", "ACCOUNTANT".toByteArray())
             TopicPartition(dltTopic, cr.partition())
         }

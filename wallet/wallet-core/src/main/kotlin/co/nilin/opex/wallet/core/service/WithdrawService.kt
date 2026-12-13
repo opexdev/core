@@ -223,7 +223,9 @@ class WithdrawService(
         }
         val transferCategory = when (withdrawStatus) {
             WithdrawStatus.CREATED -> TransferCategory.WITHDRAW_REQUEST
-            WithdrawStatus.DONE -> if (withdraw.transferMethod == TransferMethod.MANUALLY) TransferCategory.WITHDRAW_MANUALLY else TransferCategory.WITHDRAW_ACCEPT
+            // A manual withdrawal by an admin never had a request. The transfer method cannot tell: a customer's own
+            // request is also MANUALLY when its gateway is paid by hand.
+            WithdrawStatus.DONE -> if (withdraw.requestTransaction == null) TransferCategory.WITHDRAW_MANUALLY else TransferCategory.WITHDRAW_ACCEPT
             WithdrawStatus.REJECTED -> TransferCategory.WITHDRAW_REJECT
             WithdrawStatus.CANCELED -> TransferCategory.WITHDRAW_CANCEL
             else -> null

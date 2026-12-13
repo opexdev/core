@@ -9,6 +9,7 @@ import kotlinx.coroutines.reactive.awaitFirstOrElse
 import org.springframework.beans.factory.annotation.Qualifier
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.http.HttpHeaders
+import org.springframework.http.HttpStatus
 import org.springframework.http.MediaType
 import org.springframework.stereotype.Component
 import org.springframework.web.reactive.function.client.WebClient
@@ -31,6 +32,8 @@ class AccountingReportProxyImpl(
 
     companion object {
         private const val EXCEL_MEDIA_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        private const val INVALID_STATEMENT_FILTER =
+            "Invalid filter: from must not be after to, at most 366 days; limit 1 to 5000; offset not negative; timezone like Asia/Tehran"
 
         /** accounting-report reads times as ISO local date-time in UTC. */
         private val UTC_DATE_TIME: DateTimeFormatter =
@@ -162,6 +165,55 @@ class AccountingReportProxyImpl(
             .onStatus({ it.isError }, { it.createException() })
             .bodyToMono<ExternalOperation>()
             .awaitFirstOrElse { throw OpexError.BadRequest.exception("Failed to reverse external operation $uuid") }
+    }
+
+    override suspend fun getWalletDailyBalances(token: String, request: WalletStatementRequest): List<WalletDailyBalance> {
+        return webClient.get()
+            .uri("$baseUrl/api/v1/accounting-report/wallets/daily") { statementParams(it, request).build() }
+            .accept(MediaType.APPLICATION_JSON)
+            .header(HttpHeaders.AUTHORIZATION, "Bearer $token")
+            .retrieve()
+            .onStatus({ it == HttpStatus.BAD_REQUEST }, { Mono.error(OpexError.BadRequest.exception(INVALID_STATEMENT_FILTER)) })
+            .onStatus({ it.isError }, { it.createException() })
+            .bodyToMono<List<WalletDailyBalance>>()
+            .awaitFirstOrElse { throw OpexError.BadRequest.exception("Failed to get wallet daily balances") }
+    }
+
+    override suspend fun getWalletDailyTotals(token: String, request: WalletStatementRequest): List<WalletDailyTotal> {
+        return webClient.get()
+            .uri("$baseUrl/api/v1/accounting-report/wallets/daily/totals") { statementParams(it, request).build() }
+            .accept(MediaType.APPLICATION_JSON)
+            .header(HttpHeaders.AUTHORIZATION, "Bearer $token")
+            .retrieve()
+            .onStatus({ it == HttpStatus.BAD_REQUEST }, { Mono.error(OpexError.BadRequest.exception(INVALID_STATEMENT_FILTER)) })
+            .onStatus({ it.isError }, { it.createException() })
+            .bodyToMono<List<WalletDailyTotal>>()
+            .awaitFirstOrElse { throw OpexError.BadRequest.exception("Failed to get wallet daily totals") }
+    }
+
+    override suspend fun getWalletMovements(token: String, request: WalletStatementRequest): List<WalletStatementMovement> {
+        return webClient.get()
+            .uri("$baseUrl/api/v1/accounting-report/wallets/movements") { statementParams(it, request).build() }
+            .accept(MediaType.APPLICATION_JSON)
+            .header(HttpHeaders.AUTHORIZATION, "Bearer $token")
+            .retrieve()
+            .onStatus({ it == HttpStatus.BAD_REQUEST }, { Mono.error(OpexError.BadRequest.exception(INVALID_STATEMENT_FILTER)) })
+            .onStatus({ it.isError }, { it.createException() })
+            .bodyToMono<List<WalletStatementMovement>>()
+            .awaitFirstOrElse { throw OpexError.BadRequest.exception("Failed to get wallet movements") }
+    }
+
+    private fun statementParams(builder: UriBuilder, request: WalletStatementRequest): UriBuilder {
+        builder.queryParam("limit", request.limit).queryParam("offset", request.offset)
+        request.from?.let { builder.queryParam("from", it) }
+        request.to?.let { builder.queryParam("to", it) }
+        request.timezone?.let { builder.queryParam("timezone", it) }
+        request.uuid?.let { builder.queryParam("uuid", it) }
+        request.walletId?.let { builder.queryParam("walletId", it) }
+        if (request.currency.isNotEmpty()) builder.queryParam("currency", request.currency.joinToString(","))
+        if (request.walletType.isNotEmpty()) builder.queryParam("walletType", request.walletType.joinToString(","))
+        if (request.ownerKind.isNotEmpty()) builder.queryParam("ownerKind", request.ownerKind.joinToString(",") { it.name })
+        return builder
     }
 
     private fun reportParams(builder: UriBuilder, request: AccountingReportRequest): UriBuilder {

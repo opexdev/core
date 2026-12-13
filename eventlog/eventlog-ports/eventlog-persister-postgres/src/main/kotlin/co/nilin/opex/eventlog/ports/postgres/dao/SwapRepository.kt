@@ -1,5 +1,6 @@
 package co.nilin.opex.eventlog.ports.postgres.dao
 
+import co.nilin.opex.eventlog.ports.postgres.model.SwapMarketPriceModel
 import co.nilin.opex.eventlog.ports.postgres.model.SwapModel
 import co.nilin.opex.eventlog.ports.postgres.model.SwapSummaryModel
 import org.springframework.data.domain.Pageable
@@ -42,6 +43,26 @@ interface SwapRepository : ReactiveCrudRepository<SwapModel, Long> {
         limit: Int,
         offset: Int
     ): Flux<SwapModel>
+
+    /** Last trade on our exchange between the swap's currencies, up to the swap; a trade with oneself is no market price. */
+    @Query(
+        """
+        select s.tx_id, t.base_asset, t.quote_asset, t.matched_price, t.trade_date_time
+        from opex_swaps s
+        cross join lateral (
+            select r.base_asset, r.quote_asset, r.matched_price, r.trade_date_time
+            from opex_rich_trades r
+            where ((r.base_asset = s.source_asset and r.quote_asset = s.dest_asset)
+                    or (r.base_asset = s.dest_asset and r.quote_asset = s.source_asset))
+                and r.trade_date_time <= s.create_date
+                and r.taker_uuid <> r.maker_uuid
+            order by r.trade_date_time desc, r.id desc
+            limit 1
+        ) t
+        where s.tx_id = any(:txIds)
+        """
+    )
+    fun findMarketPrices(txIds: Array<String>): Flux<SwapMarketPriceModel>
 
     @Query(
         """

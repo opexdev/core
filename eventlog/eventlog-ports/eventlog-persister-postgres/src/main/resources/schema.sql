@@ -297,6 +297,7 @@ CREATE TABLE IF NOT EXISTS opex_rich_trades (
     UNIQUE (source_topic, source_partition, source_offset)
 );
 CREATE INDEX IF NOT EXISTS idx_rich_trades_date ON opex_rich_trades (trade_date_time DESC);
+CREATE INDEX IF NOT EXISTS idx_rich_trades_assets_date ON opex_rich_trades (base_asset, quote_asset, trade_date_time DESC);
 
 -- Authoritative complete OTC operation; leg views are derived on read.
 CREATE TABLE IF NOT EXISTS opex_swaps (
@@ -419,6 +420,10 @@ CREATE INDEX IF NOT EXISTS idx_opex_accounting_transactions_user
     ON opex_accounting_transactions (user_id, occurred_at);
 CREATE INDEX IF NOT EXISTS idx_opex_accounting_transactions_type
     ON opex_accounting_transactions (type, occurred_at);
+-- the few manual transfers, which tell who is an admin
+CREATE INDEX IF NOT EXISTS idx_opex_accounting_transactions_manual
+    ON opex_accounting_transactions (transfer_category, sender_party_id, receiver_party_id)
+    WHERE transfer_category IN ('DEPOSIT_MANUALLY', 'WITHDRAW_MANUALLY');
 
 -- Wallet owner level of each party (system, NATURAL, LEGAL, ...); legacy rows stay NULL.
 ALTER TABLE opex_accounting_transactions ADD COLUMN IF NOT EXISTS sender_owner_level VARCHAR(50);

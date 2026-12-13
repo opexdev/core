@@ -53,4 +53,14 @@ class KafkaTopicConfig {
         })
     }
 
+    @Autowired
+    fun accountingTransactionTopics(applicationContext: GenericApplicationContext) {
+        applicationContext.registerBean("topic_accountingTransactions", NewTopic::class.java, Supplier {
+            TopicBuilder.name("accounting_transactions")
+                .partitions(1)
+                .replicas(1)
+                .build()
+        })
+    }
+
 }

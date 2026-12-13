@@ -32,8 +32,20 @@ data class SwapSummary(
     val totalDestAmount: BigDecimal
 )
 
+/** The market at the moment of a swap: the last trade between its two currencies, self-trades left out. */
+data class SwapMarketPrice(
+    val baseAsset: String,
+    val quoteAsset: String,
+    /** Quote per one base. */
+    val price: BigDecimal,
+    val tradeDate: LocalDateTime
+)
+
 interface SwapQueryReader {
     suspend fun find(query: SwapQuery): List<SwapRecord>
+
+    /** Market prices by swap txId; swaps whose currencies had not traded yet are absent. */
+    suspend fun marketPrices(txIds: Collection<String>): Map<String, SwapMarketPrice>
 
     /** Swaps per period and currency pair (limit/offset/ordering of [query] are ignored). */
     suspend fun summarize(query: SwapQuery, bucket: SummaryBucket): List<SwapSummary>

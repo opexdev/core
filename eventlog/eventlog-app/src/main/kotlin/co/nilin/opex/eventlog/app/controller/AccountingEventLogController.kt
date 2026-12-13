@@ -11,10 +11,20 @@ import co.nilin.opex.eventlog.core.accounting.MovementView
 import co.nilin.opex.eventlog.core.accounting.OwnerLevelReader
 import co.nilin.opex.eventlog.core.accounting.SummaryBucket
 import co.nilin.opex.eventlog.core.accounting.SummaryInterval
+import co.nilin.opex.eventlog.core.accounting.OwnerKind
+import co.nilin.opex.eventlog.core.accounting.WalletBalance
+import co.nilin.opex.eventlog.core.accounting.WalletBalanceQuery
+import co.nilin.opex.eventlog.core.accounting.WalletBalanceReader
+import co.nilin.opex.eventlog.core.accounting.WalletDailyBalance
+import co.nilin.opex.eventlog.core.accounting.WalletDailyTotal
+import co.nilin.opex.eventlog.core.accounting.WalletMovement
+import co.nilin.opex.eventlog.core.accounting.WalletStatementQuery
+import co.nilin.opex.eventlog.core.accounting.WalletStatementReader
 import co.nilin.opex.eventlog.core.funding.FundingQuery
 import co.nilin.opex.eventlog.core.funding.FundingQueryReader
 import co.nilin.opex.eventlog.core.funding.FundingRecord
 import co.nilin.opex.eventlog.core.funding.FundingSummary
+import co.nilin.opex.eventlog.core.swap.SwapMarketPrice
 import co.nilin.opex.eventlog.core.swap.SwapQuery
 import co.nilin.opex.eventlog.core.swap.SwapQueryReader
 import co.nilin.opex.eventlog.core.swap.SwapRecord
@@ -32,6 +42,7 @@ import org.springframework.web.bind.annotation.RestController
 import org.springframework.web.server.ResponseStatusException
 import java.math.BigDecimal
 import java.time.DateTimeException
+import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.ZoneId
 
@@ -42,12 +53,15 @@ class AccountingEventLogController(
     private val fundingQueryReader: FundingQueryReader,
     private val swapQueryReader: SwapQueryReader,
     private val richTradeQueryReader: RichTradeQueryReader,
-    private val ownerLevelReader: OwnerLevelReader
+    private val ownerLevelReader: OwnerLevelReader,
+    private val walletBalanceReader: WalletBalanceReader,
+    private val walletStatementReader: WalletStatementReader
 ) {
 
     companion object {
         private const val MAX_LIMIT = 5_000
         private const val DEFAULT_TIMEZONE = "Asia/Tehran"
+        private const val MAX_DAYS = 366L
     }
 
     /**
@@ -112,6 +126,95 @@ class AccountingEventLogController(
         )
         val bucket = summaryBucket(interval, timezone)
         SummaryResponse(bucket, accountingMovementQueryService.summarize(filter, bucket))
+    }
+
+    /** Opening balance, money in, money out and closing balance per wallet for the range; wallets that never moved are absent. */
+    @GetMapping("/balances")
+    suspend fun getBalances(
+        @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) from: LocalDateTime?,
+        @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) to: LocalDateTime?,
+        @RequestParam(required = false) uuid: String?,
+        @RequestParam(required = false) currency: List<String>?,
+        @RequestParam(required = false) ownerLevel: List<String>?,
+        @RequestParam(required = false, defaultValue = "500") limit: Int,
+        @RequestParam(required = false, defaultValue = "0") offset: Int
+    ): List<WalletBalance> = badRequestOnInvalidInput {
+        validatePaging(from, to, offset)
+        walletBalanceReader.find(
+            WalletBalanceQuery(
+                from = from,
+                to = to,
+                uuid = uuid.blankToNull(),
+                currencies = currency.cleaned().map { it.uppercase() }.toSet(),
+                ownerLevels = ownerLevel.cleaned().map { it.uppercase() }.toSet(),
+                limit = limit.coerceIn(1, MAX_LIMIT),
+                offset = offset
+            )
+        )
+    }
+
+    /**
+     * One row per wallet and day with opening balance, money in, money out and closing balance.
+     * from / to are calendar days in timezone, both inclusive (at most 366 days; to is cut at today).
+     * Rows start at the wallet's first movement; a day without movement carries the balance over (movements = 0).
+     */
+    @GetMapping("/balances/daily")
+    suspend fun getDailyBalances(
+        @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) from: LocalDate,
+        @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) to: LocalDate,
+        @RequestParam(required = false, defaultValue = DEFAULT_TIMEZONE) timezone: String,
+        @RequestParam(required = false) uuid: String?,
+        @RequestParam(required = false) currency: List<String>?,
+        @RequestParam(required = false) walletType: List<String>?,
+        @RequestParam(required = false) ownerLevel: List<String>?,
+        @RequestParam(required = false) ownerKind: List<String>?,
+        @RequestParam(required = false) walletId: String?,
+        @RequestParam(required = false, defaultValue = "500") limit: Int,
+        @RequestParam(required = false, defaultValue = "0") offset: Int
+    ): List<WalletDailyBalance> = badRequestOnInvalidInput {
+        walletStatementReader.dailyBalances(
+            statementQuery(from, to, timezone, uuid, currency, walletType, ownerLevel, ownerKind, walletId, limit, offset)
+        )
+    }
+
+    /** /balances/daily added up per day, owner kind (CUSTOMER, ADMIN, SYSTEM) and currency; same filters, not paged. */
+    @GetMapping("/balances/daily/totals")
+    suspend fun getDailyTotals(
+        @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) from: LocalDate,
+        @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) to: LocalDate,
+        @RequestParam(required = false, defaultValue = DEFAULT_TIMEZONE) timezone: String,
+        @RequestParam(required = false) uuid: String?,
+        @RequestParam(required = false) currency: List<String>?,
+        @RequestParam(required = false) walletType: List<String>?,
+        @RequestParam(required = false) ownerLevel: List<String>?,
+        @RequestParam(required = false) ownerKind: List<String>?,
+        @RequestParam(required = false) walletId: String?
+    ): List<WalletDailyTotal> = badRequestOnInvalidInput {
+        walletStatementReader.dailyTotals(
+            statementQuery(from, to, timezone, uuid, currency, walletType, ownerLevel, ownerKind, walletId, MAX_LIMIT, 0)
+        )
+    }
+
+    /** Movements behind /balances/daily, one row per wallet side, oldest first, with the balance before and after. */
+    @GetMapping("/balances/movements")
+    suspend fun getBalanceMovements(
+        @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) from: LocalDate,
+        @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) to: LocalDate,
+        @RequestParam(required = false, defaultValue = DEFAULT_TIMEZONE) timezone: String,
+        @RequestParam(required = false) uuid: String?,
+        @RequestParam(required = false) currency: List<String>?,
+        @RequestParam(required = false) walletType: List<String>?,
+        @RequestParam(required = false) ownerLevel: List<String>?,
+        @RequestParam(required = false) ownerKind: List<String>?,
+        @RequestParam(required = false) walletId: String?,
+        @RequestParam(required = false) type: List<String>?,
+        @RequestParam(required = false, defaultValue = "500") limit: Int,
+        @RequestParam(required = false, defaultValue = "0") offset: Int
+    ): List<WalletMovement> = badRequestOnInvalidInput {
+        walletStatementReader.movements(
+            statementQuery(from, to, timezone, uuid, currency, walletType, ownerLevel, ownerKind, walletId, limit, offset),
+            type.cleaned().map { parseEnum<AccountingTransactionType>("type", it) }.toSet()
+        )
     }
 
     /** Deposit lifecycle snapshots; with operationId, the full status history of one deposit. */
@@ -182,7 +285,8 @@ class AccountingEventLogController(
             )
         )
         val levels = ownerLevelReader.levelsOf(swaps.map { it.uuid })
-        swaps.map { SwapItem(it, levels[it.uuid] ?: OwnerLevelReader.UNKNOWN) }
+        val marketPrices = swapQueryReader.marketPrices(swaps.map { it.txId })
+        swaps.map { SwapItem(it, levels[it.uuid] ?: OwnerLevelReader.UNKNOWN, marketPrices[it.txId]) }
     }
 
     /** Trade executions; uuid matches the taker or the maker. */
@@ -294,15 +398,48 @@ class AccountingEventLogController(
         SummaryResponse(bucket, richTradeQueryReader.summarize(query, bucket))
     }
 
+    private fun statementQuery(
+        from: LocalDate,
+        to: LocalDate,
+        timezone: String,
+        uuid: String?,
+        currency: List<String>?,
+        walletType: List<String>?,
+        ownerLevel: List<String>?,
+        ownerKind: List<String>?,
+        walletId: String?,
+        limit: Int,
+        offset: Int
+    ): WalletStatementQuery {
+        val zone = zoneOf(timezone)
+        require(!from.isAfter(to)) { "from must not be after to" }
+        require(from.plusDays(MAX_DAYS).isAfter(to)) { "The range must be at most $MAX_DAYS days" }
+        require(offset >= 0) { "offset must not be negative" }
+        return WalletStatementQuery(
+            fromDay = from,
+            toDay = minOf(to, LocalDate.now(zone)),
+            zone = zone,
+            uuid = uuid.blankToNull(),
+            currencies = currency.cleaned().map { it.uppercase() }.toSet(),
+            walletTypes = walletType.cleaned().map { it.uppercase() }.toSet(),
+            ownerLevels = ownerLevel.cleaned().map { it.uppercase() }.toSet(),
+            ownerKinds = ownerKind.cleaned().map { parseEnum<OwnerKind>("ownerKind", it) }.toSet(),
+            walletId = walletId.blankToNull(),
+            limit = limit.coerceIn(1, MAX_LIMIT),
+            offset = offset
+        )
+    }
+
+    private fun zoneOf(timezone: String): ZoneId = try {
+        ZoneId.of(timezone.trim())
+    } catch (ex: DateTimeException) {
+        throw IllegalArgumentException("Invalid timezone '$timezone'")
+    }
+
     private fun summaryBucket(interval: String?, timezone: String): SummaryBucket {
-        val zone = try {
-            ZoneId.of(timezone.trim())
-        } catch (ex: DateTimeException) {
-            throw IllegalArgumentException("Invalid timezone '$timezone'")
-        }
         return SummaryBucket(
             interval = interval.blankToNull()?.let { parseEnum<SummaryInterval>("interval", it) },
-            zone = zone
+            zone = zoneOf(timezone)
         )
     }
 
@@ -500,10 +637,11 @@ data class TradeItem(
     }
 }
 
-/** A swap with its customer's owner level. */
+/** A swap with its customer's owner level and the market price at that moment (null: no trade before it). */
 data class SwapItem(
     val swap: SwapRecord,
-    val customerOwnerLevel: String
+    val customerOwnerLevel: String,
+    val marketPrice: SwapMarketPrice? = null
 )
 
 /** A deposit or withdrawal lifecycle snapshot with its user's owner level. */

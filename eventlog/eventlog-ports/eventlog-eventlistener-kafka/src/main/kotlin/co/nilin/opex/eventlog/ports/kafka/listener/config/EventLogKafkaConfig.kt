@@ -95,7 +95,9 @@ class EventLogKafkaConfig {
 
     @Bean("accountingTransactionConsumerFactory")
     fun accountingTransactionConsumerFactory(@Qualifier("eventLogConsumerConfig") consumerConfigs: Map<String, Any>): ConsumerFactory<String, AccountingTransactionKafkaEvent> {
-        return DefaultKafkaConsumerFactory(consumerConfigs)
+        // Without a committed offset, read from the start: movements published before this consumer joined must not be lost.
+        // Re-reading is safe, the log is unique per event id.
+        return DefaultKafkaConsumerFactory(consumerConfigs + (ConsumerConfig.AUTO_OFFSET_RESET_CONFIG to "earliest"))
     }
 
     @Bean("withdrawRequestConsumerFactory")

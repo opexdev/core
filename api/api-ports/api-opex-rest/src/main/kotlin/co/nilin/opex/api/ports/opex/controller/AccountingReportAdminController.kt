@@ -98,7 +98,7 @@ Security: Bearer admin-token required. Required authority: ROLE_admin.
 Behavior: Every row of every sheet of the Excel report, one row per action, plus the totals:
 - trades: one row per trade with buyer, seller, owner types, taker side (BUYER or SELLER), amount, price, total, base and quote rates in USDT, USDT/IRT rate and total value.
 - fees: one row per fee; parentId is the trade id, payerRole is BUYER or SELLER.
-- swaps: one row per OTC swap as it happened (e.g. BTC to ETH); each side is valued in USDT and IRT at the swap time.
+- swaps: one row per OTC swap as it happened (e.g. BTC to ETH); both sides are valued at the market price (last trade before the swap), so from value - to value = profit.
 - deposits, withdrawals: completed (DONE) only. Reward payouts are in rewards, not deposits.
 - rewards: rewards and referral payouts; parentType REWARD_CLAIM with the reward claim reference, or OPERATION.
 - uncategorized: wallet transfers without a category, to review.
@@ -158,9 +158,9 @@ Dates in the response are epoch millis (UTC); the UI converts them.""",
 Security: Bearer admin-token required. Required authority: ROLE_admin.
 Behavior: Returns the report as an .xlsx file (Content-Disposition: attachment). Each sheet starts with a one-line explanation, then the header row. Dates are UTC (yyyy-MM-dd HH:mm:ss).
 Sheets by level:
-- ACCOUNTANT (default): Overview, Trades, Fees, Swaps, Deposits, Withdrawals, Rewards & referrals, Uncategorized, External operations, Trades by market, Deposits by currency, Withdrawals by currency.
+- ACCOUNTANT (default): Overview, Trades, Fees, Swaps, Deposits, Withdrawals, Rewards & referrals, Balances, Uncategorized, External operations, Trades by market, Swaps by currency, Deposits by currency, Withdrawals by currency.
 - ADMIN: every ACCOUNTANT sheet plus "External - needs attention" (external operations PENDING approval or REVERSED).
-- MANAGER: Overview, Trades by market, Deposits by currency, Withdrawals by currency.
+- MANAGER: Overview, Trades by market, Swaps by currency, Deposits by currency, Withdrawals by currency.
 Allowed values:
 - level: ACCOUNTANT, ADMIN, MANAGER.
 Filters (all optional; empty means no restriction):
