@@ -22,7 +22,7 @@ private class TransferManagerImplTest {
     private val walletListener: WalletListener = mockk()
     private val transactionManager: TransactionManager = mockk()
     private val userTxManager: UserTransactionManager = mockk()
-    private val accountingTransactionEventSubmitter: AccountingTransactionEventSubmitter = mockk()
+    private val accountingTransactionEventSubmitter: AccountingTransactionEventSubmitter = mockk(relaxed = true)
     private val swapEventSubmitter: SwapEventSubmitter = mockk()
     private val transferManager: TransferManagerImpl =
         TransferManagerImpl(

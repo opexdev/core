@@ -125,7 +125,9 @@ data class AccountingFundingRow(
     val note: String? = null,
     val doneByAdmin: String?,
     /** The admin who completed it is the customer. */
-    val doneBySameUser: Boolean = false
+    val doneBySameUser: Boolean = false,
+    /** What the fee was worth when it was done; on withdrawals it is income. */
+    val feeValue: AccountingValuation? = null
 )
 
 data class AccountingRewardRow(
@@ -210,8 +212,11 @@ data class AccountingReportOverview(
     val to: LocalDateTime?,
     val tradeVolumeUsdt: BigDecimal,
     val tradeVolumeIrt: BigDecimal,
+    /** Trading fees; the fees kept from withdrawals are below. */
     val feeIncomeUsdt: BigDecimal,
     val feeIncomeIrt: BigDecimal,
+    val withdrawalFeeIncomeUsdt: BigDecimal = BigDecimal.ZERO,
+    val withdrawalFeeIncomeIrt: BigDecimal = BigDecimal.ZERO,
     val swapVolumeUsdt: BigDecimal,
     /** Customers gave minus customers received over all swaps: positive = the exchange earned. */
     val swapProfitUsdt: BigDecimal = BigDecimal.ZERO,
@@ -222,7 +227,7 @@ data class AccountingReportOverview(
     val selfTrades: Long = 0,
     val selfTradeVolumeUsdt: BigDecimal = BigDecimal.ZERO,
     val externalFeesUsdt: BigDecimal = BigDecimal.ZERO,
-    /** Fee income + swap profit - rewards paid - external fees. */
+    /** Trading fees + withdrawal fees + swap profit - rewards paid - external fees. */
     val netResultUsdt: BigDecimal = BigDecimal.ZERO,
     val depositsUsdt: BigDecimal,
     val withdrawalsUsdt: BigDecimal,

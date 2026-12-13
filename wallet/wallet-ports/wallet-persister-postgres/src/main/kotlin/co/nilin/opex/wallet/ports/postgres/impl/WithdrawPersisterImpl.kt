@@ -229,8 +229,8 @@ class WithdrawPersisterImpl(private val withdrawRepository: WithdrawRepository) 
             lastUpdateDate,
             transferMethod,
             otpRequired,
-            impersonated,
-            gatewayUuid
+            gatewayUuid ,
+            impersonated
         )
     }
 

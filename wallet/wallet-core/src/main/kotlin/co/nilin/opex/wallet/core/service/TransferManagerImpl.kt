@@ -202,7 +202,7 @@ class TransferManagerImpl(
         val amount = transferCommand.amount.amount
         val transferCategory = transferCommand.transferCategory.name
         val operationId = transferCommand.operationId ?: extractWithdrawOperationId(transferCommand.transferRef)
-        val withdrawStatus = withdrawStatusForCategory(transferCommand.transferCategory)
+        val withdrawStatus = withdrawStatusForCategory(transferCommand.transferCategory, sourceUserId == destUserId)
 
         // Every wallet transfer is captured. Exhaustive on purpose: a new TransferCategory must be mapped here.
         val eventType = when (transferCommand.transferCategory) {
@@ -218,6 +218,10 @@ class TransferManagerImpl(
             TransferCategory.DEPOSIT_MANUALLY -> "DEPOSIT"
             TransferCategory.WITHDRAW_ACCEPT,
             TransferCategory.WITHDRAW_MANUALLY -> "WITHDRAW"
+            // One category for every step of a withdrawal made by an admin for a user. Only the last step leaves the
+            // user; request, reject and cancel move money between the user's own wallets.
+            TransferCategory.IMPERSONATED_WITHDRAW ->
+                if (sourceUserId == destUserId) "WITHDRAW_HOLD" else "WITHDRAW"
             // Internal holds (main <-> cashout). No external outflow; the withdrawal lifecycle
             // publisher keeps the status history, this keeps the wallet movement itself.
             TransferCategory.WITHDRAW_REQUEST,
@@ -306,10 +310,11 @@ class TransferManagerImpl(
         )
     }
 
-    private fun withdrawStatusForCategory(category: TransferCategory): String? {
+    private fun withdrawStatusForCategory(category: TransferCategory, ownWallets: Boolean): String? {
         return when (category) {
             TransferCategory.WITHDRAW_ACCEPT,
             TransferCategory.WITHDRAW_MANUALLY -> WithdrawStatus.DONE.name
+            TransferCategory.IMPERSONATED_WITHDRAW -> WithdrawStatus.DONE.name.takeUnless { ownWallets }
             else -> null
         }
     }
@@ -325,7 +330,8 @@ class TransferManagerImpl(
         if (eventType != "WITHDRAW") return null
         return when (category) {
             TransferCategory.WITHDRAW_MANUALLY -> "WITHDRAW_COMPLETION"
-            TransferCategory.WITHDRAW_ACCEPT -> "INTERNAL_MOVEMENT"
+            TransferCategory.WITHDRAW_ACCEPT,
+            TransferCategory.IMPERSONATED_WITHDRAW -> "INTERNAL_MOVEMENT"
             else -> null
         }
     }
@@ -487,28 +493,6 @@ class TransferManagerImpl(
                     command.destWallet.balance.amount + amount,
                     amount,
                     UserTransactionCategory.SWAP
-                )
-                saveHistory(dstTx)
-            }
-            TransferCategory.IMPERSONATED_PURCHASE_FINALIZED -> {
-                val srcTx = UserTransaction(
-                    command.sourceWallet.owner.id!!,
-                    txId,
-                    currency,
-                    command.sourceWallet.balance.amount - amount,
-                    -amount,
-                    UserTransactionCategory.IMPERSONATED_SWAP,
-                    command.description
-                )
-                saveHistory(srcTx)
-
-                val dstTx = UserTransaction(
-                    command.destWallet.owner.id!!,
-                    txId,
-                    currency,
-                    command.destWallet.balance.amount + amount,
-                    amount,
-                    UserTransactionCategory.IMPERSONATED_SWAP
                 )
                 saveHistory(dstTx)
             }

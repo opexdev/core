@@ -1,5 +1,6 @@
 package co.nilin.opex.wallet.app.service
 
+import co.nilin.opex.common.security.Permissions
 import co.nilin.opex.wallet.app.dto.*
 import co.nilin.opex.wallet.core.inout.*
 import co.nilin.opex.wallet.core.model.*
@@ -73,7 +74,8 @@ class FundingPublicationTest {
                 mockk(), mockk(), mockk(), WithdrawRequestSubmitter(withdrawKafka), null, mockk(), mockk(), mockk(),
                 mockk(), "system", false, 0, false)
             depositService = DepositService(owners, wallets, deposits, transferService, TraceDepositService(deposits),
-                gateway, DepositSubmitter(depositKafka), transfers, currencies, mockk(), true)
+                gateway, DepositSubmitter(depositKafka), transfers, currencies, mockk(),
+                mockk { coEvery { getPermissions(any()) } returns Permissions.User.all }, true)
         }
     }
 

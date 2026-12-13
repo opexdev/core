@@ -176,7 +176,8 @@ class WithdrawService(
                 withdrawType = withdrawCommand.withdrawType!!,
                 transferMethod = withdrawCommand.transferMethod,
                 otpRequired = 0,
-                impersonated = true
+                impersonated = true,
+                gatewayUuid = withdrawCommand.gatewayUuid
             )
         )
         createWithdraw(null, withdraw.withdrawUuid!!)
@@ -284,7 +285,7 @@ class WithdrawService(
                 if (withdraw.impersonated) TransferCategory.IMPERSONATED_WITHDRAW else TransferCategory.WITHDRAW_REQUEST,
                 operationId = withdraw.withdrawUuid,
                 transferMethod = withdraw.transferMethod,
-                applicator = null
+                applicator = withdraw.applicator.takeIf { withdraw.impersonated }
             )
         )
 
@@ -315,7 +316,7 @@ class WithdrawService(
             WithdrawStatus.REJECTED -> TransferCategory.WITHDRAW_REJECT
             WithdrawStatus.CANCELED -> TransferCategory.WITHDRAW_CANCEL
             else -> null
-        }
+        }?.let { if (withdraw.impersonated) TransferCategory.IMPERSONATED_WITHDRAW else it }
         val walletTransactionRef = when (withdrawStatus) {
             WithdrawStatus.CREATED, WithdrawStatus.ACCEPTED -> withdraw.requestTransaction
             WithdrawStatus.DONE, WithdrawStatus.REJECTED, WithdrawStatus.CANCELED -> withdraw.finalizedTransaction
@@ -502,6 +503,7 @@ class WithdrawService(
                 LocalDateTime.now(),
                 withdraw.transferMethod,
                 withdraw.otpRequired,
+                impersonated = withdraw.impersonated,
                 gatewayUuid = withdraw.gatewayUuid
             )
         )

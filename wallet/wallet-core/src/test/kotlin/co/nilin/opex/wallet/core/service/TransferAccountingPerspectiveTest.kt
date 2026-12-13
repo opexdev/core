@@ -40,6 +40,7 @@ class TransferAccountingPerspectiveTest {
             TransferCategory.DEPOSIT_MANUALLY to "DEPOSIT",
             TransferCategory.WITHDRAW_ACCEPT to "WITHDRAW",
             TransferCategory.WITHDRAW_MANUALLY to "WITHDRAW",
+            TransferCategory.IMPERSONATED_WITHDRAW to "WITHDRAW",
             TransferCategory.WITHDRAW_REQUEST to "WITHDRAW_HOLD",
             TransferCategory.WITHDRAW_CANCEL to "WITHDRAW_HOLD",
             TransferCategory.WITHDRAW_REJECT to "WITHDRAW_HOLD",
@@ -65,6 +66,10 @@ class TransferAccountingPerspectiveTest {
                 assertThat(events.single().transferCategory).isEqualTo(category.name)
                 assertThat(events.single().financialActionId).isEqualTo("${category.name}-action")
                 assertThat(events.single().walletTransactionRef).isEqualTo("42")
+                if (category == TransferCategory.IMPERSONATED_WITHDRAW) {
+                    assertThat(events.single().withdrawStatus).isEqualTo("DONE")
+                    assertThat(events.single().recordRole).isEqualTo("INTERNAL_MOVEMENT")
+                }
                 if (expected == "FEE") assertThat(events.single().recordRole).isEqualTo("FEE_SETTLEMENT")
                 if (expected == "TRADE") assertThat(events.single().recordRole).isEqualTo("TRADE_SETTLEMENT")
                 if (expected == "REFERRAL" || expected == "REWARD") {
@@ -73,6 +78,32 @@ class TransferAccountingPerspectiveTest {
                 }
             }
         }
+    }
+
+    @Test
+    fun `an impersonated withdrawal is only a hold while it stays between the user's own wallets`() = runBlocking<Unit> {
+        val wallets = mockk<WalletManager>(relaxed = true)
+        val transactions = mockk<TransactionManager>(relaxed = true)
+        val submitter = mockk<AccountingTransactionEventSubmitter>(relaxed = true)
+        val emitted = slot<AccountingTransactionEvent>()
+        coEvery { wallets.findWalletById(any()) } returns VALID.SOURCE_WALLET
+        coEvery { transactions.findTransactionByTransferRef(any()) } returns null
+        coEvery { transactions.save(any()) } returns 42L
+        coEvery { submitter.send(capture(emitted)) } returns Unit
+        val manager = TransferManagerImpl(wallets, mockk(relaxed = true), mockk(relaxed = true), transactions,
+            mockk(relaxed = true), submitter)
+
+        manager.transfer(VALID.TRANSFER_COMMAND.copy(
+            destWallet = VALID.DEST_WALLET.copy(owner = VALID.SOURCE_WALLET.owner, type = WalletType.CASHOUT),
+            transferCategory = TransferCategory.IMPERSONATED_WITHDRAW,
+            transferRef = "wallet:withdraw:w-1:CREATED"
+        ))
+
+        assertThat(emitted.captured.type).isEqualTo("WITHDRAW_HOLD")
+        assertThat(emitted.captured.recordRole).isEqualTo("WITHDRAW_HOLD")
+        assertThat(emitted.captured.withdrawStatus).isNull()
+        assertThat(emitted.captured.side).isEqualTo("INTERNAL")
+        assertThat(emitted.captured.operationId).isEqualTo("w-1")
     }
 
     @Test

@@ -40,7 +40,7 @@ class WalletStatementAdminController(
     @Operation(
         summary = "Wallet balances per day",
         description = """GET /opex/v1/admin/accounting-report/wallets/daily.
-Security: Bearer admin-token required. Required authority: ROLE_admin.
+Security: Bearer admin-token required. Required authority: PERM_all (super-admin).
 Behavior: One row per wallet and day: opening balance, total in, total out, closing balance and the closing value in USDT and IRT at the end of that day (now, for today). Ordered by day, owner, currency and wallet. A wallet appears from its first movement on; a day without movement carries the balance over (movements = 0).
 opening + in - out = closing; a difference other than 0 means the balance was changed outside a recorded transfer.
 ownerKind: ADMIN is the owner who pays manual deposits and receives manual withdrawals; an admin who never made one is shown as CUSTOMER.
@@ -67,7 +67,7 @@ Filters (all optional):
             ),
             ApiResponse(
                 responseCode = "403",
-                description = "Forbidden. Required authority is missing: ROLE_admin. No response body.",
+                description = "Forbidden. Required authority is missing: PERM_all (super-admin). Error body: code 5027.",
                 content = [Content()]
             )
         ]
@@ -98,7 +98,7 @@ Filters (all optional):
     @Operation(
         summary = "Daily totals for customers, admins and system",
         description = """GET /opex/v1/admin/accounting-report/wallets/daily/totals.
-Security: Bearer admin-token required. Required authority: ROLE_admin.
+Security: Bearer admin-token required. Required authority: PERM_all (super-admin).
 Behavior: The rows of /wallets/daily added up: one row per day, owner kind (CUSTOMER, ADMIN, SYSTEM) and currency, with the closing value in USDT and IRT at the end of that day (now, for today). wallets is how many wallets are in the row.
 totalIn and totalOut include moves inside the group (an order lock, a trade between two customers); change = closing - opening is what the group really gained or lost. Wallets that never moved are not included.
 Filters: the same as /wallets/daily. Not paged.
@@ -120,7 +120,7 @@ Filters: the same as /wallets/daily. Not paged.
             ),
             ApiResponse(
                 responseCode = "403",
-                description = "Forbidden. Required authority is missing: ROLE_admin. No response body.",
+                description = "Forbidden. Required authority is missing: PERM_all (super-admin). Error body: code 5027.",
                 content = [Content()]
             )
         ]
@@ -149,9 +149,9 @@ Filters: the same as /wallets/daily. Not paged.
     @Operation(
         summary = "Wallet movements",
         description = """GET /opex/v1/admin/accounting-report/wallets/movements.
-Security: Bearer admin-token required. Required authority: ROLE_admin.
+Security: Bearer admin-token required. Required authority: PERM_all (super-admin).
 Behavior: The movements behind the daily balances, oldest first. Every transfer gives two rows, one for each wallet, so a manual deposit is an "out" row of the admin and an "in" row of the customer. Each row has the action, its id and reference, in, out, the balance before and after, the value of the balance after it, and the other side of the transfer.
-action: DEPOSIT, MANUAL_DEPOSIT, REWARD, WITHDRAWAL_REQUESTED, WITHDRAWAL_ACCEPTED, WITHDRAWAL_REJECTED, WITHDRAWAL_CANCELED, MANUAL_WITHDRAWAL, SWAP, SWAP_BY_ADMIN, TRADE, TRADE_FEE, ORDER_LOCKED, ORDER_UNLOCKED, UNCATEGORIZED, or the wallet's own transfer category.
+action: DEPOSIT, MANUAL_DEPOSIT, REWARD, WITHDRAWAL_REQUESTED, WITHDRAWAL_ACCEPTED, WITHDRAWAL_REJECTED, WITHDRAWAL_CANCELED, WITHDRAWAL_BY_ADMIN_REQUESTED, WITHDRAWAL_BY_ADMIN_ACCEPTED, WITHDRAWAL_BY_ADMIN_REJECTED, WITHDRAWAL_BY_ADMIN_CANCELED, MANUAL_WITHDRAWAL, SWAP, SWAP_BY_ADMIN, TRADE, TRADE_FEE, ORDER_LOCKED, ORDER_UNLOCKED, UNCATEGORIZED, or the wallet's own transfer category.
 actionId is the same for every movement of one action and equals the id in the accounting report; it is empty for order locks.
 Filters: the same as /wallets/daily.
 date is epoch millis (UTC).""",
@@ -172,7 +172,7 @@ date is epoch millis (UTC).""",
             ),
             ApiResponse(
                 responseCode = "403",
-                description = "Forbidden. Required authority is missing: ROLE_admin. No response body.",
+                description = "Forbidden. Required authority is missing: PERM_all (super-admin). Error body: code 5027.",
                 content = [Content()]
             )
         ]

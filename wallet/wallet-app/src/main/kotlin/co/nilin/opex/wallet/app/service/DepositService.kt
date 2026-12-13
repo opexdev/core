@@ -1,6 +1,7 @@
 package co.nilin.opex.wallet.app.service
 
 import co.nilin.opex.common.OpexError
+import co.nilin.opex.common.security.Permissions
 import co.nilin.opex.utility.error.data.OpexException
 import co.nilin.opex.wallet.app.dto.ManualTransferRequest
 import co.nilin.opex.wallet.app.dto.PaymentDepositRequest

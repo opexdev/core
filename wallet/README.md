@@ -11,7 +11,7 @@
 | `date` | Actual posting time, shared with the wallet transfer. |
 
 New history rows preserve the UUID and posting time supplied by the wallet domain.
-Flyway migration `V18__user_transaction_correlation.sql` adds the operation/action references and an operation lookup index.
+Flyway migration `V20__user_transaction_correlation.sql` adds the operation/action references and an operation lookup index.
 
 History orders operations by their earliest posting time, then earliest transfer ID, in the requested ascending/descending direction. Within each operation, movements appear in posting order with `FEE` rows last. Stable IDs break timestamp ties. Group anchors use all rows for that owner/operation, so currency/category/time filtering does not change the operation's sorting position. Sorting happens in SQL before row-based pagination; a page boundary can still split an operation.
 

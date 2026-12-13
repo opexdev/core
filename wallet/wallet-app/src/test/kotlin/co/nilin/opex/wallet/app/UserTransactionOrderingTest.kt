@@ -33,7 +33,7 @@ class UserTransactionOrderingTest {
             id serial primary key, uuid text unique, owner_id integer, tx_id bigint,
             currency text, balance numeric, balance_change numeric, category text,
             description text, date timestamp)""")
-        val migration = javaClass.getResource("/db/migration/V18__user_transaction_correlation.sql")!!.readText()
+        val migration = javaClass.getResource("/db/migration/V20__user_transaction_correlation.sql")!!.readText()
         migration.split(';').filter { it.isNotBlank() }.forEach { jdbc.jdbcTemplate.execute(it) }
         jdbc.jdbcTemplate.execute("insert into wallet_owner values (1, 'customer', 'customer|Customer')")
         // Interleaved operations and identical timestamps reproduce unstable history ordering.
