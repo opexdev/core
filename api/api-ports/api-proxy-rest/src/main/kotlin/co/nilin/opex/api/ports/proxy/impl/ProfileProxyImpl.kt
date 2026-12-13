@@ -1,5 +1,6 @@
 package co.nilin.opex.api.ports.proxy.impl
 
+import co.nilin.opex.api.core.inout.auth.OTPVerifyResponse
 import co.nilin.opex.api.core.inout.CompleteProfileRequest
 import co.nilin.opex.api.core.inout.ContactUpdateConfirmRequest
 import co.nilin.opex.api.core.inout.ContactUpdateRequest
@@ -17,6 +18,7 @@ import org.springframework.http.MediaType
 import org.springframework.stereotype.Component
 import org.springframework.web.reactive.function.client.WebClient
 import org.springframework.web.reactive.function.client.awaitBodilessEntity
+import org.springframework.web.reactive.function.client.awaitBody
 import org.springframework.web.reactive.function.client.body
 import org.springframework.web.reactive.function.client.bodyToMono
 import reactor.core.publisher.Mono
@@ -29,6 +31,34 @@ class ProfileProxyImpl(@Qualifier("nlbWebClient") private val webClient: WebClie
 
     @Value("\${app.profile.url}")
     private lateinit var baseUrl: String
+
+    override suspend fun getUserOtpSettings(token: String, uuid: String): OtpSettings =
+        webClient.get().uri("$baseUrl/admin/profile/{uuid}/otp-settings", uuid)
+            .headers { it.setBearerAuth(token) }.retrieve().awaitBody()
+
+    override suspend fun updateUserWithdrawSettings(token: String, uuid: String, request: AdminWithdrawOtpRequest): OtpSettings =
+        webClient.put().uri("$baseUrl/admin/profile/{uuid}/otp-settings/withdraw", uuid)
+            .headers { it.setBearerAuth(token) }.bodyValue(request).retrieve().awaitBody()
+
+    override suspend fun getWithdrawOtpSettings(token: String): WithdrawOtpSettings =
+        webClient.get().uri("$baseUrl/otp-settings").headers { it.setBearerAuth(token) }
+            .retrieve().awaitBody()
+
+    override suspend fun requestEnableWithdrawOtp(token: String, request: WithdrawOtpRequest): WithdrawOtpResponse =
+        webClient.post().uri("$baseUrl/otp-settings/withdraw/enable/request").headers { it.setBearerAuth(token) }
+            .bodyValue(request).retrieve().awaitBody()
+
+    override suspend fun confirmEnableWithdrawOtp(token: String, request: ConfirmWithdrawOtp): OTPVerifyResponse =
+        webClient.post().uri("$baseUrl/otp-settings/withdraw/enable/confirm").headers { it.setBearerAuth(token) }
+            .bodyValue(request).retrieve().awaitBody()
+
+    override suspend fun requestDisableWithdrawOtp(token: String, request: WithdrawOtpRequest): WithdrawOtpResponse =
+        webClient.post().uri("$baseUrl/otp-settings/withdraw/disable/request").headers { it.setBearerAuth(token) }
+            .bodyValue(request).retrieve().awaitBody()
+
+    override suspend fun confirmDisableWithdrawOtp(token: String, request: ConfirmWithdrawOtp): OTPVerifyResponse =
+        webClient.post().uri("$baseUrl/otp-settings/withdraw/disable/confirm").headers { it.setBearerAuth(token) }
+            .bodyValue(request).retrieve().awaitBody()
 
     override suspend fun getProfiles(
         token: String,

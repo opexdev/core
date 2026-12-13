@@ -6,7 +6,6 @@ import co.nilin.opex.otp.app.model.TOTPQueryResponse
 import co.nilin.opex.otp.app.repository.TOTPConfigRepository
 import co.nilin.opex.otp.app.repository.TOTPRepository
 import dev.samstevens.totp.code.DefaultCodeGenerator
-import dev.samstevens.totp.code.DefaultCodeVerifier
 import dev.samstevens.totp.code.HashingAlgorithm
 import dev.samstevens.totp.qr.QrData
 import dev.samstevens.totp.secret.DefaultSecretGenerator
@@ -30,44 +29,36 @@ class TOTPService(
 
     suspend fun verifyAndMarkActivated(userId: String, code: String) {
         val totp = repository.findByUserId(userId) ?: throw OpexError.TOTPNotFound.exception()
-        val isValid = isCodeValid(totp.secret, code.trim())
-        if (isValid)
-            repository.markActivated(totp.id!!)
-        else
-            throw OpexError.InvalidTOTPCode.exception()
+        if (totp.isActivated || !totp.isEnabled) throw OpexError.TOTPAlreadyRegistered.exception()
+        val step = matchingStep(totp.secret, code) ?: throw OpexError.InvalidTOTPCode.exception()
+        if (repository.markActivated(totp.id!!, step) == null) throw OpexError.TOTPAlreadyRegistered.exception()
     }
 
     suspend fun verifyTOTP(userId: String, code: String): Boolean {
         val totp = repository.findByUserId(userId) ?: throw OpexError.TOTPNotFound.exception()
-        if (!totp.isActivated) throw OpexError.TOTPSetupIncomplete.exception()
-        return isCodeValid(totp.secret, code.trim())
+        if (!totp.isActivated || !totp.isEnabled) throw OpexError.TOTPSetupIncomplete.exception()
+        val step = matchingStep(totp.secret, code) ?: return false
+        return repository.consumeStep(totp.id!!, step) != null
     }
 
     suspend fun removeTOTP(userId: String, code: String) {
         val totp = repository.findByUserId(userId) ?: throw OpexError.TOTPNotFound.exception()
-        if (!totp.isActivated)
-            repository.deleteById(totp.id!!)
-        else {
-            val isValid = isCodeValid(totp.secret, code.trim())
-            if (isValid)
-                repository.deleteById(totp.id!!)
-            else
-                throw OpexError.InvalidTOTPCode.exception()
-        }
+        if (totp.isActivated && !verifyTOTP(userId, code)) throw OpexError.InvalidTOTPCode.exception()
+        repository.deleteById(totp.id!!)
     }
 
-    suspend fun findTOTP(userId: String): TOTPQueryResponse {
+    suspend fun findTOTP(userId: String, includeUri: Boolean = true): TOTPQueryResponse {
         val totp = repository.findByUserId(userId)
-        val config = configRepository.findOne()
         val generatedUri = totp?.secret
-            ?.takeIf { it.isNotBlank() }
-            ?.let { secret -> generateUri(userId, config.issuer, secret, totp.label) }
+            ?.takeIf { includeUri && it.isNotBlank() }
+            ?.let { secret -> generateUri(userId, configRepository.findOne().issuer, secret, totp.label) }
             ?: ""
         return TOTPQueryResponse(
             userId = totp?.userId ?: userId,
             isEnabled = totp?.isEnabled ?: false,
             isActivated = totp?.isActivated ?: false,
-            uri = generatedUri
+            uri = generatedUri,
+            label = totp?.label
         )
     }
 
@@ -89,13 +80,9 @@ class TOTPService(
         return data.uri
     }
 
-    private fun isCodeValid(secret: String, code: String): Boolean {
-        val timeProvider = SystemTimeProvider()
+    private fun matchingStep(secret: String, code: String): Long? {
         val generator = DefaultCodeGenerator(HashingAlgorithm.SHA1, 6)
-        val verifier = DefaultCodeVerifier(generator, timeProvider).apply {
-            setTimePeriod(30)
-            setAllowedTimePeriodDiscrepancy(3)
-        }
-        return verifier.isValidCode(secret, code)
+        val now = SystemTimeProvider().time / 30
+        return (now - 1..now + 1).firstOrNull { generator.generate(secret, it) == code.trim() }
     }
 }

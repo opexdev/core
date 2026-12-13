@@ -29,9 +29,9 @@ class WithdrawController(
         description = """POST /opex/v1/withdraw.
 Security: Bearer user-token required. Required authority: PERM_withdraw:crypto or PERM_withdraw:fiat.
 
-Behavior: The response may require an OTP next action before the withdraw can continue.
+Behavior: Verify every method in remainingMethods in any order. TOTP uses the authenticator without a request step.
 Allowed values:
-- otpType: SMS, EMAIL.
+- otpType: SMS, EMAIL, TOTP.
 - withdraw status: REQUESTED, CREATED, ACCEPTED, CANCELED, REJECTED, DONE.
 - withdrawType:  ON_CHAIN, OFF_CHAIN.
 - transferMethod: CARD, SHEBA, IPG, EXCHANGE, MANUALLY, VOUCHER, MPG, REWARD.""",
@@ -74,7 +74,7 @@ Allowed values:
         description = """PUT /opex/v1/withdraw/{withdrawUuid}/cancel.
 Security: Bearer user-token required. Required authority: PERM_withdraw:crypto or PERM_withdraw:fiat.
 Allowed values:
-- otpType: SMS, EMAIL.
+- otpType: SMS, EMAIL, TOTP.
 - withdraw status: REQUESTED, CREATED, ACCEPTED, CANCELED, REJECTED, DONE.
 - withdrawType:  ON_CHAIN, OFF_CHAIN.
 - transferMethod: CARD, SHEBA, IPG, EXCHANGE, MANUALLY, VOUCHER, MPG, REWARD.""",
@@ -111,7 +111,7 @@ Allowed values:
         description = """GET /opex/v1/withdraw/{withdrawUuid}.
 Security: Bearer user-token required. Requires authenticated user JWT.
 Allowed values:
-- otpType: SMS, EMAIL.
+- otpType: SMS, EMAIL, TOTP.
 - withdraw status: REQUESTED, CREATED, ACCEPTED, CANCELED, REJECTED, DONE.
 - withdrawType:  ON_CHAIN, OFF_CHAIN.
 - transferMethod: CARD, SHEBA, IPG, EXCHANGE, MANUALLY, VOUCHER, MPG, REWARD.""",
@@ -148,12 +148,12 @@ Allowed values:
     @Operation(
         summary = "Request otp",
         description = """POST /opex/v1/withdraw/{withdrawUuid}/otp/{otpType}/request.
-Validation: `otpType` allowed values: SMS, EMAIL.
+Validation: `otpType` allowed values: SMS, EMAIL, TOTP.
 Security: Bearer user-token required. Required authority: PERM_withdraw:crypto or PERM_withdraw:fiat.
 
-Validation: `otpType` must be a supported OTP delivery type such as EMAIL or SMS. 
+For TOTP this checks enrollment only. Error 12006 means setup is incomplete.
 Allowed values:
-- otpType: SMS, EMAIL.
+- otpType: SMS, EMAIL, TOTP.
 - withdraw status: REQUESTED, CREATED, ACCEPTED, CANCELED, REJECTED, DONE.
 - withdrawType:  ON_CHAIN, OFF_CHAIN.
 - transferMethod: CARD, SHEBA, IPG, EXCHANGE, MANUALLY, VOUCHER, MPG, REWARD.""",
@@ -184,7 +184,7 @@ Allowed values:
         @CurrentSecurityContext securityContext: SecurityContext,
         @Parameter(name = "withdrawUuid", description = "Withdraw UUID.", required = true)
         @PathVariable withdrawUuid: String,
-        @Parameter(name = "otpType", description = "OTP delivery type. Allowed values: SMS, EMAIL.", required = true)
+        @Parameter(name = "otpType", description = "Selected OTP method. Allowed values: SMS, EMAIL, TOTP.", required = true)
         @PathVariable otpType: OTPType
     ): TempOtpResponse {
         return walletProxy.requestWithdrawOTP(securityContext.jwtAuthentication().tokenValue(), withdrawUuid, otpType)
@@ -194,12 +194,12 @@ Allowed values:
     @Operation(
         summary = "Verify otp",
         description = """POST /opex/v1/withdraw/{withdrawUuid}/otp/{otpType}/verify.
-Validation: `otpType` allowed values: SMS, EMAIL. `otpCode` is required.
+Validation: `otpType` allowed values: SMS, EMAIL, TOTP. `otpCode` is required.
 Security: Bearer user-token required. Required authority: PERM_withdraw:crypto or PERM_withdraw:fiat.
 
-Validation: `otpType` must be a supported OTP delivery type such as EMAIL or SMS. `otpCode` is required for verification.
+Validation: `otpType` must be a supported method selected for this withdrawal, including TOTP. `otpCode` is required for verification.
 Allowed values:
-- otpType: SMS, EMAIL.
+- otpType: SMS, EMAIL, TOTP.
 - withdraw status: REQUESTED, CREATED, ACCEPTED, CANCELED, REJECTED, DONE.
 - withdrawType:  ON_CHAIN, OFF_CHAIN.
 - transferMethod: CARD, SHEBA, IPG, EXCHANGE, MANUALLY, VOUCHER, MPG, REWARD.""",
@@ -230,7 +230,7 @@ Allowed values:
         @CurrentSecurityContext securityContext: SecurityContext,
         @Parameter(name = "withdrawUuid", description = "Withdraw UUID.", required = true)
         @PathVariable withdrawUuid: String,
-        @Parameter(name = "otpType", description = "OTP delivery type. Allowed values: SMS, EMAIL.", required = true)
+        @Parameter(name = "otpType", description = "OTP delivery type. Allowed values: SMS, EMAIL, TOTP.", required = true)
         @PathVariable otpType: OTPType,
         @Parameter(name = "otpCode", description = "OTP code received by user.", required = true)
         @RequestParam otpCode: String

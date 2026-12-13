@@ -3,6 +3,7 @@ package co.nilin.opex.auth.service
 import co.nilin.opex.auth.model.*
 import co.nilin.opex.auth.proxy.KeycloakProxy
 import co.nilin.opex.auth.proxy.OTPProxy
+import co.nilin.opex.auth.proxy.ProfileOtpProxy
 import co.nilin.opex.common.OpexError
 import co.nilin.opex.common.utils.LoggerDelegate
 import org.springframework.stereotype.Service
@@ -10,6 +11,7 @@ import org.springframework.stereotype.Service
 @Service
 class ChangePasswordService(
     private val otpProxy: OTPProxy,
+    private val settings: ProfileOtpProxy,
     private val keycloakProxy: KeycloakProxy,
     private val tempTokenService: TempTokenService
 ) {
@@ -22,7 +24,7 @@ class ChangePasswordService(
         val user = getUserByUuid(uuid)
         keycloakProxy.checkUserCredentials(user, request.currentPassword)
 
-        val otpType = user.changePasswordOtpMethod
+        val otpType = user.changePasswordOtpMethod()
         val token = tempTokenService.generateChangePasswordToken(user.id, otpType, request.newPassword)
         val (otp, otpCode) = sendOtp(user, otpType)
 
@@ -58,10 +60,13 @@ class ChangePasswordService(
 
         when (data.otpType) {
             OTPType.EMAIL, OTPType.SMS -> {
+                val destination = user.getDestinationFor(data.otpType)
                 val otpResult = otpProxy.verifyOTP(
                     OTPVerifyRequest(
-                        userId = user.getDestinationFor(data.otpType),
-                        otpCodes = listOf(OTPCode(request.otp, data.otpType))
+                        userId = destination,
+                        otpCodes = listOf(OTPCode(request.otp, data.otpType)),
+                        action = OTPAction.CHANGE_PASSWORD.name,
+                        receiver = destination
                     )
                 )
                 if (!otpResult.result) {
@@ -113,19 +118,15 @@ class ChangePasswordService(
 
     // Uses the user's active 2FA method; falls back to EMAIL when 2FA is not enabled
     // (or to SMS when the user has no email)
-    private val KeycloakUser.changePasswordOtpMethod: OTPType
-        get() {
-            val current = attributes?.get(Attributes.OTP)
-                ?.firstOrNull()
-                ?.let { runCatching { OTPType.valueOf(it) }.getOrNull() }
-                ?: OTPType.NONE
-            return when {
-                current != OTPType.NONE -> current
-                !email.isNullOrBlank() -> OTPType.EMAIL
-                !mobile.isNullOrBlank() -> OTPType.SMS
-                else -> throw OpexError.BadRequest.exception()
-            }
+    private suspend fun KeycloakUser.changePasswordOtpMethod(): OTPType {
+        val current = settings.get(id).login
+        return when {
+            current != OTPType.NONE -> current
+            !email.isNullOrBlank() -> OTPType.EMAIL
+            !mobile.isNullOrBlank() -> OTPType.SMS
+            else -> throw OpexError.BadRequest.exception()
         }
+    }
 
     private fun KeycloakUser.getDestinationFor(method: OTPType): String = when (method) {
         OTPType.EMAIL -> email

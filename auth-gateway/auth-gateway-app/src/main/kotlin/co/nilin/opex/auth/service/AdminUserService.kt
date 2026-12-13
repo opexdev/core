@@ -6,6 +6,7 @@ import co.nilin.opex.auth.kafka.AuthEventProducer
 import co.nilin.opex.auth.model.*
 import co.nilin.opex.auth.proxy.KeycloakProxy
 import co.nilin.opex.auth.proxy.OTPProxy
+import co.nilin.opex.auth.proxy.ProfileOtpProxy
 import co.nilin.opex.common.OpexError
 import co.nilin.opex.common.utils.LoggerDelegate
 import org.springframework.beans.factory.annotation.Value
@@ -20,6 +21,7 @@ class AdminUserService(
     private val authProducer: AuthEventProducer,
     private val emailSender: EmailSender,
     private val otpProxy: OTPProxy,
+    private val settings: ProfileOtpProxy,
     private val logoutService: LogoutService,
     @Value("\${app.name}")
     private val appName: String
@@ -74,7 +76,8 @@ class AdminUserService(
         val user = findUser(uuid)
         request.otpConfig?.let { validateOtpConfig(user, it) }
 
-        keycloakProxy.updateSecurityAttributes(uuid, request.otpConfig, request.mustChangePassword)
+        request.otpConfig?.let { settings.update(uuid, it, settings.get(uuid).version) }
+        request.mustChangePassword?.let { keycloakProxy.setMustChangePassword(uuid, it) }
 
         logger.info(
             "Admin {} updated security of user {} (otpConfig={}, mustChangePassword={})",
@@ -109,10 +112,16 @@ class AdminUserService(
             lastName = request.lastName,
             email = email,
             mobile = mobile,
-            otpConfig = otpConfig,
             mustChangePassword = mustChangePassword,
             password = password
         )
+
+        try {
+            settings.initialize(uuid, otpConfig)
+        } catch (failure: Exception) {
+            runCatching { keycloakProxy.deleteUser(uuid) }.onFailure(failure::addSuppressed)
+            throw failure
+        }
 
         authProducer.send(
             UserCreatedEvent(
@@ -200,10 +209,8 @@ class AdminUserService(
     private suspend fun findUser(uuid: String): KeycloakUser =
         keycloakProxy.findUserByUuid(uuid) ?: throw OpexError.UserNotFound.exception()
 
-    private fun KeycloakUser.toSecurityResponse() = UserSecurityResponse(
-        otpConfig = attributes?.get(Attributes.OTP)?.firstOrNull()
-            ?.let { runCatching { OTPType.valueOf(it) }.getOrNull() }
-            ?: OTPType.NONE,
+    private suspend fun KeycloakUser.toSecurityResponse() = UserSecurityResponse(
+        otpConfig = settings.get(id).login,
         mustChangePassword = mustChangePassword
     )
 

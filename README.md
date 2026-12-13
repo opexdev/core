@@ -96,7 +96,10 @@ JIBIT_API_KEY=x
 JIBIT_SECRET_KEY=x
 JIBIT_URL=x
 WITHDRAW_LIMIT_ENABLED=true
-WITHDRAW_OTP_REQUIRED_COUNT=0
+MIGRATE_KEYCLOAK_OTP=false
+WITHDRAW_OTP_DEFAULT_METHODS=SMS,EMAIL
+WITHDRAW_OTP_MIN_METHODS=1
+WITHDRAW_OTP_MAX_METHODS=2
 WITHDRAW_BANK_ACCOUNT_VALIDATION=false
 TRADE_VOLUME_CALCULATION_CURRENCY= USDT
 WITHDRAW_VOLUME_CALCULATION_CURRENCY= USDT
@@ -107,7 +110,7 @@ PERSONAL_IDENTITY_INQUIRY= false
 ADMIN_APPROVAL_BANK_ACCOUNT=false
 KC_PRE_AUTH_CLIENT_SECRET=
 KC_ISSUER_URL=http://keycloak:8080/realms/opex
-OTP_CODE_RESPONSE_ENABLED=true
+OTP_CODE_RESPONSE_ENABLED=false
 CAPTCHA_ENABLED=false
 JWK_ENDPOINT=x
 SMTP_PROXY_HOST=x
@@ -164,7 +167,7 @@ SWAGGER_AUTH_AUTHORITY="ROLE_admin"
 | `JIBIT_SECRET_KEY`                          | Secret key used together with the Jibit API key for Jibit authentication.                                                         |
 | `JIBIT_URL`                                 | Base URL of the Jibit API.                                                                                                        |
 | `WITHDRAW_LIMIT_ENABLED`                    | Enables or disables withdrawal limits.                                                                                            |
-| `WITHDRAW_OTP_REQUIRED_COUNT`               | Number of withdrawal requests after which OTP verification is required.                                                           |
+| `MIGRATE_KEYCLOAK_OTP` | Import login settings into Profile and remove the legacy Keycloak `otpConfig` attribute on Auth Gateway startup. |
 | `WITHDRAW_BANK_ACCOUNT_VALIDATION`          | Enables or disables bank account validation during withdrawals.                                                                   |
 | `TRADE_VOLUME_CALCULATION_CURRENCY`         | Currency used to calculate trading volume.                                                                                        |
 | `WITHDRAW_VOLUME_CALCULATION_CURRENCY`      | Currency used to calculate withdrawal volume.                                                                                     |
@@ -186,6 +189,29 @@ SWAGGER_AUTH_AUTHORITY="ROLE_admin"
 | `SWAGGER_AUTH_ENABLED`                      | Enables or disables authentication for Swagger UI.                                                                                |
 | `SWAGGER_AUTH_AUTHORITY`                    | Required authority/role for accessing Swagger UI when authentication is enabled.                                                  |
 
+
+### Moving OTP settings to Profile
+
+Block public access in Nginx to `/internal/otp-settings/**` on Profile and to `/v1/otp/**` and `/v1/totp/**` on OTP. Keep `OTP_CODE_RESPONSE_ENABLED=false` in production.
+
+1. Coordinate the deployment of API, Auth Gateway, OTP, Profile and Wallet. Pause registrations and security changes during the import. Pending withdrawals use the current Profile methods. Completed confirmations still count for methods that remain selected. Request a fresh code on the same withdrawal for any unconfirmed channel after cutover.
+2. Start the updated OTP and Profile services. Verify that Profile migration V16 created the settings table and V17 populated empty withdrawal methods. Set `PROFILE_URL` on Auth Gateway to the internal Profile base URL.
+3. Back up the realm and keep old Auth Gateway instances offline. Start one updated Auth Gateway with `MIGRATE_KEYCLOAK_OTP=true`, including if an earlier version already copied the settings. The Keycloak admin client needs permission to list, read and update users and manage the realm user profile. The migration preserves existing Profile rows and defaults missing login attributes to `NONE` for newly imported users. It verifies each stored login before clearing that user's `otpConfig`. A later login change in Profile takes precedence. Unknown values, multiple values or conflicting initial settings stop the run. Resolve the conflict and rerun against the same Profile database. After all users are processed, the migration removes the realm attribute definition. Check the `OTP migration complete` totals before routing traffic.
+4. Set `MIGRATE_KEYCLOAK_OTP=false` and deploy the updated services together. Profile is now required for password login. A missing settings row blocks login.
+
+Use `GET /opex/v1/user/2fa` for login and `GET /opex/v1/user/otp-settings/withdraw` for withdrawal settings. Auth Gateway reads the independent login version through the internal endpoint. The response includes `minMethods` and `maxMethods` for the withdrawal method selector.
+
+Existing users with no selection get SMS and EMAIL through V17 or the Keycloak import. New users start with an empty withdrawal list. When Profile processes the first KYC update at level 2 or above, it fills an empty list using `WITHDRAW_OTP_DEFAULT_METHODS` (SMS, EMAIL or both). Repeated events preserve existing choices. Set `WITHDRAW_OTP_MIN_METHODS` and `WITHDRAW_OTP_MAX_METHODS` on Profile to control new selections. The minimum must be at least one, the maximum at most three, and the defaults must satisfy both limits. TOTP requires individual enrollment. Changing the environment does not rewrite existing settings.
+
+Admins with USER_READ can call `GET /opex/v1/admin/user/{uuid}/otp-settings`. With USER_WRITE, `PUT /opex/v1/admin/user/{uuid}/otp-settings/withdraw` accepts the full selection, for example `{"methods":["EMAIL"]}`. This takes effect immediately, clears any pending settings challenge and leaves login unchanged. Use `PUT /opex/v1/admin/user/{uuid}/security` to change login.
+
+Use `POST /opex/v1/user/2fa/totp/setup` to get the authenticator URI, including for an already activated authenticator. The URI contains the shared secret. For initial enrollment, POST to `/opex/v1/user/2fa/totp/verify` with `{"code":"123456"}` to also enable TOTP for login, or `{"code":"123456","purpose":"WITHDRAW"}` to leave login unchanged. Withdrawal method selection is a separate step.
+
+Use the same request and confirmation bodies as login 2FA. For example, POST `{"method":"EMAIL"}` to `/opex/v1/user/otp-settings/withdraw/disable/request`. The response contains `otpReceiver` and optionally `otp`. POST `{"method":"EMAIL","otp":"012345"}` to `/opex/v1/user/otp-settings/withdraw/disable/confirm`. Success returns `{"result":true,"type":"VALID"}`. Read the settings again to refresh the selection. For activation use `/opex/v1/user/otp-settings/withdraw/enable/request` and `/opex/v1/user/otp-settings/withdraw/enable/confirm`. Only the selected method is verified. A new request replaces the pending change. The resulting count must stay within the configured limits. If both limits are equal, only the admin can replace methods.
+
+If the withdrawal settings request returns `12006`, complete authenticator setup with purpose `WITHDRAW` and repeat the settings request. Use a fresh authenticator code in `/withdraw/enable/confirm`. The setup code has already been consumed.
+
+For each withdrawal, verify every entry in `remainingMethods` in any order. Only SMS and email need a send request. For a selected TOTP method, `POST /opex/v1/withdraw/{withdrawUuid}/otp/TOTP/request` optionally checks enrollment and returns `12006` if setup is incomplete. Submit the fresh authenticator code to the existing withdrawal verification endpoint.
 
 ## <a name="live-demo"></a>Live Demo
 

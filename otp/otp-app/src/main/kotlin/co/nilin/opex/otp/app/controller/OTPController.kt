@@ -46,7 +46,7 @@ class OTPController(
     suspend fun verifyOTP(@RequestBody request: VerifyOTPRequest): OTPResult {
         validateOTPRequest(request.otpCodes.map { it.type })
         val result = if (request.otpCodes.size == 1)
-            otpService.verifyOTP(request.otpCodes[0].code, request.userId)
+            otpService.verifyOTP(request.otpCodes[0].code, request.userId, request.otpCodes[0].type, request.action, request.receiver)
         else
             otpService.verifyCompositeOTP(request.otpCodes.toSet(), request.userId)
         return result

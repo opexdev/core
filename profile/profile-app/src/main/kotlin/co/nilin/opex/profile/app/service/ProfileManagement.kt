@@ -22,6 +22,7 @@ import kotlinx.coroutines.reactive.awaitFirst
 import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.stereotype.Component
+import org.springframework.transaction.annotation.Transactional
 import java.time.LocalDateTime
 
 @Component
@@ -31,6 +32,7 @@ class ProfileManagement(
     private val kycLevelUpdatedPublisher: KycLevelUpdatedPublisher,
     private val profileUpdatedPublisher: ProfileUpdatedPublisher,
     private val otpProxy: OtpProxy,
+    private val otpSettings: OtpSettingsService,
     private val inquiryProxy: InquiryProxy,
 
     @Value("\${app.inquiry.mobile-identity}")
@@ -129,8 +131,10 @@ class ProfileManagement(
         return profilePersister.getHistory(userId, offset, limit)
     }
 
+    @Transactional
     suspend fun updateUserLevel(userId: String, userLevel: KycLevel) {
         profilePersister.updateUserLevelAndStatus(userId, userLevel, true)
+        if (userLevel >= KycLevel.LEVEL_2) otpSettings.initializeDefaultWithdrawMethods(userId)
     }
 
     suspend fun requestUpdateMobile(userId: String, mobile: String): TempOtpResponse {
@@ -148,7 +152,9 @@ class ProfileManagement(
         val verifyResponse = otpProxy.verifyOtp(
             VerifyOTPRequest(
                 mobile,
-                listOf(OTPCode(OTPType.SMS, otpCode))
+                listOf(OTPCode(OTPType.SMS, otpCode)),
+                action = OTPAction.UPDATE_MOBILE.name,
+                receiver = mobile
             )
         )
         if (verifyResponse.result) {
@@ -172,7 +178,9 @@ class ProfileManagement(
         val verifyResponse = otpProxy.verifyOtp(
             VerifyOTPRequest(
                 email,
-                listOf(OTPCode(OTPType.EMAIL, otpCode))
+                listOf(OTPCode(OTPType.EMAIL, otpCode)),
+                action = OTPAction.UPDATE_EMAIL.name,
+                receiver = email
             )
         )
         if (verifyResponse.result) {

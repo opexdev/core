@@ -58,6 +58,10 @@ app:
     url: ${KYC_URL:lb://opex-kyc/v2/admin/kyc/internal}
   otp:
     url: ${OTP_URL:lb://opex-otp/v1}
+    withdraw:
+      defaults: ${WITHDRAW_OTP_DEFAULT_METHODS:SMS,EMAIL}
+      min: ${WITHDRAW_OTP_MIN_METHODS:1}
+      max: ${WITHDRAW_OTP_MAX_METHODS:2}
   auth-gateway:
     url: ${AUTH_GATEWAY_URL:lb://opex-auth-gateway}
   config:

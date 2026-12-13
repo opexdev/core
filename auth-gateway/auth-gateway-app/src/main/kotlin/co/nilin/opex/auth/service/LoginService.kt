@@ -8,6 +8,7 @@ import co.nilin.opex.auth.proxy.CaptchaProxy
 import co.nilin.opex.auth.proxy.GoogleProxy
 import co.nilin.opex.auth.proxy.KeycloakProxy
 import co.nilin.opex.auth.proxy.OTPProxy
+import co.nilin.opex.auth.proxy.ProfileOtpProxy
 import co.nilin.opex.common.OpexError
 import co.nilin.opex.common.security.JwtUtils
 import co.nilin.opex.common.security.TokenVersionStore
@@ -21,6 +22,7 @@ import java.time.LocalDateTime
 @Service
 class LoginService(
     private val otpProxy: OTPProxy,
+    private val settings: ProfileOtpProxy,
     private val keycloakProxy: KeycloakProxy,
     private val googleProxy: GoogleProxy,
     private val captchaProxy: CaptchaProxy,
@@ -47,9 +49,7 @@ class LoginService(
         val user = keycloakProxy.findUserByUsername(username)
             ?: throw OpexError.UsernameOrPasswordIsIncorrect.exception()
 
-        val otpType = user.attributes?.get(Attributes.OTP)?.firstOrNull()
-            ?.let { runCatching { OTPType.valueOf(it) }.getOrNull() }
-            ?: OTPType.NONE
+        val otpType = settings.get(user.id).login
 
         if (user.mustChangePassword && otpType == OTPType.NONE) {
             keycloakProxy.checkUserCredentials(user, request.password)
@@ -87,7 +87,7 @@ class LoginService(
 
                 val receiver = OTPReceiver(destination, otpType)
                 val resendToken = otpResendService.issue(OTPAction.LOGIN, receiver, captchaAcceptedAt, user.id)
-                val res = otpProxy.requestOTP(destination, listOf(receiver), OTPAction.LOGIN)
+                val res = otpProxy.requestOTP(user.id, listOf(receiver), OTPAction.LOGIN)
 
                 TokenResponse(
                     token = token,
@@ -118,7 +118,7 @@ class LoginService(
             ?: throw OpexError.UserNotFound.exception()
         if (user.id != uuid) throw OpexError.UnAuthorized.exception()
 
-        val otpType = user.currentOtpMethod
+        val otpType = settings.get(user.id).login
         val destination = when (otpType) {
             OTPType.EMAIL -> user.email
             OTPType.SMS -> user.mobile
@@ -127,7 +127,7 @@ class LoginService(
 
         val receiver = OTPReceiver(destination, otpType)
         return otpResendService.resend(OTPAction.LOGIN, receiver, request.resendToken, user.id) {
-            val res = otpProxy.requestOTP(destination, listOf(receiver), OTPAction.LOGIN)
+            val res = otpProxy.requestOTP(user.id, listOf(receiver), OTPAction.LOGIN)
             ResendOtpResponse(otpReceiver = RequiredOTP(otpType, destination), otpCode = res.otp)
         }
     }
@@ -137,7 +137,7 @@ class LoginService(
         val user = keycloakProxy.findUserByUsername(username)
             ?: throw OpexError.UserNotFound.exception()
 
-        when (val otpType = user.currentOtpMethod) {
+        when (val otpType = settings.get(user.id).login) {
             OTPType.EMAIL, OTPType.SMS -> {
                 val destination = when (otpType) {
                     OTPType.EMAIL -> user.email
@@ -146,8 +146,10 @@ class LoginService(
                 } ?: throw OpexError.BadRequest.exception()
 
                 val otpRequest = OTPVerifyRequest(
-                    userId = destination,
-                    otpCodes = listOf(OTPCode(request.otp, otpType))
+                    userId = user.id,
+                    otpCodes = listOf(OTPCode(request.otp, otpType)),
+                    action = OTPAction.LOGIN.name,
+                    receiver = destination
                 )
                 val otpResult = otpProxy.verifyOTP(otpRequest)
 
@@ -215,13 +217,6 @@ class LoginService(
             refreshExpiresIn = 0
         }
     }
-
-    // --- Helper Extension ---
-    private val KeycloakUser.currentOtpMethod: OTPType
-        get() = attributes?.get(Attributes.OTP)
-            ?.firstOrNull()
-            ?.let { runCatching { OTPType.valueOf(it) }.getOrNull() }
-            ?: OTPType.NONE
 
     suspend fun getToken(tokenRequest: ExternalIdpTokenRequest): TokenResponse {
         val idToken = tokenRequest.idToken
