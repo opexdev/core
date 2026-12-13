@@ -9,7 +9,7 @@ import co.nilin.opex.profile.core.spi.ProfilePersister
 import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.stereotype.Service
-import java.util.UUID
+import org.springframework.transaction.annotation.Transactional
 
 @Service
 class OtpSettingsService(
@@ -94,43 +94,43 @@ class OtpSettingsService(
         return validateWithdrawMethods(proposed)
     }
 
+    private fun WithdrawOtpAction.scope(method: OtpMethod, version: Long) =
+        "WITHDRAW_SETTINGS:$this:$method:$version"
+
+    @Transactional
     suspend fun requestWithdrawMethodChange(userId: String, method: OtpMethod, action: WithdrawOtpAction): TempOtpResponse {
         val current = loadOtpSettings(userId)
-        val proposed = resolveWithdrawMethods(current, method, action)
-        val id = UUID.randomUUID()
-        val response = if (method == OtpMethod.TOTP) {
+        resolveWithdrawMethods(current, method, action)
+        if (method == OtpMethod.TOTP) {
             val status = otp.totpStatus(userId)
             if (action == WithdrawOtpAction.ENABLE) requireActiveTotp(status)
-            TempOtpResponse(null, status.label?.let { OTPReceiver(it, OTPType.TOTP) })
-        } else {
-            val receiver = profiles.getProfile(userId).otpReceiver(method)
-            val sent = otp.requestOtp(NewOTPRequest(userId, listOf(receiver), "WITHDRAW_SETTINGS:$id"))
-            TempOtpResponse(sent.otp, receiver)
+            return TempOtpResponse(null, status.label?.let { OTPReceiver(it, OTPType.TOTP) })
         }
-        if (!settings.savePendingWithdrawChange(userId, id, proposed, current.version)) throw OpexError.OTPSettingsConflict.exception()
-        return response
+
+        val receiver = profiles.getProfile(userId).otpReceiver(method)
+        if (settings.lockWithdrawVersion(userId) != current.version) throw OpexError.OTPSettingsConflict.exception()
+        val sent = otp.requestOtp(NewOTPRequest(userId, listOf(receiver), action.scope(method, current.version)))
+        return TempOtpResponse(sent.otp, receiver)
     }
 
     suspend fun confirmWithdrawMethodChange(userId: String, request: ConfirmWithdrawOtp, action: WithdrawOtpAction): OTPVerifyResponse {
         if (request.otp.isBlank()) throw OpexError.OTPRequired.exception()
         val current = loadOtpSettings(userId)
         val proposed = resolveWithdrawMethods(current, request.method, action)
-        val id = settings.findPendingWithdrawChangeId(userId, proposed, current.version)
-            ?: throw OpexError.WithdrawOTPChangeNotFound.exception()
         val result = if (request.method == OtpMethod.TOTP) {
             if (!otp.verifyTotp(userId, request.otp)) throw OpexError.InvalidTOTPCode.exception()
             OTPVerifyResponse(true, OTPResultType.VALID)
         } else {
             val receiver = profiles.getProfile(userId).otpReceiver(request.method)
             otp.verifyOtp(
-                VerifyOTPRequest(userId, listOf(OTPCode(receiver.type, request.otp)), "WITHDRAW_SETTINGS:$id", receiver.receiver)
+                VerifyOTPRequest(userId, listOf(OTPCode(receiver.type, request.otp)), action.scope(request.method, current.version), receiver.receiver)
             )
         }
         if (!result.result) {
             if (result.type == OTPResultType.EXPIRED) throw OpexError.ExpiredOTP.exception()
             throw OpexError.InvalidOTP.exception()
         }
-        if (!settings.applyPendingWithdrawChange(userId, id, current.version)) throw OpexError.OTPSettingsConflict.exception()
+        if (!settings.updateWithdraw(userId, proposed, current.version)) throw OpexError.OTPSettingsConflict.exception()
         return result
     }
 

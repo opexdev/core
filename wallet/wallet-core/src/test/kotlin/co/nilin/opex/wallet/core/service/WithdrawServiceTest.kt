@@ -125,6 +125,7 @@ class WithdrawServiceTest {
         clearAllMocks()
         coEvery { profileProxy.withdrawMethods(TOKEN) } returns setOf(OTPType.SMS, OTPType.EMAIL)
         coEvery { withdrawPersister.findByWithdrawUuid(WITHDRAW_UUID) } returns createWithdraw()
+        coEvery { withdrawPersister.lockByWithdrawUuid(WITHDRAW_UUID) } returns createWithdraw()
         coEvery { withdrawOtpPersister.findByWithdrawUuid(WITHDRAW_UUID) } returns emptyList()
         withdrawService = spyk(
             WithdrawService(
@@ -576,6 +577,7 @@ class WithdrawServiceTest {
         fun `should throw PermissionDenied on otp and cancel when permission of the withdraw type is missing`() {
             val withdraw = createWithdraw().apply { withdrawType = WithdrawType.ON_CHAIN }
             coEvery { withdrawPersister.findByWithdrawUuid(WITHDRAW_UUID) } returns withdraw
+            coEvery { withdrawPersister.lockByWithdrawUuid(WITHDRAW_UUID) } returns withdraw
             val fiatOnly = setOf(Permissions.User.WITHDRAW_FIAT)
 
             listOf<suspend () -> Any>(
@@ -676,6 +678,7 @@ class WithdrawServiceTest {
             coEvery { otpProxy.verifyOTP(any()) } returns OTPVerifyResponse(true, OTPResultType.VALID, "trace")
             coEvery { withdrawOtpPersister.save(any()) } returns Unit
             coEvery { withdrawPersister.findByWithdrawUuid(WITHDRAW_UUID) } returns legacy
+            coEvery { withdrawPersister.lockByWithdrawUuid(WITHDRAW_UUID) } returns legacy
             coEvery { otpProxy.requestOTP(any()) } returns TempOtpResponse(VALID_OTP)
             withdrawService.requestOTP(TOKEN, USER_UUID, WITHDRAW_UUID, OTPType.SMS)
             val result = withdrawService.verifyOTP(TOKEN, USER_UUID, WITHDRAW_UUID, OTPType.SMS, VALID_OTP)
@@ -687,7 +690,7 @@ class WithdrawServiceTest {
         fun `TOTP is verified directly against the owner using current methods`() = runBlocking {
             val withdraw = createWithdraw()
             coEvery { profileProxy.withdrawMethods(TOKEN) } returns setOf(OTPType.TOTP, OTPType.EMAIL)
-            coEvery { withdrawPersister.findByWithdrawUuid(WITHDRAW_UUID) } returns withdraw
+            coEvery { withdrawPersister.lockByWithdrawUuid(WITHDRAW_UUID) } returns withdraw
             coEvery { otpProxy.verifyTotp(USER_UUID, VALID_OTP) } returns true
             coEvery { withdrawOtpPersister.save(any()) } returns Unit
             val result = withdrawService.verifyOTP(TOKEN, USER_UUID, WITHDRAW_UUID, OTPType.TOTP, VALID_OTP)
@@ -706,11 +709,11 @@ class WithdrawServiceTest {
             }
             reject(OpexError.Forbidden, "other")
             reject(OpexError.InvalidOTPType, method = OTPType.TOTP)
-            coEvery { withdrawPersister.findByWithdrawUuid(WITHDRAW_UUID) } returns withdraw.copy(createDate = LocalDateTime.now().minusMinutes(11))
+            coEvery { withdrawPersister.lockByWithdrawUuid(WITHDRAW_UUID) } returns withdraw.copy(createDate = LocalDateTime.now().minusMinutes(11))
             reject(OpexError.WithdrawRequestExpired)
-            coEvery { withdrawPersister.findByWithdrawUuid(WITHDRAW_UUID) } returns withdraw.copy(status = WithdrawStatus.CREATED)
+            coEvery { withdrawPersister.lockByWithdrawUuid(WITHDRAW_UUID) } returns withdraw.copy(status = WithdrawStatus.CREATED)
             reject(OpexError.OTPCannotBeRequested)
-            coEvery { withdrawPersister.findByWithdrawUuid(WITHDRAW_UUID) } returns withdraw
+            coEvery { withdrawPersister.lockByWithdrawUuid(WITHDRAW_UUID) } returns withdraw
             coEvery { withdrawOtpPersister.findByWithdrawUuid(WITHDRAW_UUID) } returns listOf(WithdrawOtp(WITHDRAW_UUID, "used", OTPType.SMS))
             reject(OpexError.OTPAlreadyRequested)
             coVerify(exactly = 0) { otpProxy.verifyOTP(any()) }
@@ -757,7 +760,11 @@ class WithdrawServiceTest {
 
             Assertions.assertEquals(WithdrawStatus.REQUESTED, result.status)
             Assertions.assertEquals(WithdrawNextAction.OTP_EMAIL, result.nextAction)
-            coVerify { withdrawOtpPersister.save(match { it.otpType == OTPType.SMS }) }
+            coVerifyOrder {
+                withdrawPersister.lockByWithdrawUuid(WITHDRAW_UUID)
+                withdrawOtpPersister.findByWithdrawUuid(WITHDRAW_UUID)
+                withdrawOtpPersister.save(match { it.otpType == OTPType.SMS })
+            }
         }
 
         @Test
@@ -817,6 +824,7 @@ class WithdrawServiceTest {
             coEvery { withdrawOtpPersister.save(any()) } returns Unit
             coEvery { withdrawOtpPersister.findByWithdrawUuid(WITHDRAW_UUID) } returns verified
             coEvery { withdrawPersister.findByWithdrawUuid(WITHDRAW_UUID) } returns withdraw
+            coEvery { withdrawPersister.lockByWithdrawUuid(WITHDRAW_UUID) } returns withdraw
             coEvery { currencyService.fetchCurrency(any()) } returns currency
             coEvery { walletOwnerManager.findWalletOwner(USER_UUID) } returns owner
             coEvery { walletManager.findWalletByOwnerAndCurrencyAndType(any(), any(), any()) } returns createWallet(

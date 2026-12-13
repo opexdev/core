@@ -32,7 +32,12 @@ class OTPService(
 
     suspend fun requestOTP(receiver: String, type: OTPType, userId: String, action: String?): String {
         val scope = action ?: "UNSPECIFIED"
-        checkActiveOTP(repository.findScoped(userId, type, scope, receiver))
+        val active = if (scope.startsWith("WITHDRAW_SETTINGS:")) {
+            repository.findActiveWithdrawSettingsOtp(userId, type, receiver)
+        } else {
+            repository.findScoped(userId, type, scope, receiver)
+        }
+        checkActiveOTP(active)
         val config = getConfig(type)
         val code = generateCode(config.charCount, config.includeAlphabetChars)
         messageManager.sendMessage(config, type, code, receiver)

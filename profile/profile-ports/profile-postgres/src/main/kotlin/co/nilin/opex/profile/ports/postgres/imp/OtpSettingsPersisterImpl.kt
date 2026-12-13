@@ -7,7 +7,6 @@ import co.nilin.opex.profile.ports.postgres.model.entity.OtpSettingsModel
 import kotlinx.coroutines.reactor.awaitSingle
 import kotlinx.coroutines.reactor.awaitSingleOrNull
 import org.springframework.stereotype.Repository
-import java.util.UUID
 
 @Repository
 class OtpSettingsPersisterImpl(private val repository: OtpSettingsRepository) : OtpSettingsPersister {
@@ -34,15 +33,8 @@ class OtpSettingsPersisterImpl(private val repository: OtpSettingsRepository) : 
     override suspend fun updateLogin(userId: String, login: LoginOtp, version: Long): Boolean =
         repository.updateLogin(userId, arrayOf(login.name), version).awaitSingle() == 1
 
-    override suspend fun savePendingWithdrawChange(userId: String, id: UUID, methods: Set<OtpMethod>, version: Long): Boolean =
-        repository.savePendingWithdrawChange(userId, id, methods.toNames(), version).awaitSingle() == 1
-
-    override suspend fun findPendingWithdrawChangeId(userId: String, methods: Set<OtpMethod>, version: Long): UUID? =
-        repository.findByUserIdAndAction(userId, WITHDRAW).awaitSingleOrNull()
-            ?.takeIf { it.version == version && it.pendingMethods?.toMethods() == methods }?.pendingId
-
-    override suspend fun applyPendingWithdrawChange(userId: String, id: UUID, version: Long): Boolean =
-        repository.applyPendingWithdrawChange(userId, id, version).awaitSingle() == 1
+    override suspend fun lockWithdrawVersion(userId: String): Long? =
+        repository.lockWithdrawVersion(userId).awaitSingleOrNull()
 
     private fun OtpSettingsModel.toLoginSettings() = LoginOtpSettings(LoginOtp.valueOf(methods.single()), version)
 

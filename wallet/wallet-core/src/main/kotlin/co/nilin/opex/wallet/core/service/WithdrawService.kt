@@ -209,7 +209,7 @@ class WithdrawService(
         otpCode: String,
         permissions: Set<String>? = null
     ): WithdrawActionResult {
-        val withdraw = withdrawPersister.findByWithdrawUuid(withdrawId) ?: throw OpexError.WithdrawNotFound.exception()
+        val withdraw = withdrawPersister.lockByWithdrawUuid(withdrawId) ?: throw OpexError.WithdrawNotFound.exception()
         val remaining = pendingMethods(withdraw, token, uuid, otpType, permissions) - otpType
         val trace = if (otpType == OTPType.TOTP) {
             if (!otpProxy.verifyTotp(uuid, otpCode)) throw OpexError.InvalidTOTPCode.exception()

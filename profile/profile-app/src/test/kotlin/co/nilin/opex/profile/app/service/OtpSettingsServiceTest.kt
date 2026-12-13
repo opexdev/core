@@ -13,7 +13,6 @@ import io.mockk.*
 import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Test
-import java.util.UUID
 
 class OtpSettingsServiceTest {
     private val store = mockk<OtpSettingsPersister>()
@@ -28,7 +27,7 @@ class OtpSettingsServiceTest {
         coEvery { store.find(user) } returns initial
         coEvery { otp.totpStatus(user) } returns TotpStatus(true, true)
         coEvery { otp.requestOtp(any()) } returns TempOtpResponse(null, null)
-        coEvery { store.savePendingWithdrawChange(user, any(), any(), any()) } returns true
+        coEvery { store.lockWithdrawVersion(user) } returns 0
     }
 
     @Test
@@ -59,7 +58,7 @@ class OtpSettingsServiceTest {
             assertEquals(expected, error.error)
         }
         coVerify(exactly = 0) { otp.requestOtp(any()) }
-        coVerify(exactly = 0) { store.savePendingWithdrawChange(any(), any(), any(), any()) }
+        coVerify(exactly = 0) { store.updateWithdraw(any(), any(), any()) }
     }
 
     @Test
@@ -103,20 +102,35 @@ class OtpSettingsServiceTest {
     }
 
     @Test
+    fun changedVersionPreventsSendingCode() {
+        coEvery { store.lockWithdrawVersion(user) } returns 1
+        val error = assertThrows(OpexException::class.java) {
+            runBlocking { service.requestWithdrawMethodChange(user, EMAIL, DISABLE) }
+        }
+        assertEquals(OpexError.OTPSettingsConflict, error.error)
+        coVerify(exactly = 0) { otp.requestOtp(any()) }
+    }
+
+    @Test
+    fun enablingSmsDoesNotWriteSettingsOnRequest() = runBlocking {
+        coEvery { store.find(user) } returns initial.copy(withdraw = setOf(EMAIL), version = 3)
+        coEvery { store.lockWithdrawVersion(user) } returns 3
+        service.requestWithdrawMethodChange(user, SMS, ENABLE)
+        coVerify { otp.requestOtp(match { it.action == "WITHDRAW_SETTINGS:ENABLE:SMS:3" }) }
+        coVerify(exactly = 0) { store.updateWithdraw(any(), any(), any()) }
+    }
+
+    @Test
     fun disablingEmailOnlySendsAndChecksEmail() = runBlocking {
         coEvery { otp.requestOtp(any()) } returns TempOtpResponse("012345", null)
-        val pending = slot<UUID>()
-        coEvery { store.savePendingWithdrawChange(user, capture(pending), setOf(SMS), 0) } returns true
         val response = service.requestWithdrawMethodChange(user, EMAIL, DISABLE)
         assertEquals(TempOtpResponse("012345", OTPReceiver("a@example.org", OTPType.EMAIL)), response)
-        val id = pending.captured
         coVerify(exactly = 1) { otp.requestOtp(any()) }
-        coVerify { otp.requestOtp(match { it.receivers.single().type == OTPType.EMAIL && it.action == "WITHDRAW_SETTINGS:$id" }) }
-        coEvery { store.findPendingWithdrawChangeId(user, setOf(SMS), 0) } returns id
+        coVerify { otp.requestOtp(match { it.receivers.single().type == OTPType.EMAIL && it.action == "WITHDRAW_SETTINGS:DISABLE:EMAIL:0" }) }
         coEvery { otp.verifyOtp(match {
-            it.action == "WITHDRAW_SETTINGS:$id" && it.receiver == "a@example.org" && it.otpCodes == listOf(OTPCode(OTPType.EMAIL, "012345"))
+            it.action == "WITHDRAW_SETTINGS:DISABLE:EMAIL:0" && it.receiver == "a@example.org" && it.otpCodes == listOf(OTPCode(OTPType.EMAIL, "012345"))
         }) } returns OTPVerifyResponse(true, OTPResultType.VALID)
-        coEvery { store.applyPendingWithdrawChange(user, id, 0) } returns true
+        coEvery { store.updateWithdraw(user, setOf(SMS), 0) } returns true
         assertEquals(OTPVerifyResponse(true, OTPResultType.VALID), service.confirmWithdrawMethodChange(user, ConfirmWithdrawOtp(EMAIL, "012345"), DISABLE))
         coVerify(exactly = 1) { otp.verifyOtp(any()) }
     }
@@ -129,10 +143,8 @@ class OtpSettingsServiceTest {
         coEvery { otp.totpStatus(user) } returns TotpStatus(true, true, "Opex : user")
         val response = service.requestWithdrawMethodChange(user, TOTP, ENABLE)
         assertEquals(TempOtpResponse(null, OTPReceiver("Opex : user", OTPType.TOTP)), response)
-        val id = UUID.randomUUID()
-        coEvery { store.findPendingWithdrawChangeId(user, updated.withdraw, 1) } returns id
         coEvery { otp.verifyTotp(user, "123456") } returns true
-        coEvery { store.applyPendingWithdrawChange(user, id, 1) } returns true
+        coEvery { store.updateWithdraw(user, updated.withdraw, 1) } returns true
         assertEquals(OTPVerifyResponse(true, OTPResultType.VALID), service.confirmWithdrawMethodChange(user, ConfirmWithdrawOtp(TOTP, "123456"), ENABLE))
         coVerify(exactly = 0) { otp.requestOtp(any()) }
         coVerify(exactly = 0) { otp.verifyOtp(any()) }
@@ -140,13 +152,12 @@ class OtpSettingsServiceTest {
 
     @Test
     fun expiredEmailCodeDoesNotChangeSettings() {
-        coEvery { store.findPendingWithdrawChangeId(user, setOf(SMS), 0) } returns UUID.randomUUID()
         coEvery { otp.verifyOtp(any()) } returns OTPVerifyResponse(false, OTPResultType.EXPIRED)
         val error = assertThrows(OpexException::class.java) {
             runBlocking { service.confirmWithdrawMethodChange(user, ConfirmWithdrawOtp(EMAIL, "123456"), DISABLE) }
         }
         assertEquals(OpexError.ExpiredOTP, error.error)
-        coVerify(exactly = 0) { store.applyPendingWithdrawChange(any(), any(), any()) }
+        coVerify(exactly = 0) { store.updateWithdraw(any(), any(), any()) }
     }
 
     @Test
@@ -160,14 +171,14 @@ class OtpSettingsServiceTest {
     }
 
     @Test
-    fun differentPendingChangeCannotBeConfirmed() {
-        coEvery { store.findPendingWithdrawChangeId(user, setOf(EMAIL), 0) } returns null
+    fun confirmationRechecksMinimumBeforeConsumingCode() {
+        coEvery { store.find(user) } returns initial.copy(withdraw = setOf(SMS))
         val error = assertThrows(OpexException::class.java) {
             runBlocking { service.confirmWithdrawMethodChange(user, ConfirmWithdrawOtp(SMS, "123456"), DISABLE) }
         }
-        assertEquals(OpexError.WithdrawOTPChangeNotFound, error.error)
+        assertEquals(OpexError.WithdrawOTPMinimumRequired, error.error)
         coVerify(exactly = 0) { otp.verifyOtp(any()) }
-        coVerify(exactly = 0) { store.applyPendingWithdrawChange(any(), any(), any()) }
+        coVerify(exactly = 0) { store.updateWithdraw(any(), any(), any()) }
     }
 
     @Test
@@ -178,19 +189,18 @@ class OtpSettingsServiceTest {
             runBlocking { service.requestWithdrawMethodChange(user, TOTP, ENABLE) }
         }
         assertEquals(OpexError.TOTPSetupIncomplete, error.error)
-        coVerify(exactly = 0) { store.savePendingWithdrawChange(any(), any(), any(), any()) }
+        coVerify(exactly = 0) { store.updateWithdraw(any(), any(), any()) }
     }
 
     @Test
     fun invalidAuthenticatorCodeDoesNotDisableTotp() {
         coEvery { store.find(user) } returns initial.copy(withdraw = setOf(TOTP, EMAIL), version = 1)
-        coEvery { store.findPendingWithdrawChangeId(user, setOf(EMAIL), 1) } returns UUID.randomUUID()
         coEvery { otp.verifyTotp(user, "000000") } returns false
         val error = assertThrows(OpexException::class.java) {
             runBlocking { service.confirmWithdrawMethodChange(user, ConfirmWithdrawOtp(TOTP, "000000"), DISABLE) }
         }
         assertEquals(OpexError.InvalidTOTPCode, error.error)
-        coVerify(exactly = 0) { store.applyPendingWithdrawChange(any(), any(), any()) }
+        coVerify(exactly = 0) { store.updateWithdraw(any(), any(), any()) }
     }
 
     @Test
@@ -214,17 +224,9 @@ class OtpSettingsServiceTest {
     }
 
     @Test
-    fun staleRequestAndConfirmationReportSettingsConflict() {
-        val id = UUID.randomUUID()
-        coEvery { store.savePendingWithdrawChange(user, any(), any(), any()) } returns false
-        val requestError = assertThrows(OpexException::class.java) {
-            runBlocking { service.requestWithdrawMethodChange(user, EMAIL, DISABLE) }
-        }
-        assertEquals(OpexError.OTPSettingsConflict, requestError.error)
-
-        coEvery { store.findPendingWithdrawChangeId(user, setOf(SMS), 0) } returns id
+    fun staleConfirmationReportsSettingsConflict() {
         coEvery { otp.verifyOtp(any()) } returns OTPVerifyResponse(true, OTPResultType.VALID)
-        coEvery { store.applyPendingWithdrawChange(user, id, 0) } returns false
+        coEvery { store.updateWithdraw(user, setOf(SMS), 0) } returns false
         val confirmError = assertThrows(OpexException::class.java) {
             runBlocking { service.confirmWithdrawMethodChange(user, ConfirmWithdrawOtp(EMAIL, "123456"), DISABLE) }
         }

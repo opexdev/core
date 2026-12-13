@@ -173,7 +173,6 @@ enum class OpexError(val code: Int, val message: String?, val status: HttpStatus
     WithdrawOTPMinimumRequired(12011, "Too few withdrawal OTP methods selected", HttpStatus.BAD_REQUEST),
     WithdrawOTPMaximumExceeded(12012, "Too many withdrawal OTP methods selected", HttpStatus.BAD_REQUEST),
     DuplicateWithdrawOTPMethod(12013, "Withdrawal OTP methods must be distinct", HttpStatus.BAD_REQUEST),
-    WithdrawOTPChangeNotFound(12014, "No matching pending withdrawal OTP change. Request a new code", HttpStatus.CONFLICT),
     OTPSettingsConflict(12015, "OTP settings changed. Refresh the settings and retry", HttpStatus.CONFLICT),
     OTPMobileNotSet(12016, "No mobile number is registered for SMS verification", HttpStatus.BAD_REQUEST),
     OTPEmailNotSet(12017, "No email address is registered for email verification", HttpStatus.BAD_REQUEST),

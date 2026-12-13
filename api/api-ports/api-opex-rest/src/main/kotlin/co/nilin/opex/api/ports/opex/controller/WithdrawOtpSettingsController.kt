@@ -64,7 +64,7 @@ Security: Bearer token is required.
 Choose one inactive method (SMS, EMAIL or TOTP). Respect the minMethods and maxMethods returned by GET.
 SMS and EMAIL send one code. TOTP returns the authenticator label.
 On error 12006, complete authenticator setup with purpose WITHDRAW and repeat the request.
-Confirm the same method at /withdraw/enable/confirm. A new request replaces the pending change.""",
+Confirm the same method at /withdraw/enable/confirm. Settings are updated only after successful confirmation.""",
         requestBody = SwaggerRequestBody(
             required = true,
             content = [Content(
@@ -126,7 +126,7 @@ Only this withdrawal method changes. Read GET /opex/v1/user/otp-settings/withdra
             ApiResponse(responseCode = "400", description = "Already enabled (5003), missing OTP (5006), expired OTP (5017), invalid TOTP (12005), method count outside limits (12011/12012) or missing mobile/email (12016/12017).", content = [Content()]),
             ApiResponse(responseCode = "401", description = "Missing, invalid or expired bearer token.", content = [Content()]),
             ApiResponse(responseCode = "403", description = "Invalid OTP (5005).", content = [Content()]),
-            ApiResponse(responseCode = "409", description = "No matching request (12014), settings changed (12015) or withdrawal methods not initialized (12018).", content = [Content()]),
+            ApiResponse(responseCode = "409", description = "Settings changed (12015) or withdrawal methods not initialized (12018).", content = [Content()]),
             ApiResponse(responseCode = "404", description = "OTP settings not configured (12001).", content = [Content()])
         ]
     )
@@ -146,7 +146,7 @@ Security: Bearer token is required.
 
 Choose one active method (SMS, EMAIL or TOTP). Respect the minMethods and maxMethods returned by GET.
 SMS and EMAIL send one code. TOTP returns the authenticator label.
-Confirm the same method at /withdraw/disable/confirm. A new request replaces the pending change.""",
+Confirm the same method at /withdraw/disable/confirm. Settings are updated only after successful confirmation.""",
         requestBody = SwaggerRequestBody(
             required = true,
             content = [Content(
@@ -208,7 +208,7 @@ Only this withdrawal method changes. Read GET /opex/v1/user/otp-settings/withdra
             ApiResponse(responseCode = "400", description = "Method not enabled (12010), missing OTP (5006), expired OTP (5017), invalid TOTP (12005), method count outside limits (12011/12012) or missing mobile/email (12016/12017).", content = [Content()]),
             ApiResponse(responseCode = "401", description = "Missing, invalid or expired bearer token.", content = [Content()]),
             ApiResponse(responseCode = "403", description = "Invalid OTP (5005).", content = [Content()]),
-            ApiResponse(responseCode = "409", description = "No matching request (12014), settings changed (12015) or withdrawal methods not initialized (12018).", content = [Content()]),
+            ApiResponse(responseCode = "409", description = "Settings changed (12015) or withdrawal methods not initialized (12018).", content = [Content()]),
             ApiResponse(responseCode = "404", description = "OTP settings not configured (12001).", content = [Content()])
         ]
     )

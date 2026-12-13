@@ -7,7 +7,6 @@ import org.springframework.data.repository.reactive.ReactiveCrudRepository
 import org.springframework.stereotype.Repository
 import reactor.core.publisher.Flux
 import reactor.core.publisher.Mono
-import java.util.UUID
 
 @Repository
 interface OtpSettingsRepository : ReactiveCrudRepository<OtpSettingsModel, Long> {
@@ -31,8 +30,7 @@ interface OtpSettingsRepository : ReactiveCrudRepository<OtpSettingsModel, Long>
 
     @Modifying
     @Query("""
-        UPDATE user_otp_settings SET methods = :methods, version = version + 1, updated_at = now(),
-            pending_id = NULL, pending_methods = NULL
+        UPDATE user_otp_settings SET methods = :methods, version = version + 1, updated_at = now()
         WHERE user_id = :userId AND action = 'WITHDRAW' AND version = :version
     """)
     fun updateWithdraw(userId: String, methods: Array<String>, version: Long): Mono<Int>
@@ -44,18 +42,6 @@ interface OtpSettingsRepository : ReactiveCrudRepository<OtpSettingsModel, Long>
     """)
     fun updateLogin(userId: String, login: Array<String>, version: Long): Mono<Int>
 
-    @Modifying
-    @Query("""
-        UPDATE user_otp_settings SET pending_id = :id, pending_methods = :methods
-        WHERE user_id = :userId AND action = 'WITHDRAW' AND version = :version
-    """)
-    fun savePendingWithdrawChange(userId: String, id: UUID, methods: Array<String>, version: Long): Mono<Int>
-
-    @Modifying
-    @Query("""
-        UPDATE user_otp_settings SET methods = pending_methods, version = version + 1, updated_at = now(),
-            pending_id = NULL, pending_methods = NULL
-        WHERE user_id = :userId AND action = 'WITHDRAW' AND pending_id = :id AND version = :version
-    """)
-    fun applyPendingWithdrawChange(userId: String, id: UUID, version: Long): Mono<Int>
+    @Query("SELECT version FROM user_otp_settings WHERE user_id = :userId AND action = 'WITHDRAW' FOR UPDATE")
+    fun lockWithdrawVersion(userId: String): Mono<Long>
 }

@@ -59,6 +59,12 @@ class WithdrawPersisterImpl(private val withdrawRepository: WithdrawRepository) 
             .awaitFirstOrNull()
     }
 
+    override suspend fun lockByWithdrawUuid(withdrawUuid: String): Withdraw? {
+        return withdrawRepository.lockByWithdrawUuid(withdrawUuid)
+            .map { it.asWithdraw() }
+            .awaitFirstOrNull()
+    }
+
     override suspend fun findWithdrawResponseById(withdrawUuid: String): WithdrawResponse? {
         return withdrawRepository.findByWithdrawUuid(withdrawUuid)
             .awaitFirstOrNull()

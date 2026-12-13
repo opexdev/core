@@ -19,6 +19,10 @@ interface OTPRepository : CoroutineCrudRepository<OTP, Long> {
         AND action = :action AND receiver = :receiver ORDER BY id DESC LIMIT 1""")
     suspend fun findScoped(userId: String, type: OTPType, action: String, receiver: String): OTP?
 
+    @Query("""SELECT * FROM otp WHERE user_id = :userId AND type = :type AND receiver = :receiver
+        AND is_active AND starts_with(action, 'WITHDRAW_SETTINGS:') ORDER BY expires_at DESC LIMIT 1""")
+    suspend fun findActiveWithdrawSettingsOtp(userId: String, type: OTPType, receiver: String): OTP?
+
     @Query("update otp set is_active = false where id = :id")
     suspend fun markInactive(id: Long)
 

@@ -17,6 +17,9 @@ interface WithdrawRepository : ReactiveCrudRepository<WithdrawModel, Long> {
     @Query("select * from withdraws where withdraw_uuid = :id")
     fun findByWithdrawUuid(id: String): Mono<WithdrawModel>
 
+    @Query("select * from withdraws where withdraw_uuid = :id for update")
+    fun lockByWithdrawUuid(id: String): Mono<WithdrawModel>
+
     @Query(
         """
     select 
