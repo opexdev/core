@@ -66,7 +66,7 @@ Behavior: `addressType` is a server-provided string. Clients should use the valu
             ),
             ApiResponse(
                 responseCode = "401",
-                description = "Unauthorized. Bearer token is missing, invalid, or expired. No response body.",
+                description = "Unauthorized. Bearer token is missing, invalid, or expired. Error body: code 1003, or 5025 when the token is outdated.",
                 content = [Content()]
             )
         ]
@@ -98,7 +98,7 @@ Security: Bearer user-token is required.""",
             ),
             ApiResponse(
                 responseCode = "401",
-                description = "Unauthorized. Bearer token is missing, invalid, or expired. No response body.",
+                description = "Unauthorized. Bearer token is missing, invalid, or expired. Error body: code 1003, or 5025 when the token is outdated.",
                 content = [Content()]
             )
         ]
@@ -134,7 +134,7 @@ Security: Bearer user-token is required.""",
             ),
             ApiResponse(
                 responseCode = "401",
-                description = "Unauthorized. Bearer token is missing, invalid, or expired. No response body.",
+                description = "Unauthorized. Bearer token is missing, invalid, or expired. Error body: code 1003, or 5025 when the token is outdated.",
                 content = [Content()]
             )
         ]
@@ -188,7 +188,7 @@ Behavior: `addressType` is a server-provided string. Clients should use the valu
             ),
             ApiResponse(
                 responseCode = "401",
-                description = "Unauthorized. Bearer token is missing, invalid, or expired. No response body.",
+                description = "Unauthorized. Bearer token is missing, invalid, or expired. Error body: code 1003, or 5025 when the token is outdated.",
                 content = [Content()]
             )
         ]

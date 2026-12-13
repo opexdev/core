@@ -33,7 +33,7 @@ class ConfigAdminController(private val configProxy: ConfigProxy) {
     @Operation(
         summary = "Update app configuration",
         description = """PUT /opex/v1/admin/app/config.
-Security: Bearer admin-token required. Required authority: ROLE_admin.
+Security: Bearer admin-token required. Required authority: an admin permission, see SecurityConfig.
 
 Updates the application configuration including API methods and account types.""",
         security = [SecurityRequirement(name = "bearerAuth")],
@@ -47,8 +47,8 @@ Updates the application configuration including API methods and account types.""
                 description = "Successful response.",
                 content = [Content(mediaType = "application/json", schema = Schema(implementation = AppConfig::class))]
             ),
-            ApiResponse(responseCode = "401", description = "Unauthorized. No response body.", content = [Content()]),
-            ApiResponse(responseCode = "403", description = "Forbidden. No response body.", content = [Content()])
+            ApiResponse(responseCode = "401", description = "Unauthorized. Error body: code 1003, or 5025 when the token is outdated.", content = [Content()]),
+            ApiResponse(responseCode = "403", description = "Forbidden. Error body: code 5027.", content = [Content()])
         ]
     )
     suspend fun updateAppConfig(
@@ -63,7 +63,7 @@ Updates the application configuration including API methods and account types.""
     @Operation(
         summary = "Update web config",
         description = """PUT /opex/v1/admin/web/config.
-Security: Bearer admin-token required. Required authority: ROLE_admin.
+Security: Bearer admin-token required. Required authority: an admin permission, see SecurityConfig.
 
 Allowed values:
 - defaultLanguage/supportedLanguages: EN, FA, AR, UZ.
@@ -83,8 +83,8 @@ Allowed values:
                 description = "Successful response.",
                 content = [Content(mediaType = "application/json", schema = Schema(implementation = WebConfig::class))]
             ),
-            ApiResponse(responseCode = "401", description = "Unauthorized. No response body.", content = [Content()]),
-            ApiResponse(responseCode = "403", description = "Forbidden. No response body.", content = [Content()])
+            ApiResponse(responseCode = "401", description = "Unauthorized. Error body: code 1003, or 5025 when the token is outdated.", content = [Content()]),
+            ApiResponse(responseCode = "403", description = "Forbidden. Error body: code 5027.", content = [Content()])
         ]
     )
     suspend fun updateWebConfig(

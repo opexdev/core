@@ -26,7 +26,7 @@ public class UserLevelAdminController(private val configProxy: ConfigProxy) {
     @Operation(
         summary = "Update user level config",
         description = """PUT /opex/v1/admin/user-level/config.
-Security: Bearer admin-token required. Required authority: ROLE_admin.""",
+Security: Bearer admin-token required. Required authority: an admin permission, see SecurityConfig.""",
         security = [SecurityRequirement(name = "bearerAuth")],
         requestBody = io.swagger.v3.oas.annotations.parameters.RequestBody(
             required = true,
@@ -44,8 +44,8 @@ Security: Bearer admin-token required. Required authority: ROLE_admin.""",
                     schema = Schema(implementation = UserLevelConfig::class)
                 )]
             ),
-            ApiResponse(responseCode = "401", description = "Unauthorized. No response body.", content = [Content()]),
-            ApiResponse(responseCode = "403", description = "Forbidden. No response body.", content = [Content()])
+            ApiResponse(responseCode = "401", description = "Unauthorized. Error body: code 1003, or 5025 when the token is outdated.", content = [Content()]),
+            ApiResponse(responseCode = "403", description = "Forbidden. Error body: code 5027.", content = [Content()])
         ]
     )
     suspend fun updateUserLevelConfig(
@@ -60,7 +60,7 @@ Security: Bearer admin-token required. Required authority: ROLE_admin.""",
     @Operation(
         summary = "Delete user level config",
         description = """DELETE /opex/v1/admin/user-level/config/{userLevel}/{language}.
-Security: Bearer admin-token required. Required authority: ROLE_admin.
+Security: Bearer admin-token required. Required authority: an admin permission, see SecurityConfig.
 
 Allowed values:
 - language: EN, FA, AR, UZ.""",
@@ -71,8 +71,8 @@ Allowed values:
                 description = "Successful response. No response body.",
                 content = [Content()]
             ),
-            ApiResponse(responseCode = "401", description = "Unauthorized. No response body.", content = [Content()]),
-            ApiResponse(responseCode = "403", description = "Forbidden. No response body.", content = [Content()])
+            ApiResponse(responseCode = "401", description = "Unauthorized. Error body: code 1003, or 5025 when the token is outdated.", content = [Content()]),
+            ApiResponse(responseCode = "403", description = "Forbidden. Error body: code 5027.", content = [Content()])
         ]
     )
     suspend fun deleteUserLevelConfig(

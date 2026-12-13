@@ -1,6 +1,7 @@
 package co.nilin.opex.api.app.security
 
 import co.nilin.opex.api.app.proxy.AuthProxy
+import co.nilin.opex.common.security.TokenVersionStore
 import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.stereotype.Service
@@ -9,6 +10,7 @@ import java.time.Instant
 @Service
 class ClientCredentialsTokenService(
     private val authProxy: AuthProxy,
+    private val tokenVersionStore: TokenVersionStore,
     @Value("\${app.auth.api-key-client.id}")
     private val clientId: String,
     @Value("\${app.auth.api-key-client.secret}")
@@ -40,10 +42,13 @@ class ClientCredentialsTokenService(
     suspend fun exchangeToUserToken(requestedSubjectUserId: String, audience: String? = null): String {
         val now = Instant.now().toEpochMilli()
         val cached = subjectCache[requestedSubjectUserId]
-        if (cached != null && cached.expiresAtMillis - 30_000 > now) return cached.token
+        if (cached != null && cached.expiresAtMillis - 30_000 > now && !tokenVersionStore.isStale(cached.token))
+            return cached.token
 
         val subjectToken = getBearerToken()
-        val exchanged = authProxy.exchangeToUser(clientId, clientSecret, subjectToken, requestedSubjectUserId, audience)
+        val exchanged = tokenVersionStore.issueFresh({ it.access_token }) {
+            authProxy.exchangeToUser(clientId, clientSecret, subjectToken, requestedSubjectUserId, audience)
+        }
         val token = exchanged.access_token
         val expiresAt = now + (exchanged.expires_in * 1000L)
         subjectCache[requestedSubjectUserId] = CachedToken(token, expiresAt)

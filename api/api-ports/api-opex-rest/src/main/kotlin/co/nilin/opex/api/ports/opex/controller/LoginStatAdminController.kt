@@ -32,7 +32,7 @@ class LoginStatAdminController(
     @Operation(
         summary = "Daily login counts",
         description = """GET /opex/v1/admin/stats/daily-logins.
-Security: Bearer admin-token required. Required authority: ROLE_admin.
+Security: Bearer admin-token required. Required authority: an admin permission, see SecurityConfig.
 Validation: `from` and `to` are epoch millis, both inclusive.
 Behavior: One entry per day that had at least one login, oldest first. `userCount` counts people, not sessions and not devices: a user who logged in from a phone and a laptop on the same day counts once.
 What a login means: a login creates a session row keyed by the identity provider's session state. A token refresh reuses that key and only moves the expiry, so a session is dated by the moment the user actually logged in and a refresh never counts as a new login.
@@ -49,12 +49,12 @@ Days with no login are absent from the response rather than present with a zero.
             ),
             ApiResponse(
                 responseCode = "401",
-                description = "Unauthorized. Bearer token is missing, invalid, or expired. No response body.",
+                description = "Unauthorized. Bearer token is missing, invalid, or expired. Error body: code 1003, or 5025 when the token is outdated.",
                 content = [Content()]
             ),
             ApiResponse(
                 responseCode = "403",
-                description = "Forbidden. Required authority is missing: ROLE_admin. No response body.",
+                description = "Forbidden. Required admin permission is missing. Error body: code 5027.",
                 content = [Content()]
             )
         ]
@@ -78,7 +78,7 @@ Days with no login are absent from the response rather than present with a zero.
     @Operation(
         summary = "Active user count",
         description = """GET /opex/v1/admin/stats/active-users.
-Security: Bearer admin-token required. Required authority: ROLE_admin.
+Security: Bearer admin-token required. Required authority: an admin permission, see SecurityConfig.
 Validation: `from` and `to` are epoch millis, both inclusive. `to` must not be before `from`.
 Behavior: One number, `userCount`, counting distinct people who used the system in the window. Unlike daily-logins this includes people who did not log in during the window but arrived with a session they already had, so it answers "how many people actually showed up".
 How it is measured: the auth gateway emits a login event on token refresh as well as on login, and each event rewrites the user's last-activity timestamp. An active client refreshes within the access token lifespan, so a user browsing the site keeps that timestamp moving.
@@ -95,12 +95,12 @@ Accuracy: `exact` is true only while the window still reaches the present moment
             ),
             ApiResponse(
                 responseCode = "401",
-                description = "Unauthorized. Bearer token is missing, invalid, or expired. No response body.",
+                description = "Unauthorized. Bearer token is missing, invalid, or expired. Error body: code 1003, or 5025 when the token is outdated.",
                 content = [Content()]
             ),
             ApiResponse(
                 responseCode = "403",
-                description = "Forbidden. Required authority is missing: ROLE_admin. No response body.",
+                description = "Forbidden. Required admin permission is missing. Error body: code 5027.",
                 content = [Content()]
             )
         ]

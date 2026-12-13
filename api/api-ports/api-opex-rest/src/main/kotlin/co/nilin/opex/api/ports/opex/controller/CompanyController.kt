@@ -37,7 +37,7 @@ Behavior: Returns the company the caller is a representative of. Only legal-pers
             ),
             ApiResponse(
                 responseCode = "401",
-                description = "Unauthorized. Bearer token is missing, invalid, or expired. No response body.",
+                description = "Unauthorized. Bearer token is missing, invalid, or expired. Error body: code 1003, or 5025 when the token is outdated.",
                 content = [Content()]
             ),
             ApiResponse(responseCode = "404", description = "Caller does not represent a company.", content = [Content()])

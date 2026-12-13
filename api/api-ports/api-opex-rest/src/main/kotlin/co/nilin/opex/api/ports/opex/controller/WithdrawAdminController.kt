@@ -27,7 +27,7 @@ class WithdrawAdminController(
     @Operation(
         summary = "Withdraw manually",
         description = """POST /opex/v1/admin/withdraw/manually/{amount}_{symbol}/{sourceUuid}.
-Security: Bearer admin-token required. Required authority: ROLE_admin.
+Security: Bearer admin-token required. Required authority: an admin permission, see SecurityConfig.
 Allowed values:
 - withdraw status: REQUESTED, CREATED, ACCEPTED, CANCELED, REJECTED, DONE.
 - withdrawType:  ON_CHAIN, OFF_CHAIN.
@@ -36,8 +36,8 @@ Allowed values:
         security = [SecurityRequirement(name = "bearerAuth")],
         responses = [
             ApiResponse(responseCode = "200", description = "Successful response.", content = [Content(mediaType = "application/json", schema = Schema(implementation = TransferResult::class))]),
-            ApiResponse(responseCode = "401", description = "Unauthorized. Bearer token is missing, invalid, or expired. No response body.", content = [Content()]),
-            ApiResponse(responseCode = "403", description = "Forbidden. Required authority is missing: ROLE_admin. No response body.", content = [Content()])
+            ApiResponse(responseCode = "401", description = "Unauthorized. Bearer token is missing, invalid, or expired. Error body: code 1003, or 5025 when the token is outdated.", content = [Content()]),
+            ApiResponse(responseCode = "403", description = "Forbidden. Required admin permission is missing. Error body: code 5027.", content = [Content()])
         ]
     )
     suspend fun withdrawManually(
@@ -60,11 +60,33 @@ Allowed values:
         )
     }
 
+    @PostMapping("/impersonate")
+    @Operation(
+        summary = "Request withdraw on behalf of a user",
+        description = """POST /opex/v1/admin/withdraw/impersonate.
+Security: Bearer admin-token required. Required authority: admin_manual_withdraw:write.
+Behavior: Creates a withdraw for the given user. It is booked with the IMPERSONATED_WITHDRAW transfer category and shown in the user's transaction history as a normal WITHDRAW once done. No user OTP is needed, the fee is set by the admin instead of the gateway, and withdraw limits (user level, wallet, gateway min/max) are not checked. The withdraw is created with status CREATED and continues with accept, done or reject.
+Validation: amount > 0 and 0 <= fee < amount. The fee is deducted from the amount. The gateway must be active and the user must have enough balance.""",
+        security = [SecurityRequirement(name = "bearerAuth")],
+        responses = [
+            ApiResponse(responseCode = "200", description = "Successful response.", content = [Content(mediaType = "application/json", schema = Schema(implementation = WithdrawActionResult::class))]),
+            ApiResponse(responseCode = "401", description = "Unauthorized. Bearer token is missing, invalid, or expired. Error body: code 1003, or 5025 when the token is outdated.", content = [Content()]),
+            ApiResponse(responseCode = "403", description = "Forbidden. Required admin permission is missing. Error body: code 5027.", content = [Content()])
+        ]
+    )
+    suspend fun impersonateWithdraw(
+        @Parameter(hidden = true)
+        @CurrentSecurityContext securityContext: SecurityContext,
+        @RequestBody request: ImpersonateWithdrawRequest
+    ): WithdrawActionResult {
+        return walletProxy.impersonateWithdraw(securityContext.jwtAuthentication().tokenValue(), request)
+    }
+
     @PostMapping("/{withdrawUuid}/accept")
     @Operation(
         summary = "Start the process of the withdraw",
         description = """POST /opex/v1/admin/withdraw/{withdrawUuid}/accept.
-Security: Bearer admin-token required. Required authority: ROLE_admin.
+Security: Bearer admin-token required. Required authority: an admin permission, see SecurityConfig.
 Allowed values:
 - withdraw status: REQUESTED, CREATED, ACCEPTED, CANCELED, REJECTED, DONE.
 - withdrawType:  ON_CHAIN, OFF_CHAIN.
@@ -73,8 +95,8 @@ Allowed values:
         security = [SecurityRequirement(name = "bearerAuth")],
         responses = [
             ApiResponse(responseCode = "200", description = "Successful response.", content = [Content(mediaType = "application/json", schema = Schema(implementation = WithdrawActionResult::class))]),
-            ApiResponse(responseCode = "401", description = "Unauthorized. Bearer token is missing, invalid, or expired. No response body.", content = [Content()]),
-            ApiResponse(responseCode = "403", description = "Forbidden. Required authority is missing: ROLE_admin. No response body.", content = [Content()])
+            ApiResponse(responseCode = "401", description = "Unauthorized. Bearer token is missing, invalid, or expired. Error body: code 1003, or 5025 when the token is outdated.", content = [Content()]),
+            ApiResponse(responseCode = "403", description = "Forbidden. Required admin permission is missing. Error body: code 5027.", content = [Content()])
         ]
     )
     suspend fun acceptWithdraw(
@@ -90,7 +112,7 @@ Allowed values:
     @Operation(
         summary = "Done withdraw",
         description = """POST /opex/v1/admin/withdraw/{withdrawUuid}/done.
-Security: Bearer admin-token required. Required authority: ROLE_admin.
+Security: Bearer admin-token required. Required authority: an admin permission, see SecurityConfig.
 Allowed values:
 - withdraw status: REQUESTED, CREATED, ACCEPTED, CANCELED, REJECTED, DONE.
 - withdrawType:  ON_CHAIN, OFF_CHAIN.
@@ -99,8 +121,8 @@ Allowed values:
         security = [SecurityRequirement(name = "bearerAuth")],
         responses = [
             ApiResponse(responseCode = "200", description = "Successful response.", content = [Content(mediaType = "application/json", schema = Schema(implementation = WithdrawActionResult::class))]),
-            ApiResponse(responseCode = "401", description = "Unauthorized. Bearer token is missing, invalid, or expired. No response body.", content = [Content()]),
-            ApiResponse(responseCode = "403", description = "Forbidden. Required authority is missing: ROLE_admin. No response body.", content = [Content()])
+            ApiResponse(responseCode = "401", description = "Unauthorized. Bearer token is missing, invalid, or expired. Error body: code 1003, or 5025 when the token is outdated.", content = [Content()]),
+            ApiResponse(responseCode = "403", description = "Forbidden. Required admin permission is missing. Error body: code 5027.", content = [Content()])
         ]
     )
     suspend fun doneWithdraw(
@@ -118,7 +140,7 @@ Allowed values:
         summary = "Reject withdraw",
         description = """POST /opex/v1/admin/withdraw/{withdrawUuid}/reject.
 Validation: Request body contains the rejection reason/details required by schema.
-Security: Bearer admin-token required. Required authority: ROLE_admin.
+Security: Bearer admin-token required. Required authority: an admin permission, see SecurityConfig.
 Allowed values:
 - withdraw status: REQUESTED, CREATED, ACCEPTED, CANCELED, REJECTED, DONE.
 - withdrawType: CARD_TO_CARD, SHEBA, ON_CHAIN, OFF_CHAIN.
@@ -127,8 +149,8 @@ Allowed values:
         security = [SecurityRequirement(name = "bearerAuth")],
         responses = [
             ApiResponse(responseCode = "200", description = "Successful response.", content = [Content(mediaType = "application/json", schema = Schema(implementation = WithdrawActionResult::class))]),
-            ApiResponse(responseCode = "401", description = "Unauthorized. Bearer token is missing, invalid, or expired. No response body.", content = [Content()]),
-            ApiResponse(responseCode = "403", description = "Forbidden. Required authority is missing: ROLE_admin. No response body.", content = [Content()])
+            ApiResponse(responseCode = "401", description = "Unauthorized. Bearer token is missing, invalid, or expired. Error body: code 1003, or 5025 when the token is outdated.", content = [Content()]),
+            ApiResponse(responseCode = "403", description = "Forbidden. Required admin permission is missing. Error body: code 5027.", content = [Content()])
         ]
     )
     suspend fun rejectWithdraw(

@@ -13,7 +13,6 @@ import co.nilin.opex.profile.core.data.profile.BankAccountApprovalRequest
 import co.nilin.opex.profile.core.data.profile.BankAccountStatus
 import co.nilin.opex.profile.core.data.profile.NationalityType
 import co.nilin.opex.profile.core.data.profile.PersonType
-import co.nilin.opex.profile.core.data.kyc.KycLevel
 import co.nilin.opex.profile.core.spi.BankAccountApprovalRequestPersister
 import co.nilin.opex.profile.core.spi.BankAccountPersister
 import co.nilin.opex.profile.core.spi.InquiryProxy
@@ -72,7 +71,8 @@ class BankAccountManagement(
 
         val bankAccount = BankAccount(
             uuid = uuid,
-            name = request.name,
+            title = request.title,
+            ownerName = verified.ownerName,
             cardNumber = request.cardNumber,
             iban = verified.iban ?: request.iban,
             accountNumber = verified.accountNumber,
@@ -85,13 +85,6 @@ class BankAccountManagement(
         val saved = bankAccountPersister.save(bankAccount)
         if (verified.needsReview) saveApprovalRequest(saved)
         return saved.toBankAccountResponse()
-    }
-
-    suspend fun ensureBankAccountWriteAccess(uuid: String, hasBankAccountWritePermission: Boolean) {
-        if (hasBankAccountWritePermission) return
-        val kycLevel = profilePersister.getProfile(uuid).kycLevel
-        if (kycLevel == KycLevel.LEVEL_2 || kycLevel == KycLevel.LEVEL_3) return
-        throw OpexError.Forbidden.exception("Bank account operation is not allowed for current user level")
     }
 
     private suspend fun saveApprovalRequest(bankAccount: BankAccount) {
@@ -132,7 +125,8 @@ class BankAccountManagement(
         val saved = bankAccountPersister.save(
             BankAccount(
                 uuid = uuid,
-                name = request.name,
+                title = request.title,
+                ownerName = request.ownerName,
                 cardNumber = request.cardNumber,
                 iban = request.iban,
                 accountNumber = request.accountNumber,
@@ -169,6 +163,7 @@ class BankAccountManagement(
         val iban: String? = null,
         val accountNumber: String? = null,
         val bank: String? = null,
+        val ownerName: String? = null,
         val needsReview: Boolean = false
     ) {
         companion object {
@@ -184,12 +179,12 @@ class BankAccountManagement(
         return try {
             if (!request.cardNumber.isNullOrBlank()) {
                 verifyCardOwnership(request.cardNumber, nationalCode, birthDate)
-                val ibanInfo = getIbanInfoByCardNumber(request.cardNumber)
-                VerificationResult(ibanInfo.iban, ibanInfo.depositNumber, ibanInfo.bank)
+                val (ibanInfo, ownerName) = getIbanInfoByCardNumber(request.cardNumber)
+                VerificationResult(ibanInfo.iban, ibanInfo.depositNumber, ibanInfo.bank, ownerName)
             } else {
                 verifyIbanOwnership(request.iban!!, nationalCode, birthDate)
-                val ibanInfo = getIbanInfoByIban(request.iban)
-                VerificationResult(request.iban, ibanInfo.depositNumber, ibanInfo.bank)
+                val (ibanInfo, ownerName) = getIbanInfoByIban(request.iban)
+                VerificationResult(request.iban, ibanInfo.depositNumber, ibanInfo.bank, ownerName)
             }
         } catch (e: InquiryUnavailableException) {
             // The only reviewable outcome. Everything the provider actually answered — a mismatch,
@@ -253,20 +248,22 @@ class BankAccountManagement(
         if (ownershipResponse.matched == false) throw OpexError.IbanOwnershipMismatch.exception()
     }
 
-    private suspend fun getIbanInfoByCardNumber(cardNumber: String): IbanInfo {
+    private suspend fun getIbanInfoByCardNumber(cardNumber: String): Pair<IbanInfo, String?> {
         val ibanInfoResponse = callInquiry {
             inquiryProxy.getIbanInfoByCardNumber(cardNumber)
         }
         if (ibanInfoResponse.isError()) handleCardIbanInfoError(ibanInfoResponse.code)
-        return ibanInfoResponse.ibanInfo ?: throw OpexError.CardIbanInfoInquiryError.exception()
+        val ibanInfo = ibanInfoResponse.ibanInfo ?: throw OpexError.CardIbanInfoInquiryError.exception()
+        return ibanInfo to ibanInfoResponse.ownerName()
     }
 
-    private suspend fun getIbanInfoByIban(iban: String): IbanInfo {
+    private suspend fun getIbanInfoByIban(iban: String): Pair<IbanInfo, String?> {
         val ibanInfoResponse = callInquiry {
             inquiryProxy.getIbanInfoByIban(iban)
         }
         if (ibanInfoResponse.isError()) handleIbanInfoError(ibanInfoResponse.code)
-        return ibanInfoResponse.ibanInfo ?: throw OpexError.IbanInfoInquiryError.exception()
+        val ibanInfo = ibanInfoResponse.ibanInfo ?: throw OpexError.IbanInfoInquiryError.exception()
+        return ibanInfo to ibanInfoResponse.ownerName()
     }
 
     private suspend fun validateBankAccountOwnership(

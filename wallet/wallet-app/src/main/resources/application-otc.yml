@@ -102,6 +102,8 @@ app:
     url: ${OTP_URL:http://opex-otp:8080/v1}
   profile:
     url: ${PROFILE_URL:http://profile:8080}
+  auth-gateway:
+    url: ${AUTH_GATEWAY_URL:http://auth-gateway:8080}
   storage:
     url: ${STORAGE_URL:http://storage:8080}
   reserved-transfer:

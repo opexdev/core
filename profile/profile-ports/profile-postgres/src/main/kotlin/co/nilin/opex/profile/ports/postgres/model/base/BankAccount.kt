@@ -5,7 +5,8 @@ import java.time.LocalDateTime
 
 open class BankAccount {
     lateinit var uuid: String
-    var name: String? = null
+    var title: String? = null
+    var ownerName: String? = null
     var cardNumber: String? = null
     var iban: String? = null
     var accountNumber: String? = null

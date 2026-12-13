@@ -63,7 +63,7 @@ Allowed values:
                 description = "Successful response.",
                 content = [Content(mediaType = "application/json", schema = Schema(implementation = WebConfig::class))]
             ),
-            ApiResponse(responseCode = "401", description = "Unauthorized. No response body.", content = [Content()])
+            ApiResponse(responseCode = "401", description = "Unauthorized. Error body: code 1003, or 5025 when the token is outdated.", content = [Content()])
         ]
     )
     suspend fun getWebConfig(): WebConfig {
@@ -90,7 +90,7 @@ Allowed values:
                     schema = Schema(implementation = UserWebConfig::class)
                 )]
             ),
-            ApiResponse(responseCode = "401", description = "Unauthorized. No response body.", content = [Content()])
+            ApiResponse(responseCode = "401", description = "Unauthorized. Error body: code 1003, or 5025 when the token is outdated.", content = [Content()])
         ]
     )
     suspend fun getUserConfig(
@@ -127,7 +127,7 @@ Allowed values:
                     schema = Schema(implementation = UserWebConfig::class)
                 )]
             ),
-            ApiResponse(responseCode = "401", description = "Unauthorized. No response body.", content = [Content()])
+            ApiResponse(responseCode = "401", description = "Unauthorized. Error body: code 1003, or 5025 when the token is outdated.", content = [Content()])
         ]
     )
     suspend fun updateConfig(
@@ -154,7 +154,7 @@ Security: Bearer user-token required. Requires authenticated user JWT.
                     array = ArraySchema(schema = Schema(type = "string"))
                 )]
             ),
-            ApiResponse(responseCode = "401", description = "Unauthorized. No response body.", content = [Content()])
+            ApiResponse(responseCode = "401", description = "Unauthorized. Error body: code 1003, or 5025 when the token is outdated.", content = [Content()])
         ]
     )
     suspend fun getUserFavoritePair(
@@ -180,7 +180,7 @@ Security: Bearer user-token required. Requires authenticated user JWT.
                     array = ArraySchema(schema = Schema(type = "string"))
                 )]
             ),
-            ApiResponse(responseCode = "401", description = "Unauthorized. No response body.", content = [Content()])
+            ApiResponse(responseCode = "401", description = "Unauthorized. Error body: code 1003, or 5025 when the token is outdated.", content = [Content()])
         ]
     )
     suspend fun addUserFavoritePair(
@@ -208,7 +208,7 @@ Security: Bearer user-token required. Requires authenticated user JWT.
                     array = ArraySchema(schema = Schema(type = "string"))
                 )]
             ),
-            ApiResponse(responseCode = "401", description = "Unauthorized. No response body.", content = [Content()])
+            ApiResponse(responseCode = "401", description = "Unauthorized. Error body: code 1003, or 5025 when the token is outdated.", content = [Content()])
         ]
     )
     suspend fun removeUserFavoritePair(

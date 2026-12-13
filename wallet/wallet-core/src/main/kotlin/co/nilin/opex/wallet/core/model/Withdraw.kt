@@ -30,6 +30,7 @@ data class Withdraw(
     var transferMethod: TransferMethod? = null,
     val otpRequired: Int? = null,
     val gatewayUuid: String? = null,
+    val impersonated: Boolean = false,
 ) {
 
     fun canBeAccepted(): Boolean {

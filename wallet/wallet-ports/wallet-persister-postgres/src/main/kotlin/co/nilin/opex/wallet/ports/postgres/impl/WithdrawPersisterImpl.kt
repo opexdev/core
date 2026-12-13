@@ -47,6 +47,7 @@ class WithdrawPersisterImpl(private val withdrawRepository: WithdrawRepository) 
                 withdraw.lastUpdateDate,
                 withdraw.transferMethod,
                 withdraw.otpRequired,
+                withdraw.impersonated,
                 gatewayUuid = withdraw.gatewayUuid
             )
         ).awaitFirst().asWithdraw()
@@ -228,7 +229,8 @@ class WithdrawPersisterImpl(private val withdrawRepository: WithdrawRepository) 
             lastUpdateDate,
             transferMethod,
             otpRequired,
-            gatewayUuid = gatewayUuid
+            impersonated,
+            gatewayUuid
         )
     }
 

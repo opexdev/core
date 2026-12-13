@@ -41,7 +41,7 @@ Response: A temporary `token` and the OTP `receiver`. The client must send this 
                 description = "Successful response.",
                 content = [Content(mediaType = "application/json", schema = Schema(implementation = ChangePasswordResponse::class))]
             ),
-            ApiResponse(responseCode = "401", description = "Unauthorized. Bearer token is missing, invalid, or expired. No response body.", content = [Content()])
+            ApiResponse(responseCode = "401", description = "Unauthorized. Bearer token is missing, invalid, or expired. Error body: code 1003, or 5025 when the token is outdated.", content = [Content()])
         ]
     )
     suspend fun requestChangePassword(
@@ -68,7 +68,7 @@ Behavior: Resends the OTP for an in-progress password change.""",
                 description = "Successful response.",
                 content = [Content(mediaType = "application/json", schema = Schema(implementation = ResendOtpResponse::class))]
             ),
-            ApiResponse(responseCode = "401", description = "Unauthorized. Bearer token is missing, invalid, or expired. No response body.", content = [Content()])
+            ApiResponse(responseCode = "401", description = "Unauthorized. Bearer token is missing, invalid, or expired. Error body: code 1003, or 5025 when the token is outdated.", content = [Content()])
         ]
     )
     suspend fun resendChangePasswordOtp(
@@ -91,7 +91,7 @@ Behavior: Verifies the OTP and changes the user's password in Keycloak.""",
         security = [SecurityRequirement(name = "bearerAuth")],
         responses = [
             ApiResponse(responseCode = "200", description = "Password changed successfully."),
-            ApiResponse(responseCode = "401", description = "Unauthorized. Bearer token is missing, invalid, or expired. No response body.", content = [Content()])
+            ApiResponse(responseCode = "401", description = "Unauthorized. Bearer token is missing, invalid, or expired. Error body: code 1003, or 5025 when the token is outdated.", content = [Content()])
         ]
     )
     suspend fun confirmChangePassword(

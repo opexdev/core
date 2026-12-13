@@ -44,7 +44,7 @@ class OrderController(
         description = """
 Security:
 - Bearer user-token is required.
-- Required permission: PERM_order:write.
+- Required permission: PERM_order:create.
 
 Validation:
 - symbol, side, and type are required.
@@ -80,12 +80,12 @@ Response body:
             ),
             ApiResponse(
                 responseCode = "401",
-                description = "Unauthorized. No response body.",
+                description = "Unauthorized. Error body: code 1003, or 5025 when the token is outdated.",
                 content = [Content()]
             ),
             ApiResponse(
                 responseCode = "403",
-                description = "Forbidden. No response body.",
+                description = "Forbidden. Error body: code 5027.",
                 content = [Content()]
             )
         ]
@@ -187,7 +187,7 @@ Response body:
         description = """
 Security:
 - Bearer user-token is required.
-- Required permission: PERM_order:write.
+- Required permission: PERM_order:create.
 
 Validation:
 - symbol is required.
@@ -214,12 +214,12 @@ Response body:
             ),
             ApiResponse(
                 responseCode = "401",
-                description = "Unauthorized. No response body.",
+                description = "Unauthorized. Error body: code 1003, or 5025 when the token is outdated.",
                 content = [Content()]
             ),
             ApiResponse(
                 responseCode = "403",
-                description = "Forbidden. No response body.",
+                description = "Forbidden. Error body: code 5027.",
                 content = [Content()]
             )
         ]
@@ -317,7 +317,7 @@ Response body:
             ),
             ApiResponse(
                 responseCode = "401",
-                description = "Unauthorized. No response body.",
+                description = "Unauthorized. Error body: code 1003, or 5025 when the token is outdated.",
                 content = [Content()]
             )
         ]
@@ -388,7 +388,7 @@ Response body:
             ),
             ApiResponse(
                 responseCode = "401",
-                description = "Unauthorized. No response body.",
+                description = "Unauthorized. Error body: code 1003, or 5025 when the token is outdated.",
                 content = [Content()]
             )
         ]

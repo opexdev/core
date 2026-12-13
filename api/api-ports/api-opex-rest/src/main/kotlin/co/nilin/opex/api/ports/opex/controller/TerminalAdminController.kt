@@ -28,7 +28,7 @@ class TerminalAdminController(
     @Operation(
         summary = "Register terminal",
         description = """POST /opex/v1/admin/terminal.
-Security: Bearer admin-token required. Required authority: ROLE_admin.
+Security: Bearer admin-token required. Required authority: an admin permission, see SecurityConfig.
 """,
         security = [SecurityRequirement(name = "bearerAuth")],
         responses = [
@@ -42,12 +42,12 @@ Security: Bearer admin-token required. Required authority: ROLE_admin.
             ),
             ApiResponse(
                 responseCode = "401",
-                description = "Unauthorized. Bearer token is missing, invalid, or expired. No response body.",
+                description = "Unauthorized. Bearer token is missing, invalid, or expired. Error body: code 1003, or 5025 when the token is outdated.",
                 content = [Content()]
             ),
             ApiResponse(
                 responseCode = "403",
-                description = "Forbidden. Required authority is missing: ROLE_admin. No response body.",
+                description = "Forbidden. Required admin permission is missing. Error body: code 5027.",
                 content = [Content()]
             )
         ]
@@ -64,7 +64,7 @@ Security: Bearer admin-token required. Required authority: ROLE_admin.
     @Operation(
         summary = "Update terminal",
         description = """PUT /opex/v1/admin/terminal/{terminalUuid}.
-Security: Bearer admin-token required. Required authority: ROLE_admin.
+Security: Bearer admin-token required. Required authority: an admin permission, see SecurityConfig.
 """,
         security = [SecurityRequirement(name = "bearerAuth")],
         responses = [
@@ -78,12 +78,12 @@ Security: Bearer admin-token required. Required authority: ROLE_admin.
             ),
             ApiResponse(
                 responseCode = "401",
-                description = "Unauthorized. Bearer token is missing, invalid, or expired. No response body.",
+                description = "Unauthorized. Bearer token is missing, invalid, or expired. Error body: code 1003, or 5025 when the token is outdated.",
                 content = [Content()]
             ),
             ApiResponse(
                 responseCode = "403",
-                description = "Forbidden. Required authority is missing: ROLE_admin. No response body.",
+                description = "Forbidden. Required admin permission is missing. Error body: code 5027.",
                 content = [Content()]
             )
         ]
@@ -102,19 +102,19 @@ Security: Bearer admin-token required. Required authority: ROLE_admin.
     @Operation(
         summary = "Delete terminal",
         description = """DELETE /opex/v1/admin/terminal/{terminalUuid}.
-Security: Bearer admin-token required. Required authority: ROLE_admin.
+Security: Bearer admin-token required. Required authority: an admin permission, see SecurityConfig.
 """,
         security = [SecurityRequirement(name = "bearerAuth")],
         responses = [
             ApiResponse(responseCode = "200", description = "No response body.", content = [Content()]),
             ApiResponse(
                 responseCode = "401",
-                description = "Unauthorized. Bearer token is missing, invalid, or expired. No response body.",
+                description = "Unauthorized. Bearer token is missing, invalid, or expired. Error body: code 1003, or 5025 when the token is outdated.",
                 content = [Content()]
             ),
             ApiResponse(
                 responseCode = "403",
-                description = "Forbidden. Required authority is missing: ROLE_admin. No response body.",
+                description = "Forbidden. Required admin permission is missing. Error body: code 5027.",
                 content = [Content()]
             )
         ]
@@ -132,7 +132,7 @@ Security: Bearer admin-token required. Required authority: ROLE_admin.
     @Operation(
         summary = "Get terminal",
         description = """GET /opex/v1/admin/terminal.
-Security: Bearer admin-token required. Required authority: ROLE_admin.
+Security: Bearer admin-token required. Required authority: an admin permission, see SecurityConfig.
 """,
         security = [SecurityRequirement(name = "bearerAuth")],
         responses = [
@@ -146,12 +146,12 @@ Security: Bearer admin-token required. Required authority: ROLE_admin.
             ),
             ApiResponse(
                 responseCode = "401",
-                description = "Unauthorized. Bearer token is missing, invalid, or expired. No response body.",
+                description = "Unauthorized. Bearer token is missing, invalid, or expired. Error body: code 1003, or 5025 when the token is outdated.",
                 content = [Content()]
             ),
             ApiResponse(
                 responseCode = "403",
-                description = "Forbidden. Required authority is missing: ROLE_admin. No response body.",
+                description = "Forbidden. Required admin permission is missing. Error body: code 5027.",
                 content = [Content()]
             )
         ]
@@ -167,7 +167,7 @@ Security: Bearer admin-token required. Required authority: ROLE_admin.
     @Operation(
         summary = "Get terminal",
         description = """GET /opex/v1/admin/terminal/{terminalUuid}.
-Security: Bearer admin-token required. Required authority: ROLE_admin.
+Security: Bearer admin-token required. Required authority: an admin permission, see SecurityConfig.
 """,
         security = [SecurityRequirement(name = "bearerAuth")],
         responses = [
@@ -181,12 +181,12 @@ Security: Bearer admin-token required. Required authority: ROLE_admin.
             ),
             ApiResponse(
                 responseCode = "401",
-                description = "Unauthorized. Bearer token is missing, invalid, or expired. No response body.",
+                description = "Unauthorized. Bearer token is missing, invalid, or expired. Error body: code 1003, or 5025 when the token is outdated.",
                 content = [Content()]
             ),
             ApiResponse(
                 responseCode = "403",
-                description = "Forbidden. Required authority is missing: ROLE_admin. No response body.",
+                description = "Forbidden. Required admin permission is missing. Error body: code 5027.",
                 content = [Content()]
             )
         ]
@@ -204,7 +204,7 @@ Security: Bearer admin-token required. Required authority: ROLE_admin.
     @Operation(
         summary = "Get gateway(s) which the terminal is assigned to",
         description = """GET /opex/v1/admin/terminal/{gatewayUuid}/gateway.
-Security: Bearer admin-token required. Required authority: ROLE_admin.
+Security: Bearer admin-token required. Required authority: an admin permission, see SecurityConfig.
 """,
         security = [SecurityRequirement(name = "bearerAuth")],
         responses = [
@@ -218,12 +218,12 @@ Security: Bearer admin-token required. Required authority: ROLE_admin.
             ),
             ApiResponse(
                 responseCode = "401",
-                description = "Unauthorized. Bearer token is missing, invalid, or expired. No response body.",
+                description = "Unauthorized. Bearer token is missing, invalid, or expired. Error body: code 1003, or 5025 when the token is outdated.",
                 content = [Content()]
             ),
             ApiResponse(
                 responseCode = "403",
-                description = "Forbidden. Required authority is missing: ROLE_admin. No response body.",
+                description = "Forbidden. Required admin permission is missing. Error body: code 5027.",
                 content = [Content()]
             )
         ]
@@ -242,7 +242,7 @@ Security: Bearer admin-token required. Required authority: ROLE_admin.
         summary = "Assign terminal to gateway",
         description = """POST /opex/v1/admin/terminal/gateway/{gatewayUuid}.
 Validation: Request body is a raw JSON array of terminal UUID strings.
-Security: Bearer admin-token required. Required authority: ROLE_admin.
+Security: Bearer admin-token required. Required authority: an admin permission, see SecurityConfig.
 
 """,
         security = [SecurityRequirement(name = "bearerAuth")],
@@ -250,12 +250,12 @@ Security: Bearer admin-token required. Required authority: ROLE_admin.
             ApiResponse(responseCode = "200", description = "No response body.", content = [Content()]),
             ApiResponse(
                 responseCode = "401",
-                description = "Unauthorized. Bearer token is missing, invalid, or expired. No response body.",
+                description = "Unauthorized. Bearer token is missing, invalid, or expired. Error body: code 1003, or 5025 when the token is outdated.",
                 content = [Content()]
             ),
             ApiResponse(
                 responseCode = "403",
-                description = "Forbidden. Required authority is missing: ROLE_admin. No response body.",
+                description = "Forbidden. Required admin permission is missing. Error body: code 5027.",
                 content = [Content()]
             )
         ]
@@ -279,19 +279,19 @@ Security: Bearer admin-token required. Required authority: ROLE_admin.
         summary = "Revoke terminal from gateway",
         description = """DELETE /opex/v1/admin/terminal/gateway/{gatewayUuid}.
 Validation: Request body is a raw JSON array of terminal UUID strings to revoke from the gateway.
-Security: Bearer admin-token required. Required authority: ROLE_admin.
+Security: Bearer admin-token required. Required authority: an admin permission, see SecurityConfig.
 """,
         security = [SecurityRequirement(name = "bearerAuth")],
         responses = [
             ApiResponse(responseCode = "200", description = "No response body.", content = [Content()]),
             ApiResponse(
                 responseCode = "401",
-                description = "Unauthorized. Bearer token is missing, invalid, or expired. No response body.",
+                description = "Unauthorized. Bearer token is missing, invalid, or expired. Error body: code 1003, or 5025 when the token is outdated.",
                 content = [Content()]
             ),
             ApiResponse(
                 responseCode = "403",
-                description = "Forbidden. Required authority is missing: ROLE_admin. No response body.",
+                description = "Forbidden. Required admin permission is missing. Error body: code 5027.",
                 content = [Content()]
             )
         ]

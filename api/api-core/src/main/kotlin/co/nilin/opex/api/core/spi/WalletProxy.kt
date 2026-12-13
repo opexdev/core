@@ -173,6 +173,7 @@ interface WalletProxy {
     suspend fun getSystemWalletsTotal(token: String): List<WalletTotal>
     suspend fun getUsersWalletsTotal(token: String): List<WalletTotal>
 
+    suspend fun impersonateWithdraw(token: String, request: ImpersonateWithdrawRequest): WithdrawActionResult
     suspend fun acceptWithdraw(token: String, withdrawUuid: String): WithdrawActionResult
     suspend fun doneWithdraw(token: String, withdrawUuid: String, request: WithdrawDoneRequest): WithdrawActionResult
     suspend fun rejectWithdraw(

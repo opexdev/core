@@ -1,6 +1,11 @@
 package co.nilin.opex.profile.app.config
 
+import co.nilin.opex.common.security.opexErrorResponses
+import co.nilin.opex.common.security.Permissions
+import co.nilin.opex.common.security.Permissions.Admin
+import co.nilin.opex.common.security.Permissions.User
 import co.nilin.opex.common.security.ReactiveCustomJwtConverter
+import co.nilin.opex.common.security.perm
 import co.nilin.opex.profile.app.utils.AudienceValidator
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.context.annotation.Bean
@@ -26,16 +31,36 @@ class SecurityConfig {
     fun springSecurityFilterChain(http: ServerHttpSecurity): SecurityWebFilterChain? {
         return http.csrf { it.disable() }
             .authorizeExchange() {
-                it.pathMatchers(HttpMethod.GET, "/admin/**").hasAnyAuthority("ROLE_monitoring", "ROLE_admin")
-                    .pathMatchers("/admin/profile/users/resolve").permitAll() // block in nginx
+                it.pathMatchers("/admin/profile/users/resolve").permitAll() // block in nginx
                     .pathMatchers(HttpMethod.GET,"/bank-account/owner").permitAll()// block in nginx
-                    .pathMatchers("/admin/**").hasAuthority("ROLE_admin")
+                    .pathMatchers(HttpMethod.POST, "/admin/profile/approval-requests").hasAuthority(perm(Admin.KYC_READ))
+                    .pathMatchers(HttpMethod.GET, "/admin/profile/approval-request/**").hasAuthority(perm(Admin.KYC_READ))
+                    .pathMatchers(HttpMethod.PUT, "/admin/profile/approval-request").hasAuthority(perm(Admin.KYC_APPROVE))
+                    .pathMatchers(HttpMethod.POST, "/admin/profile/natural-account/*/approve").hasAuthority(perm(Admin.KYC_APPROVE))
+                    .pathMatchers("/admin/profile/natural-account/**").hasAuthority(perm(Admin.USER_CREATE))
+                    .pathMatchers(HttpMethod.GET, "/admin/profile/limitation/**").hasAuthority(perm(Admin.USER_ACCESS_READ))
+                    .pathMatchers("/admin/profile/limitation/**").hasAuthority(perm(Admin.USER_ACCESS_WRITE))
+                    .pathMatchers(HttpMethod.GET, "/admin/profile/**").hasAuthority(perm(Admin.USER_READ))
+                    .pathMatchers(HttpMethod.POST, "/admin/profile").hasAuthority(perm(Admin.USER_READ))
+                    .pathMatchers("/admin/inquiry/**").hasAuthority(perm(Admin.INQUIRY_EXECUTE))
+                    .pathMatchers(HttpMethod.GET, "/admin/company/**").hasAuthority(perm(Admin.COMPANY_READ))
+                    .pathMatchers(HttpMethod.POST, "/admin/company/search", "/admin/company/legal-account/availability")
+                    .hasAuthority(perm(Admin.COMPANY_READ))
+                    .pathMatchers("/admin/company/**").hasAuthority(perm(Admin.COMPANY_WRITE))
+                    .pathMatchers(HttpMethod.GET, "/admin/bank-account/**").hasAuthority(perm(Admin.BANK_ACCOUNT_READ))
+                    .pathMatchers(HttpMethod.POST, "/admin/bank-account/approval-requests").hasAuthority(perm(Admin.BANK_ACCOUNT_READ))
+                    .pathMatchers(HttpMethod.PUT, "/admin/bank-account/approval-request").hasAuthority(perm(Admin.BANK_ACCOUNT_APPROVE))
+                    .pathMatchers("/admin/bank-account/**").hasAuthority(perm(Admin.BANK_ACCOUNT_WRITE))
+                    // admin endpoints without a mapping above are super-admin only
+                    .pathMatchers("/admin/**").hasAuthority(perm(Permissions.ALL))
                     .pathMatchers(HttpMethod.GET,"/bank-account").permitAll()
-                    .pathMatchers("/bank-account/**").authenticated()
+                    .pathMatchers(HttpMethod.GET, "/bank-account/**").authenticated()
+                    .pathMatchers("/bank-account/**").hasAuthority(perm(User.BANK_ACCOUNT_WRITE))
                     .pathMatchers("/actuator/**").permitAll()
                     .anyExchange().authenticated()
             }
             .oauth2ResourceServer { it.jwt { jwt -> jwt.jwtAuthenticationConverter(ReactiveCustomJwtConverter()) } }
+            .opexErrorResponses()
             .build()
     }
 

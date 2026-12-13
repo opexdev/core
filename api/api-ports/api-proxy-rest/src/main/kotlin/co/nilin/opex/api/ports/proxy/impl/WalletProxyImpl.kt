@@ -617,6 +617,21 @@ class WalletProxyImpl(@Qualifier("nlbWebClient") private val webClient: WebClien
         }
     }
 
+    override suspend fun impersonateWithdraw(
+        token: String,
+        request: ImpersonateWithdrawRequest
+    ): WithdrawActionResult {
+        return webClient.post()
+            .uri("$baseUrl/admin/withdraw/impersonate")
+            .accept(MediaType.APPLICATION_JSON)
+            .header(HttpHeaders.AUTHORIZATION, "Bearer $token")
+            .body(Mono.just(request))
+            .retrieve()
+            .onStatus({ t -> t.isError }, { it.createException() })
+            .bodyToMono<WithdrawActionResult>()
+            .awaitFirstOrElse { throw OpexError.BadRequest.exception() }
+    }
+
     override suspend fun acceptWithdraw(
         token: String,
         withdrawUuid: String

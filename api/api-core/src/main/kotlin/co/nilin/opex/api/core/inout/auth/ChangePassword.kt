@@ -7,7 +7,7 @@ data class ChangePasswordRequest(
 
 data class ChangePasswordResponse(
     val token: String,
-    val otp: RequiredOTP,
+    val otpReceiver: RequiredOTP,
     val otpCode: String?,
 )
 

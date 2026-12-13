@@ -46,7 +46,7 @@ class TransactionAdminController(
     @Operation(
         summary = "Get deposit transactions",
         description = """POST /opex/v1/admin/transactions/deposits.
-Security: Bearer admin-token required. Required authority: ROLE_monitoring or ROLE_admin.
+Security: Bearer admin-token required. Required authority: PERM_admin_transaction:read.
 Allowed values:
 - DepositStatus: PROCESSING, DONE, INVALID
 """,
@@ -62,12 +62,12 @@ Allowed values:
             ),
             ApiResponse(
                 responseCode = "401",
-                description = "Unauthorized. Bearer token is missing, invalid, or expired. No response body.",
+                description = "Unauthorized. Bearer token is missing, invalid, or expired. Error body: code 1003, or 5025 when the token is outdated.",
                 content = [Content()]
             ),
             ApiResponse(
                 responseCode = "403",
-                description = "Forbidden. Required authority is missing: ROLE_monitoring or ROLE_admin. No response body.",
+                description = "Forbidden. Required authority is missing: PERM_admin_transaction:read. Error body: code 5027.",
                 content = [Content()]
             )
         ]
@@ -87,7 +87,7 @@ Allowed values:
     @Operation(
         summary = "Get withdraw transactions",
         description = """POST /opex/v1/admin/transactions/withdraws.
-Security: Bearer admin-token required. Required authority: ROLE_monitoring or ROLE_admin.
+Security: Bearer admin-token required. Required authority: PERM_admin_transaction:read.
 """,
         security = [SecurityRequirement(name = "bearerAuth")],
         responses = [
@@ -101,12 +101,12 @@ Security: Bearer admin-token required. Required authority: ROLE_monitoring or RO
             ),
             ApiResponse(
                 responseCode = "401",
-                description = "Unauthorized. Bearer token is missing, invalid, or expired. No response body.",
+                description = "Unauthorized. Bearer token is missing, invalid, or expired. Error body: code 1003, or 5025 when the token is outdated.",
                 content = [Content()]
             ),
             ApiResponse(
                 responseCode = "403",
-                description = "Forbidden. Required authority is missing: ROLE_monitoring or ROLE_admin. No response body.",
+                description = "Forbidden. Required authority is missing: PERM_admin_transaction:read. Error body: code 5027.",
                 content = [Content()]
             )
         ]
@@ -126,7 +126,7 @@ Security: Bearer admin-token required. Required authority: ROLE_monitoring or RO
     @Operation(
         summary = "Get swap transactions",
         description = """POST /opex/v1/admin/transactions/swaps.
-Security: Bearer admin-token required. Required authority: ROLE_monitoring or ROLE_admin.
+Security: Bearer admin-token required. Required authority: PERM_admin_transaction:read.
 Allowed values:
 - ReservedStatus: Created, Expired, Committed,
 """,
@@ -142,12 +142,12 @@ Allowed values:
             ),
             ApiResponse(
                 responseCode = "401",
-                description = "Unauthorized. Bearer token is missing, invalid, or expired. No response body.",
+                description = "Unauthorized. Bearer token is missing, invalid, or expired. Error body: code 1003, or 5025 when the token is outdated.",
                 content = [Content()]
             ),
             ApiResponse(
                 responseCode = "403",
-                description = "Forbidden. Required authority is missing: ROLE_monitoring or ROLE_admin. No response body.",
+                description = "Forbidden. Required authority is missing: PERM_admin_transaction:read. Error body: code 5027.",
                 content = [Content()]
             )
         ]
@@ -169,7 +169,7 @@ Allowed values:
     @Operation(
         summary = "Get transaction history",
         description = """POST /opex/v1/admin/transactions/trades.
-Security: Bearer admin-token required. Required authority: ROLE_monitoring or ROLE_admin.
+Security: Bearer admin-token required. Required authority: PERM_admin_transaction:read.
 """,
         security = [SecurityRequirement(name = "bearerAuth")],
         responses = [
@@ -183,12 +183,12 @@ Security: Bearer admin-token required. Required authority: ROLE_monitoring or RO
             ),
             ApiResponse(
                 responseCode = "401",
-                description = "Unauthorized. Bearer token is missing, invalid, or expired. No response body.",
+                description = "Unauthorized. Bearer token is missing, invalid, or expired. Error body: code 1003, or 5025 when the token is outdated.",
                 content = [Content()]
             ),
             ApiResponse(
                 responseCode = "403",
-                description = "Forbidden. Required authority is missing: ROLE_monitoring or ROLE_admin. No response body.",
+                description = "Forbidden. Required authority is missing: PERM_admin_transaction:read. Error body: code 5027.",
                 content = [Content()]
             )
         ]
@@ -205,7 +205,7 @@ Security: Bearer admin-token required. Required authority: ROLE_monitoring or RO
     @Operation(
         summary = "Get trades transactions",
         description = """POST /opex/v1/admin/transactions/v2/trades.
-Security: Bearer admin-token required. Required authority: ROLE_monitoring or ROLE_admin.
+Security: Bearer admin-token required. Required authority: PERM_admin_transaction:read.
 """,
         security = [SecurityRequirement(name = "bearerAuth")],
         responses = [
@@ -219,12 +219,12 @@ Security: Bearer admin-token required. Required authority: ROLE_monitoring or RO
             ),
             ApiResponse(
                 responseCode = "401",
-                description = "Unauthorized. Bearer token is missing, invalid, or expired. No response body.",
+                description = "Unauthorized. Bearer token is missing, invalid, or expired. Error body: code 1003, or 5025 when the token is outdated.",
                 content = [Content()]
             ),
             ApiResponse(
                 responseCode = "403",
-                description = "Forbidden. Required authority is missing: ROLE_monitoring or ROLE_admin. No response body.",
+                description = "Forbidden. Required authority is missing: PERM_admin_transaction:read. Error body: code 5027.",
                 content = [Content()]
             )
         ]
@@ -251,7 +251,7 @@ Security: Bearer admin-token required. Required authority: ROLE_monitoring or RO
     @Operation(
         summary = "Get orders history",
         description = """POST /opex/v1/admin/transactions/v2/orders.
-Security: Bearer admin-token required. Required authority: ROLE_monitoring or ROLE_admin.
+Security: Bearer admin-token required. Required authority: PERM_admin_transaction:read.
 Allowed values:
 - OrderType: LIMIT_ORDER, MARKET_ORDER
 - OrderDirection:  ASK, BID
@@ -268,12 +268,12 @@ Allowed values:
             ),
             ApiResponse(
                 responseCode = "401",
-                description = "Unauthorized. Bearer token is missing, invalid, or expired. No response body.",
+                description = "Unauthorized. Bearer token is missing, invalid, or expired. Error body: code 1003, or 5025 when the token is outdated.",
                 content = [Content()]
             ),
             ApiResponse(
                 responseCode = "403",
-                description = "Forbidden. Required authority is missing: ROLE_monitoring or ROLE_admin. No response body.",
+                description = "Forbidden. Required authority is missing: PERM_admin_transaction:read. Error body: code 5027.",
                 content = [Content()]
             )
         ]

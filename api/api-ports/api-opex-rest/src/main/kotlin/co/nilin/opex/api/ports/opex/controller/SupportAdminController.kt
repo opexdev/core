@@ -42,7 +42,7 @@ class SupportAdminController(
     @Operation(
         summary = "List tickets",
         description = """GET /opex/v1/admin/support/tickets.
-Security: Bearer admin-token required. Required authority: ROLE_admin.
+Security: Bearer admin-token required. Required authority: an admin permission, see SecurityConfig.
 Behavior: Returns tickets across all users, optionally filtered by status, userId, ticketNumber, subjectCode, creation date and update date, paginated by offset/limit.
 Allowed values:
 - status: WAITING_FOR_ADMIN, WAITING_FOR_USER, CLOSED.""",
@@ -55,12 +55,12 @@ Allowed values:
             ),
             ApiResponse(
                 responseCode = "401",
-                description = "Unauthorized. Bearer token is missing, invalid, or expired. No response body.",
+                description = "Unauthorized. Bearer token is missing, invalid, or expired. Error body: code 1003, or 5025 when the token is outdated.",
                 content = [Content()]
             ),
             ApiResponse(
                 responseCode = "403",
-                description = "Forbidden. Required authority is missing: ROLE_admin. No response body.",
+                description = "Forbidden. Required admin permission is missing. Error body: code 5027.",
                 content = [Content()]
             )
         ]
@@ -110,7 +110,7 @@ Allowed values:
     @Operation(
         summary = "Get ticket",
         description = """GET /opex/v1/admin/support/tickets/{ticketNumber}.
-Security: Bearer admin-token required. Required authority: ROLE_admin.""",
+Security: Bearer admin-token required. Required authority: an admin permission, see SecurityConfig.""",
         security = [SecurityRequirement(name = "bearerAuth")],
         responses = [
             ApiResponse(
@@ -120,12 +120,12 @@ Security: Bearer admin-token required. Required authority: ROLE_admin.""",
             ),
             ApiResponse(
                 responseCode = "401",
-                description = "Unauthorized. Bearer token is missing, invalid, or expired. No response body.",
+                description = "Unauthorized. Bearer token is missing, invalid, or expired. Error body: code 1003, or 5025 when the token is outdated.",
                 content = [Content()]
             ),
             ApiResponse(
                 responseCode = "403",
-                description = "Forbidden. Required authority is missing: ROLE_admin. No response body.",
+                description = "Forbidden. Required admin permission is missing. Error body: code 5027.",
                 content = [Content()]
             )
         ]
@@ -149,7 +149,7 @@ Security: Bearer admin-token required. Required authority: ROLE_admin.""",
     @Operation(
         summary = "Add message",
         description = """POST /opex/v1/admin/support/tickets/{ticketNumber}/messages.
-Security: Bearer admin-token required. Required authority: ROLE_admin.
+Security: Bearer admin-token required. Required authority: an admin permission, see SecurityConfig.
 Behavior: Multipart reply. `body` is optional when at least one file is attached. `files` is optional and may contain multiple attachments.""",
         security = [SecurityRequirement(name = "bearerAuth")],
         responses = [
@@ -160,12 +160,12 @@ Behavior: Multipart reply. `body` is optional when at least one file is attached
             ),
             ApiResponse(
                 responseCode = "401",
-                description = "Unauthorized. Bearer token is missing, invalid, or expired. No response body.",
+                description = "Unauthorized. Bearer token is missing, invalid, or expired. Error body: code 1003, or 5025 when the token is outdated.",
                 content = [Content()]
             ),
             ApiResponse(
                 responseCode = "403",
-                description = "Forbidden. Required authority is missing: ROLE_admin. No response body.",
+                description = "Forbidden. Required admin permission is missing. Error body: code 5027.",
                 content = [Content()]
             )
         ]
@@ -189,7 +189,7 @@ Behavior: Multipart reply. `body` is optional when at least one file is attached
     @Operation(
         summary = "Close ticket",
         description = """POST /opex/v1/admin/support/tickets/{ticketNumber}/close.
-Security: Bearer admin-token required. Required authority: ROLE_admin.""",
+Security: Bearer admin-token required. Required authority: an admin permission, see SecurityConfig.""",
         security = [SecurityRequirement(name = "bearerAuth")],
         responses = [
             ApiResponse(
@@ -199,12 +199,12 @@ Security: Bearer admin-token required. Required authority: ROLE_admin.""",
             ),
             ApiResponse(
                 responseCode = "401",
-                description = "Unauthorized. Bearer token is missing, invalid, or expired. No response body.",
+                description = "Unauthorized. Bearer token is missing, invalid, or expired. Error body: code 1003, or 5025 when the token is outdated.",
                 content = [Content()]
             ),
             ApiResponse(
                 responseCode = "403",
-                description = "Forbidden. Required authority is missing: ROLE_admin. No response body.",
+                description = "Forbidden. Required admin permission is missing. Error body: code 5027.",
                 content = [Content()]
             )
         ]

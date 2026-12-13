@@ -1,9 +1,13 @@
 package co.nilin.opex.device.app.config
 
+import co.nilin.opex.common.security.opexErrorResponses
+import co.nilin.opex.common.security.Permissions
+import co.nilin.opex.common.security.Permissions.Admin
+import co.nilin.opex.common.security.ReactiveCustomJwtConverter
+import co.nilin.opex.common.security.perm
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
-import org.springframework.security.config.Customizer
 import org.springframework.security.config.annotation.web.reactive.EnableWebFluxSecurity
 import org.springframework.security.config.web.server.ServerHttpSecurity
 import org.springframework.security.oauth2.jwt.NimbusReactiveJwtDecoder
@@ -22,10 +26,12 @@ class SecurityConfig {
         return http.csrf { it.disable() }
             .authorizeExchange {
                 it.pathMatchers("/actuator/**").permitAll()
-                    .pathMatchers("/admin/**").hasAuthority("ROLE_admin")
+                    .pathMatchers("/admin/stats/**").hasAuthority(perm(Admin.STATS_READ))
+                    .pathMatchers("/admin/**").hasAuthority(perm(Permissions.ALL))
                     .anyExchange().permitAll()
             }
-            .oauth2ResourceServer { it.jwt(Customizer.withDefaults()) }
+            .oauth2ResourceServer { it.jwt { jwt -> jwt.jwtAuthenticationConverter(ReactiveCustomJwtConverter()) } }
+            .opexErrorResponses()
             .build()
     }
 

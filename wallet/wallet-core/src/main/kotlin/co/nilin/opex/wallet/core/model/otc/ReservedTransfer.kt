@@ -21,9 +21,14 @@ data class ReservedTransfer(
     var status: ReservedStatus? = null,
     val rate: BigDecimal? = null,
     val applicator: String? = null,
+    val type: ReservedTransferType = ReservedTransferType.INDIVIDUAL,
 )
 
 
 enum class ReservedStatus {
     Created, Expired, Committed,
+}
+
+enum class ReservedTransferType {
+    INDIVIDUAL, IMPERSONATED,
 }

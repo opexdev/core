@@ -41,9 +41,10 @@ class TransferManagerImpl(
             throw OpexError.BadRequest.exception()
         if (srcWalletBalance.amount < transferCommand.amount.amount)
             throw OpexError.NotEnoughBalance.exception()
-        if (!walletOwnerManager.isWithdrawAllowed(srcWalletOwner, transferCommand.amount))
+        val limited = !transferCommand.transferCategory.isLimitExempt
+        if (limited && !walletOwnerManager.isWithdrawAllowed(srcWalletOwner, transferCommand.amount))
             throw OpexError.WithdrawNotAllowed.exception()
-        if (!walletManager.isWithdrawAllowed(srcWallet, transferCommand.amount.amount))
+        if (limited && !walletManager.isWithdrawAllowed(srcWallet, transferCommand.amount.amount))
             throw OpexError.WithdrawNotAllowed.exception()
 
         val destWallet = transferCommand.destWallet
@@ -54,9 +55,9 @@ class TransferManagerImpl(
         //check wallet if it can accept the value type
         val amountToTransfer = transferCommand.destAmount.amount
 
-        if (!walletOwnerManager.isDepositAllowed(destWalletOwner, Amount(destWallet.currency, amountToTransfer)))
+        if (limited && !walletOwnerManager.isDepositAllowed(destWalletOwner, Amount(destWallet.currency, amountToTransfer)))
             throw OpexError.DepositLimitExceeded.exception()
-        if (!walletManager.isDepositAllowed(destWallet, amountToTransfer))
+        if (limited && !walletManager.isDepositAllowed(destWallet, amountToTransfer))
             throw OpexError.DepositLimitExceeded.exception()
 
         val postedAt = LocalDateTime.now()
@@ -449,7 +450,11 @@ class TransferManagerImpl(
                 saveHistory(adminTx)
             }
 
-            TransferCategory.WITHDRAW_ACCEPT -> {
+            TransferCategory.WITHDRAW_ACCEPT, TransferCategory.IMPERSONATED_WITHDRAW -> {
+                // request, reject and cancel of an impersonated withdraw only move money between the user's own wallets
+                if (command.transferCategory == TransferCategory.IMPERSONATED_WITHDRAW &&
+                    command.sourceWallet.owner.id == command.destWallet.owner.id
+                ) return
                 val userOwnerId = command.sourceWallet.owner.id!!
                 val userWallet = walletManager.findWallet(userOwnerId, currency, WalletType.MAIN) ?: return
                 val tx = UserTransaction(
@@ -463,7 +468,7 @@ class TransferManagerImpl(
                 saveHistory(tx)
             }
 
-            TransferCategory.PURCHASE_FINALIZED -> {
+            TransferCategory.PURCHASE_FINALIZED, TransferCategory.IMPERSONATED_PURCHASE_FINALIZED -> {
                 val srcTx = UserTransaction(
                     command.sourceWallet.owner.id!!,
                     txId,

@@ -11,9 +11,11 @@ import co.nilin.opex.wallet.core.inout.TransferResultDetailed
 import co.nilin.opex.wallet.core.model.Amount
 import co.nilin.opex.wallet.core.model.FetchCurrency
 import co.nilin.opex.wallet.core.model.TransferCategory
+import co.nilin.opex.wallet.core.model.isLimitExempt
 import co.nilin.opex.wallet.core.model.WalletType
 import co.nilin.opex.wallet.core.model.otc.Rate
 import co.nilin.opex.wallet.core.model.otc.ReservedTransfer
+import co.nilin.opex.wallet.core.model.otc.ReservedTransferType
 import co.nilin.opex.wallet.core.service.PrecisionService
 import co.nilin.opex.wallet.core.spi.*
 import org.slf4j.LoggerFactory
@@ -54,6 +56,8 @@ class TransferService(
         transferMethod: TransferMethod? = null,
         applicator: String? = null,
     ): TransferResultDetailed {
+        if (transferCategory.isLimitExempt)
+            throw OpexError.BadRequest.exception("Transfer category $transferCategory is not allowed")
         return _transfer(
             symbol,
             senderWalletType,
@@ -181,7 +185,6 @@ class TransferService(
         val scaledDestAmount = precisionService.calculatePrecision(rawDestAmount, destSymbol)
 
         validateMinimumAmount(sourceSymbol, sourceAmount, scaledDestAmount, destSymbol, finalRate)
-        validateMaximumAmount(senderUuid, sourceSymbol, sourceAmount, destSymbol, scaledDestAmount)
         precisionService.validatePrecision(scaledDestAmount, destSymbol)
         checkIfSystemHasEnoughBalance(destSymbol, receiverWalletType, scaledDestAmount)
         val reserveNumber = UUID.randomUUID().toString()
@@ -197,7 +200,8 @@ class TransferService(
                 receiverWalletType = receiverWalletType,
                 reservedDestAmount = scaledDestAmount,
                 rate = finalRate,
-                applicator = applicator
+                applicator = applicator,
+                type = ReservedTransferType.IMPERSONATED
             )
         )
 
@@ -268,6 +272,9 @@ class TransferService(
             ?: throw OpexError.InvalidReserveNumber.exception()
 
         if (validateIssuer && !(issuer == null || reservations.senderUuid == issuer)) {
+            throw OpexError.Forbidden.exception()
+        }
+        if (validateIssuer && reservations.type == ReservedTransferType.IMPERSONATED) {
             throw OpexError.Forbidden.exception()
         }
 

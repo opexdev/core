@@ -53,6 +53,7 @@ data class VerifyOwnershipInquiryResponse(
 
 data class IbanInfoInquiryResponse(
     val ibanInfo: IbanInfoDetails? = null,
+    val cardInfo: CardInfoDetails? = null,
     val code: String? = null,
     val message: String? = null
 )
@@ -60,5 +61,15 @@ data class IbanInfoInquiryResponse(
 data class IbanInfoDetails(
     val bank: String? = null,
     val depositNumber: String? = null,
-    val iban: String? = null
+    val iban: String? = null,
+    val owners: List<IbanOwnerDetails>? = null
+)
+
+data class IbanOwnerDetails(
+    val firstName: String? = null,
+    val lastName: String? = null
+)
+
+data class CardInfoDetails(
+    val ownerName: String? = null,
 )

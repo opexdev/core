@@ -1,6 +1,6 @@
 package co.nilin.opex.keycloak.spi;
 
-import org.keycloak.TokenVerifier;
+import org.keycloak.util.TokenUtil;
 import org.keycloak.authentication.AuthenticationFlowContext;
 import org.keycloak.authentication.AuthenticationFlowError;
 import org.keycloak.authentication.Authenticator;
@@ -13,6 +13,8 @@ import org.keycloak.representations.AccessToken;
 import java.util.*;
 
 public class BootstrapTokenGrantAuthenticator implements Authenticator {
+
+    public static final String MAX_EXP_NOTE = "opex.max_exp";
 
     @Override
     public void authenticate(AuthenticationFlowContext context) {
@@ -34,8 +36,11 @@ public class BootstrapTokenGrantAuthenticator implements Authenticator {
             return;
         }
         try {
-            // Parse the JWT to get the user ID (the 'sub' claim)
-            AccessToken token = TokenVerifier.create(bootstrapTokenString, AccessToken.class).getToken();
+            AccessToken token = context.getSession().tokens().decode(bootstrapTokenString, AccessToken.class);
+            if (token == null || !token.isActive() || !TokenUtil.TOKEN_TYPE_BEARER.equals(token.getType())) {
+                sendError(context, "invalid_grant");
+                return;
+            }
             String userId = token.getSubject();
 
             KeycloakSession session = context.getSession();
@@ -49,12 +54,15 @@ public class BootstrapTokenGrantAuthenticator implements Authenticator {
                 return;
             }
 
+            if ("true".equals(params.getFirst("keep_expiry")) && token.getExp() != null)
+                context.getAuthenticationSession().setUserSessionNote(MAX_EXP_NOTE, String.valueOf(token.getExp()));
+
             // IMPORTANT: Identify the user and tell Keycloak this step is finished successfully
             context.setUser(user);
             context.success();
 
         } catch (Exception e) {
-            // This happens if the JWT is malformed or expired
+            // This happens if the JWT is malformed
             sendError(context, "invalid_grant");
         }
     }

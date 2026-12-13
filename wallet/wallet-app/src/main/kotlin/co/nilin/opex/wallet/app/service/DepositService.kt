@@ -30,6 +30,7 @@ class DepositService(
     private val transferManager: TransferManager,
     private val currencyService: CurrencyServiceManager,
     private val profileProxy: ProfileProxy,
+    private val userAccessProxy: UserAccessProxy,
     @Value("\${app.deposit.snapshot.enabled:true}")
     private val depositSnapshotEnabled: Boolean
 ) {
@@ -229,7 +230,7 @@ class DepositService(
             throw OpexError.GatewayNotFount.exception()
         }
 
-        val isValid = isValidDeposit(depositCommand, gatewayData)
+        val isValid = isValidDeposit(depositCommand, gatewayData) && hasDepositPermission(depositCommand)
         if (!isValid) {
             logger.info(
                 "An invalid deposit command : $symbol-$chain-$receiverUuid-$amount"
@@ -293,6 +294,20 @@ class DepositService(
         return deposit.transferMethod == TransferMethod.MANUALLY || (gatewayData.isEnabled &&
                 deposit.amount >= gatewayData.minimum &&
                 deposit.amount <= gatewayData.maximum)
+    }
+
+    suspend fun hasDepositPermission(deposit: Deposit): Boolean {
+        val required = when {
+            deposit.depositType == DepositType.ON_CHAIN -> Permissions.User.DEPOSIT_CRYPTO
+            deposit.transferMethod == TransferMethod.MANUALLY ||
+                    deposit.transferMethod == TransferMethod.REWARD ||
+                    deposit.transferMethod == TransferMethod.VOUCHER -> return true
+            else -> Permissions.User.DEPOSIT_FIAT
+        }
+        val granted = required in userAccessProxy.getPermissions(deposit.ownerUuid)
+        if (!granted)
+            logger.info("Deposit of ${deposit.ownerUuid} on ${deposit.currency} is invalid: missing permission $required")
+        return granted
     }
 
     suspend fun fetchDepositData(
@@ -454,6 +469,13 @@ class DepositService(
 
         )
 
+        if (!hasDepositPermission(deposit)) {
+            deposit.status = DepositStatus.INVALID
+            traceDepositService.saveDepositInNewTransaction(deposit)
+            return PaymentDepositResponse(false)
+        }
+
+
         val transferResultDetailed = transferManager.transfer(
             TransferCommand(
                 sourceWallet,
@@ -475,7 +497,6 @@ class DepositService(
             lifecycleTransitionDate = LocalDateTime.now(),
             movement = transferResultDetailed.transferResult
         )
-
         return PaymentDepositResponse(true)
     }
 

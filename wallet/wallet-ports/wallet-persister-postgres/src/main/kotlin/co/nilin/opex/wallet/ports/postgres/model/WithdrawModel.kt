@@ -38,4 +38,5 @@ data class WithdrawModel(
     var transferMethod: TransferMethod?,
     val otpRequired: Int? = null,
     val gatewayUuid: String? = null
+    val impersonated: Boolean = false
 )

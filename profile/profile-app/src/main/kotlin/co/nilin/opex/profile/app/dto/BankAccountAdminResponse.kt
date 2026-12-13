@@ -6,7 +6,8 @@ import java.time.LocalDateTime
 data class BankAccountAdminResponse(
     val id: Long,
     val uuid: String,
-    val name: String?,
+    val title: String?,
+    val ownerName: String?,
     val cardNumber: String?,
     val iban: String?,
     val accountNumber: String?,

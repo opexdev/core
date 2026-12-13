@@ -1,6 +1,7 @@
 package co.nilin.opex.wallet.core.inout
 
 import co.nilin.opex.wallet.core.model.otc.ReservedStatus
+import co.nilin.opex.wallet.core.model.otc.ReservedTransferType
 import java.math.BigDecimal
 import java.time.LocalDateTime
 
@@ -17,4 +18,5 @@ data class AdminSwapResponse(
     var status: ReservedStatus? = null,
     val rate: BigDecimal? = null,
     val applicator: String? = null,
+    val type: ReservedTransferType? = null,
 )

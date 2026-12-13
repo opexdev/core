@@ -43,7 +43,7 @@ class StorageAdminController(
         summary = "Download",
         description = """GET /opex/v1/admin/storage.
 Behavior: Returns binary file bytes for the requested bucket/key.
-Security: Bearer admin-token required. Required authority: ROLE_admin.
+Security: Bearer admin-token required. Required authority: an admin permission, see SecurityConfig.
 Allowed values:
 - isPublic: true, false.""",
         security = [SecurityRequirement(name = "bearerAuth")],
@@ -58,12 +58,12 @@ Allowed values:
             ),
             ApiResponse(
                 responseCode = "401",
-                description = "Unauthorized. Bearer token is missing, invalid, or expired. No response body.",
+                description = "Unauthorized. Bearer token is missing, invalid, or expired. Error body: code 1003, or 5025 when the token is outdated.",
                 content = [Content()]
             ),
             ApiResponse(
                 responseCode = "403",
-                description = "Forbidden. Required authority is missing: ROLE_admin. No response body.",
+                description = "Forbidden. Required admin permission is missing. Error body: code 5027.",
                 content = [Content()]
             )
         ]
@@ -84,7 +84,7 @@ Allowed values:
         summary = "Upload",
         description = """POST /opex/v1/admin/storage.
 Behavior: Multipart upload. `file` is required. `isPublic` defaults to false when omitted.
-Security: Bearer admin-token required. Required authority: ROLE_admin.
+Security: Bearer admin-token required. Required authority: an admin permission, see SecurityConfig.
 
 Validation: Send multipart/form-data with a `file` part. `bucket` and `key` identify the target object.
 Allowed values:
@@ -112,12 +112,12 @@ Allowed values:
             ),
             ApiResponse(
                 responseCode = "401",
-                description = "Unauthorized. Bearer token is missing, invalid, or expired. No response body.",
+                description = "Unauthorized. Bearer token is missing, invalid, or expired. Error body: code 1003, or 5025 when the token is outdated.",
                 content = [Content()]
             ),
             ApiResponse(
                 responseCode = "403",
-                description = "Forbidden. Required authority is missing: ROLE_admin. No response body.",
+                description = "Forbidden. Required admin permission is missing. Error body: code 5027.",
                 content = [Content()]
             )
         ]
@@ -176,7 +176,7 @@ Allowed values:
         summary = "Delete",
         description = """DELETE /opex/v1/admin/storage.
 Behavior: Deletes the object identified by bucket/key. Response has no body.
-Security: Bearer admin-token required. Required authority: ROLE_admin.
+Security: Bearer admin-token required. Required authority: an admin permission, see SecurityConfig.
 Allowed values:
 - isPublic: true, false.""",
         security = [SecurityRequirement(name = "bearerAuth")],
@@ -184,12 +184,12 @@ Allowed values:
             ApiResponse(responseCode = "200", description = "No response body.", content = [Content()]),
             ApiResponse(
                 responseCode = "401",
-                description = "Unauthorized. Bearer token is missing, invalid, or expired. No response body.",
+                description = "Unauthorized. Bearer token is missing, invalid, or expired. Error body: code 1003, or 5025 when the token is outdated.",
                 content = [Content()]
             ),
             ApiResponse(
                 responseCode = "403",
-                description = "Forbidden. Required authority is missing: ROLE_admin. No response body.",
+                description = "Forbidden. Required admin permission is missing. Error body: code 5027.",
                 content = [Content()]
             )
         ]

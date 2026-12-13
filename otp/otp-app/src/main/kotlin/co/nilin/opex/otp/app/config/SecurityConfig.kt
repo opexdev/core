@@ -1,5 +1,6 @@
 package co.nilin.opex.otp.app.config
 
+import co.nilin.opex.common.security.opexErrorResponses
 import co.nilin.opex.otp.app.utils.AudienceValidator
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.context.annotation.Bean
@@ -35,7 +36,7 @@ class SecurityConfig(private val webClient: WebClient) {
             .and()
             .oauth2ResourceServer()
             .jwt()
-        return http.build()
+        return http.opexErrorResponses().build()
     }
 
 
