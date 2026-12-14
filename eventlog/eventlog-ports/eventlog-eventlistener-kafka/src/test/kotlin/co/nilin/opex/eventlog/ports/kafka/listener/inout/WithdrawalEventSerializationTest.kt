@@ -9,7 +9,7 @@ import java.time.LocalDateTime
 
 class WithdrawalEventSerializationTest {
 
-    private val mapper = jacksonObjectMapper()
+    private val mapper = jacksonObjectMapper().findAndRegisterModules()
 
     @Test
     fun `deserializes old withdraw request payload`() {

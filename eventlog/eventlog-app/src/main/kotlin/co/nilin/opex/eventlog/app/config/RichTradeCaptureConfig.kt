@@ -22,6 +22,8 @@ class RichTradeCaptureConfig {
     ): ConcurrentMessageListenerContainer<String, RichTradeEvent> {
         val config = baseConfig + mapOf(
             ConsumerConfig.GROUP_ID_CONFIG to (baseConfig[ConsumerConfig.GROUP_ID_CONFIG].toString() + "-richtrade"),
+            // trades published before this group first joined must not be lost; the trade log ignores repeated ones
+            ConsumerConfig.AUTO_OFFSET_RESET_CONFIG to "earliest",
             JsonDeserializer.USE_TYPE_INFO_HEADERS to false,
             JsonDeserializer.VALUE_DEFAULT_TYPE to RichTradeEvent::class.java.name
         )

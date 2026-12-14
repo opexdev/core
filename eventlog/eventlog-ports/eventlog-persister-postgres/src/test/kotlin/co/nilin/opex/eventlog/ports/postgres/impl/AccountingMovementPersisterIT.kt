@@ -125,11 +125,16 @@ class AccountingMovementPersisterIT {
         )
         assertThat(ownerLevels.findById("u3").awaitFirst().level).isEqualTo("LEGAL")
 
-        // Daily buckets. Stored times are UTC (default stored zone); 10:00 UTC is 13:30 in Tehran, same day.
+        // Two buckets each: m5 above is one day older than the other movements.
+        // Stored times are UTC (default stored zone); 10:00 UTC is 13:30 in Tehran, same day.
         val daily = reader.summarize(AccountingMovementFilter(), SummaryBucket(SummaryInterval.DAY, ZoneId.of("Asia/Tehran")))
-        assertThat(daily.map { it.period }.distinct()).containsExactly(LocalDateTime.parse("2026-11-20T00:00:00"))
+        assertThat(daily.map { it.period }.distinct()).containsExactly(
+            LocalDateTime.parse("2026-11-19T00:00:00"), LocalDateTime.parse("2026-11-20T00:00:00")
+        )
         val hourly = reader.summarize(AccountingMovementFilter(), SummaryBucket(SummaryInterval.HOUR, ZoneId.of("UTC")))
-        assertThat(hourly.map { it.period }.distinct()).containsExactly(LocalDateTime.parse("2026-11-20T10:00:00"))
+        assertThat(hourly.map { it.period }.distinct()).containsExactly(
+            LocalDateTime.parse("2026-11-19T10:00:00"), LocalDateTime.parse("2026-11-20T10:00:00")
+        )
     }
 
     private suspend fun saveWithSchemaRetry(event: AccountingTransactionEvent) {

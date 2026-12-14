@@ -6,12 +6,12 @@ import co.nilin.opex.eventlog.ports.postgres.dao.OwnerLevelRepository
 import co.nilin.opex.eventlog.ports.postgres.model.AccountingTransactionModel
 import kotlinx.coroutines.reactive.awaitFirst
 import kotlinx.coroutines.reactive.awaitFirstOrNull
-import org.springframework.dao.DuplicateKeyException
+import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.data.domain.PageRequest
 import org.springframework.stereotype.Component
 import java.math.BigDecimal
+import java.time.Duration
 import java.time.LocalDateTime
-import java.time.temporal.ChronoUnit
 
 @Component
 class AccountingTransactionLogPersister(
@@ -38,7 +38,7 @@ class AccountingTransactionLogPersister(
         val normalized = transaction.withResolvedEventId()
         return try {
             repository.save(normalized.toModel()).awaitFirst().toCore()
-        } catch (ex: DuplicateKeyException) {
+        } catch (ex: DataIntegrityViolationException) {
             val existing = repository.findByEventIdAndSource(normalized.eventId!!, normalized.source).awaitFirstOrNull()
                 ?: repository.findByTxIdAndSource(normalized.txId, normalized.source).awaitFirstOrNull()
                 ?: throw ex
@@ -292,8 +292,9 @@ class AccountingTransactionLogPersister(
         return this.compareTo(other) == 0
     }
 
+    // Postgres rounds nanoseconds to microseconds, so a stored time may be up to half a microsecond later than the event's.
     private fun LocalDateTime?.sameDatabasePrecision(other: LocalDateTime?): Boolean {
         if (this == null || other == null) return this == other
-        return this.truncatedTo(ChronoUnit.MICROS) == other.truncatedTo(ChronoUnit.MICROS)
+        return Duration.between(this, other).abs() < Duration.ofNanos(1_000)
     }
 }

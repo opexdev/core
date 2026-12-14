@@ -30,6 +30,7 @@ class FundingPublicationTest {
         val transfers = mockk<TransferManager>()
         val deposits = mockk<DepositPersister>()
         val withdrawals = mockk<WithdrawPersister>()
+        val transactions = mockk<TransactionManager>()
         val depositEvents = mutableListOf<DepositEvent>()
         val withdrawEvents = mutableListOf<WithdrawRequestEvent>()
         val commands = mutableListOf<TransferCommand>()
@@ -63,6 +64,7 @@ class FundingPublicationTest {
             }
             coEvery { deposits.persist(any()) } answers { firstArg<Deposit>().copy(id = 41) }
             coEvery { deposits.existsByTransactionRef(any()) } returns false
+            coEvery { transactions.findTransactionByTransferRef(any()) } returns null
             coEvery { withdrawals.persist(any()) } answers { firstArg<Withdraw>().copy(withdrawId = 42) }
             every { depositKafka.send(any<String>(), any<String>(), capture(depositEvents)) } answers {
                 SettableListenableFuture<SendResult<String, DepositEvent>>().apply { set(mockk()) }
@@ -72,7 +74,7 @@ class FundingPublicationTest {
             }
             withdrawService = WithdrawService(withdrawals, wallets, owners, currencies, transfers, mockk(relaxed = true),
                 mockk(), mockk(), mockk(), WithdrawRequestSubmitter(withdrawKafka), null, mockk(), mockk(), mockk(),
-                mockk(), "system", false, 0, false)
+                mockk(), "system", false, false)
             depositService = DepositService(owners, wallets, deposits, transferService, TraceDepositService(deposits),
                 gateway, DepositSubmitter(depositKafka), transfers, currencies, mockk(),
                 mockk { coEvery { getPermissions(any()) } returns Permissions.User.all }, true)
@@ -134,7 +136,7 @@ class FundingPublicationTest {
         val f = Fixture()
         coEvery { f.gateway.fetchCurrencyGateway("gateway", "USDT") } returns OffChainGatewayCommand(
             TransferMethod.MANUALLY, currencySymbol = "USDT", gatewayUuid = "gateway", withdrawMax = BigDecimal("1000"))
-        ManualWithdrawService(f.transferService, f.withdrawals, f.gateway, f.withdrawService)
+        ManualWithdrawService(f.transferService, f.withdrawals, f.gateway, f.withdrawService, f.transactions)
             .withdrawManually("USDT", "admin", "customer", BigDecimal.TEN,
                 ManualTransferRequest("manual-withdraw", "Correction", "receipt", "gateway"))
         val event = f.withdrawEvents.single()
@@ -150,6 +152,26 @@ class FundingPublicationTest {
         assertThat(event.finalizedTransactionId).isEqualTo("wallet-tx")
         assertThat(event.counterpartyReferenceId).isEqualTo("manual-withdraw")
         assertThat(event.completionDate).isNotNull()
+    }
+
+    @Test
+    fun `retrying a manual withdrawal reuses its operation id and does not record it twice`() = runBlocking<Unit> {
+        val f = Fixture()
+        coEvery { f.gateway.fetchCurrencyGateway("gateway", "USDT") } returns OffChainGatewayCommand(
+            TransferMethod.MANUALLY, currencySymbol = "USDT", gatewayUuid = "gateway", withdrawMax = BigDecimal("1000"))
+        val service = ManualWithdrawService(f.transferService, f.withdrawals, f.gateway, f.withdrawService, f.transactions)
+        val request = ManualTransferRequest("manual-withdraw", "Correction", "receipt", "gateway")
+        val first = service.withdrawManually("USDT", "admin", "customer", BigDecimal.TEN, request)
+        val firstId = f.commands.single().operationId
+        coEvery { f.transactions.findTransactionByTransferRef("manual-withdraw") } returns PersistedTransaction(1,
+            mockk { every { operationId } returns firstId })
+
+        val retried = service.withdrawManually("USDT", "admin", "customer", BigDecimal.TEN, request)
+
+        assertThat(f.commands.map { it.operationId }).containsExactly(firstId, firstId)
+        assertThat(retried.amount).isEqualTo(first.amount)
+        assertThat(f.withdrawEvents).hasSize(1)
+        coVerify(exactly = 1) { f.withdrawals.persist(any()) }
     }
 
     @Test

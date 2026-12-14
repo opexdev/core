@@ -29,7 +29,7 @@ class AcceptedWithdrawalPublicationTest {
             accountantProxy = mockk(relaxed = true), withdrawRequestEventSubmitter = events,
             otpProxy = mockk(relaxed = true), profileProxy = mockk(relaxed = true),
             withdrawOtpPersister = mockk(relaxed = true), bcGatewayProxy = mockk(relaxed = true),
-            systemUuid = "system", withdrawLimitEnabled = false, otpRequiredCount = 0,
+            systemUuid = "system", withdrawLimitEnabled = false,
             bankAccountValidation = false
         )
         assertThat(service.acceptWithdraw("withdraw-1", "admin").status).isEqualTo(WithdrawStatus.ACCEPTED)

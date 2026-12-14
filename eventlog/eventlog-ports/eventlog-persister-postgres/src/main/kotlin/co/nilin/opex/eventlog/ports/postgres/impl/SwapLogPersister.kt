@@ -5,7 +5,7 @@ import co.nilin.opex.eventlog.ports.postgres.dao.SwapRepository
 import co.nilin.opex.eventlog.ports.postgres.model.SwapModel
 import kotlinx.coroutines.reactive.awaitFirst
 import kotlinx.coroutines.reactive.awaitFirstOrNull
-import org.springframework.dao.DuplicateKeyException
+import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.data.domain.PageRequest
 import co.nilin.opex.eventlog.core.accounting.SummaryBucket
 import org.springframework.beans.factory.annotation.Value
@@ -102,7 +102,7 @@ class SwapLogPersister(
         )
         return try {
             repository.save(model).awaitFirst().toCore()
-        } catch (ex: DuplicateKeyException) {
+        } catch (ex: DataIntegrityViolationException) {
             val existing = repository.findByTxId(normalized.txId).awaitFirstOrNull()
                 ?: repository.findBySourceTopicAndSourcePartitionAndSourceOffset(topic, partition, offset).awaitFirstOrNull()
                 ?: throw ex

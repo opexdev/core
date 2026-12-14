@@ -93,26 +93,28 @@ class EventLogKafkaConfig {
         return DefaultKafkaConsumerFactory(consumerConfigs)
     }
 
+    // Without a committed offset, read from the start: what was published before a consumer first joined must not be
+    // lost. Re-reading is safe, the logs are unique per event or operation id.
+    private fun Map<String, Any>.fromTheStart() = this + (ConsumerConfig.AUTO_OFFSET_RESET_CONFIG to "earliest")
+
     @Bean("accountingTransactionConsumerFactory")
     fun accountingTransactionConsumerFactory(@Qualifier("eventLogConsumerConfig") consumerConfigs: Map<String, Any>): ConsumerFactory<String, AccountingTransactionKafkaEvent> {
-        // Without a committed offset, read from the start: movements published before this consumer joined must not be lost.
-        // Re-reading is safe, the log is unique per event id.
-        return DefaultKafkaConsumerFactory(consumerConfigs + (ConsumerConfig.AUTO_OFFSET_RESET_CONFIG to "earliest"))
+        return DefaultKafkaConsumerFactory(consumerConfigs.fromTheStart())
     }
 
     @Bean("withdrawRequestConsumerFactory")
     fun withdrawRequestConsumerFactory(@Qualifier("eventLogConsumerConfig") consumerConfigs: Map<String, Any>): ConsumerFactory<String, WithdrawRequestEvent> {
-        return DefaultKafkaConsumerFactory(consumerConfigs)
+        return DefaultKafkaConsumerFactory(consumerConfigs.fromTheStart())
     }
 
     @Bean("depositConsumerFactory")
     fun depositConsumerFactory(@Qualifier("eventLogConsumerConfig") consumerConfigs: Map<String, Any>): ConsumerFactory<String, DepositEvent> {
-        return DefaultKafkaConsumerFactory(consumerConfigs)
+        return DefaultKafkaConsumerFactory(consumerConfigs.fromTheStart())
     }
 
     @Bean("swapConsumerFactory")
     fun swapConsumerFactory(@Qualifier("eventLogConsumerConfig") consumerConfigs: Map<String, Any>): ConsumerFactory<String, SwapEvent> {
-        return DefaultKafkaConsumerFactory(consumerConfigs)
+        return DefaultKafkaConsumerFactory(consumerConfigs.fromTheStart())
     }
 
     @Bean

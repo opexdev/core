@@ -7,6 +7,10 @@ import kotlinx.coroutines.runBlocking
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
+import org.springframework.boot.autoconfigure.ImportAutoConfiguration
+import org.springframework.boot.autoconfigure.data.r2dbc.R2dbcDataAutoConfiguration
+import org.springframework.boot.autoconfigure.data.r2dbc.R2dbcRepositoriesAutoConfiguration
+import org.springframework.boot.autoconfigure.r2dbc.R2dbcAutoConfiguration
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.test.context.DynamicPropertyRegistry
 import org.springframework.test.context.DynamicPropertySource
@@ -18,6 +22,9 @@ import java.time.LocalDateTime
 
 @Testcontainers
 @SpringBootTest(classes = [PostgresConfig::class, AccountingTransactionLogPersister::class])
+@ImportAutoConfiguration(
+    R2dbcAutoConfiguration::class, R2dbcDataAutoConfiguration::class, R2dbcRepositoriesAutoConfiguration::class
+)
 class AccountingTransactionLogPersisterRoundTripIT {
 
     @Autowired
@@ -39,7 +46,7 @@ class AccountingTransactionLogPersisterRoundTripIT {
             principal = BigDecimal("19.90000000"),
             gross = BigDecimal("20.00000000"),
             occurredAt = base.withNano(123456001),
-            operationCreatedAt = base.minusMinutes(1).withNano(111222333),
+            operationCreatedAt = base.minusMinutes(1).withNano(123456001),
             lifecycleTransitionAt = base.withNano(123456001),
             completedAt = base.withNano(123456001)
         )

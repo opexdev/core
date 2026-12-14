@@ -5,7 +5,7 @@ import co.nilin.opex.eventlog.ports.postgres.dao.FundingRepository
 import co.nilin.opex.eventlog.ports.postgres.model.FundingModel
 import kotlinx.coroutines.reactive.awaitFirst
 import kotlinx.coroutines.reactive.awaitFirstOrNull
-import org.springframework.dao.DuplicateKeyException
+import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.data.domain.PageRequest
 import co.nilin.opex.eventlog.core.accounting.SummaryBucket
 import org.springframework.beans.factory.annotation.Value
@@ -125,7 +125,7 @@ class FundingLogPersister(
             sourceTopic = topic, sourcePartition = partition, sourceOffset = offset, capturedAt = LocalDateTime.now()
         )
         return try { repository.save(model).awaitFirst().toCore() }
-        catch (ex: DuplicateKeyException) {
+        catch (ex: DataIntegrityViolationException) {
             val existing = repository.findByTypeAndEventId(normalized.type, normalized.eventId).awaitFirstOrNull()
                 ?: repository.findBySourceTopicAndSourcePartitionAndSourceOffset(topic, partition, offset).awaitFirstOrNull()
                 ?: throw ex

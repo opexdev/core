@@ -8,6 +8,7 @@ import co.nilin.opex.wallet.core.inout.TransferMethod
 import co.nilin.opex.wallet.core.inout.TransferResult
 import co.nilin.opex.wallet.core.model.*
 import co.nilin.opex.wallet.core.service.WithdrawService
+import co.nilin.opex.wallet.core.spi.TransactionManager
 import co.nilin.opex.wallet.core.spi.WithdrawPersister
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
@@ -22,6 +23,7 @@ class ManualWithdrawService(
     private val withdrawPersister: WithdrawPersister,
     private val currencyServiceV2: CurrencyServiceV2,
     private val withdrawService: WithdrawService,
+    private val transactionManager: TransactionManager,
 ) {
     private val logger = LoggerFactory.getLogger(ManualWithdrawService::class.java)
 
@@ -56,7 +58,9 @@ class ManualWithdrawService(
             }
             ?: throw OpexError.GatewayNotFount.exception()
 
-        val operationId = UUID.randomUUID().toString()
+        // A retry must carry the operation id of the first attempt, or the transfer sees it as another request with the same ref.
+        val earlier = transactionManager.findTransactionByTransferRef(request.ref)
+        val operationId = if (earlier == null) UUID.randomUUID().toString() else earlier.transaction.operationId
         val tx = transferService.transfer(
             symbol,
             WalletType.MAIN,
@@ -71,8 +75,10 @@ class ManualWithdrawService(
             transferMethod = TransferMethod.MANUALLY,
             applicator = receiverUuid,
         )
-        //todo need to review
+        // The first attempt saved and published the withdrawal together with its transfer; a retry only returns the result.
+        if (earlier != null) return tx.transferResult
 
+        //todo need to review
         val now = LocalDateTime.now()
         val withdrawal = withdrawPersister.persist(
             Withdraw(withdrawUuid = operationId, ownerUuid = sourceUuid, currency = symbol,
