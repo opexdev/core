@@ -1,6 +1,7 @@
 package co.nilin.opex.wallet.ports.proxy.profile.impl
 
 import co.nilin.opex.wallet.core.inout.profile.Profile
+import co.nilin.opex.wallet.core.inout.otp.OTPType
 import co.nilin.opex.wallet.core.spi.ProfileProxy
 import kotlinx.coroutines.reactive.awaitFirst
 import kotlinx.coroutines.reactive.awaitFirstOrNull
@@ -19,6 +20,13 @@ class ProfileProxyImpl(@Qualifier("nlbWebClient") private val webClient: WebClie
 
     @Value("\${app.profile.url}")
     private lateinit var baseUrl: String
+
+    private data class Settings(val withdraw: Set<OTPType>)
+
+    override suspend fun withdrawMethods(token: String): Set<OTPType> =
+        webClient.get().uri("$baseUrl/otp-settings")
+            .headers { it.setBearerAuth(token) }
+            .retrieve().awaitBody<Settings>().withdraw
 
     override suspend fun getProfile(token: String): Profile {
         return webClient.get()

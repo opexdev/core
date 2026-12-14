@@ -93,6 +93,7 @@ class WithdrawController(private val withdrawService: WithdrawService, environme
     ): WithdrawActionResult {
         return withdrawService.verifyOTP(
             securityContext.jwtAuthentication().tokenValue(),
+            securityContext.authentication.name,
             withdrawId,
             otpType,
             otpCode,

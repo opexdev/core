@@ -12,6 +12,7 @@ import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestMapping
+import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RestController
 
 @RestController
@@ -36,8 +37,11 @@ class TOTPController(private val service: TOTPService) {
     }
 
     @GetMapping("/query/{userId}")
-    suspend fun query(@PathVariable userId: String): TOTPQueryResponse {
-        return service.findTOTP(userId)
+    suspend fun query(
+        @PathVariable userId: String,
+        @RequestParam(defaultValue = "true") includeUri: Boolean
+    ): TOTPQueryResponse {
+        return service.findTOTP(userId, includeUri)
     }
 
     @DeleteMapping

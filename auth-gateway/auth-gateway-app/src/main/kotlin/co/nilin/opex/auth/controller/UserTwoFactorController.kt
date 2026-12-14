@@ -71,7 +71,7 @@ Allowed values:
 
 Response:
 - EMAIL/SMS: Returns the OTP receiver information. An OTP is sent to the selected receiver.
-- TOTP: Returns the TOTP setup URI (otpauth://...) to be used for QR code generation or manual setup.
+- TOTP: Requires an enrolled authenticator. Enter a fresh code to confirm.
 """, responses = [ApiResponse(
             responseCode = "200", description = "Two-factor enable request created successfully.", content = [Content(
                 mediaType = "application/json", schema = Schema(implementation = TwoFactorResponse::class)
@@ -135,7 +135,7 @@ Allowed values:
 
 Response:
 - EMAIL/SMS: Returns the OTP receiver information. An OTP is sent to the selected receiver.
-- TOTP: Returns the TOTP code.
+- TOTP: Enter a fresh code from the enrolled authenticator.
 """, responses = [ApiResponse(
             responseCode = "200", description = "Two-factor enable request created successfully.", content = [Content(
                 mediaType = "application/json", schema = Schema(implementation = TwoFactorResponse::class)
@@ -222,7 +222,8 @@ POST /v1/user/2fa/totp/verify
 Security: Bearer token is required.
 
 Behavior:
-Verifies the generated TOTP code during the initial authenticator setup phase.
+Completes enrollment and enables TOTP for login by default.
+Set purpose to WITHDRAW to enroll without changing login settings.
 """,
         responses = [
             ApiResponse(
@@ -235,6 +236,6 @@ Verifies the generated TOTP code during the initial authenticator setup phase.
         @CurrentSecurityContext securityContext: SecurityContext,
         @RequestBody request: TOTPCode
     ) {
-        return twoFactorConfigService.verifyTOTPSetup(securityContext.authentication.name, request.code)
+        twoFactorConfigService.verifyTOTPSetup(securityContext.authentication.name, request.code, request.purpose)
     }
 }

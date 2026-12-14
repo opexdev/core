@@ -1,5 +1,6 @@
 package co.nilin.opex.api.core.spi
 
+import co.nilin.opex.api.core.inout.auth.OTPVerifyResponse
 import co.nilin.opex.api.core.inout.CompleteProfileRequest
 import co.nilin.opex.api.core.inout.ContactUpdateConfirmRequest
 import co.nilin.opex.api.core.inout.ContactUpdateRequest
@@ -10,6 +11,14 @@ import co.nilin.opex.api.core.inout.auth.TempOtpResponse
 import java.util.UUID
 
 interface ProfileProxy {
+    suspend fun getUserOtpSettings(token: String, uuid: String): OtpSettings
+    suspend fun updateUserWithdrawSettings(token: String, uuid: String, request: AdminWithdrawOtpRequest): OtpSettings
+    suspend fun getWithdrawOtpSettings(token: String): WithdrawOtpSettings
+    suspend fun requestEnableWithdrawOtp(token: String, request: WithdrawOtpRequest): WithdrawOtpResponse
+    suspend fun confirmEnableWithdrawOtp(token: String, request: ConfirmWithdrawOtp): OTPVerifyResponse
+    suspend fun requestDisableWithdrawOtp(token: String, request: WithdrawOtpRequest): WithdrawOtpResponse
+    suspend fun confirmDisableWithdrawOtp(token: String, request: ConfirmWithdrawOtp): OTPVerifyResponse
+
     suspend fun getProfile(token: String): Profile
     suspend fun completeProfile(token: String, request: CompleteProfileRequest): Profile?
     suspend fun requestContactUpdate(token: String, request: ContactUpdateRequest): TempOtpResponse

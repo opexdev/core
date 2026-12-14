@@ -3,6 +3,7 @@ package co.nilin.opex.auth.service
 import co.nilin.opex.auth.model.*
 import co.nilin.opex.auth.proxy.KeycloakProxy
 import co.nilin.opex.auth.proxy.OTPProxy
+import co.nilin.opex.auth.proxy.ProfileOtpProxy
 import co.nilin.opex.common.OpexError
 import co.nilin.opex.common.utils.LoggerDelegate
 import org.springframework.beans.factory.annotation.Value
@@ -11,6 +12,7 @@ import org.springframework.stereotype.Service
 @Service
 class TwoFactorConfigService(
     private val otpProxy: OTPProxy,
+    private val settings: ProfileOtpProxy,
     private val keycloakProxy: KeycloakProxy,
     @Value("\${app.name}")
     private val appName: String,
@@ -19,7 +21,7 @@ class TwoFactorConfigService(
 
     suspend fun getTwoFactorConfig(uuid: String): TwoFactorConfigResponse {
         val user = getUserByUuid(uuid)
-        val method = user.currentOtpMethod
+        val method = settings.get(uuid).login
         val receiver = when (method) {
             OTPType.TOTP -> user.totpLabel(appName)
             else -> user.destinationFor(method)
@@ -31,7 +33,7 @@ class TwoFactorConfigService(
         validateMethod(method)
         val user = getUserByUuid(uuid)
 
-        if (user.currentOtpMethod != OTPType.NONE) {
+        if (settings.get(uuid).login != OTPType.NONE) {
             throw OpexError.InvalidOTPType.exception()
         }
 
@@ -55,15 +57,17 @@ class TwoFactorConfigService(
         uuid: String
     ): OTPVerifyResponse {
         val user = getUserByUuid(uuid)
+        val current = settings.get(uuid)
+        if (current.login != OTPType.NONE) throw OpexError.InvalidOTPType.exception()
         val result = verifyTwoFactorCode(user, method, otpCode)
-        keycloakProxy.updateOtpConfig(uuid, method.name)
+        settings.update(uuid, method, current.version)
         return result
     }
 
     suspend fun requestDisableTwoFactor(method: OTPType, uuid: String): TwoFactorResponse {
         validateMethod(method)
         val user = getUserByUuid(uuid)
-        if (user.currentOtpMethod == OTPType.NONE || user.currentOtpMethod != method) {
+        if (settings.get(uuid).login != method) {
             throw OpexError.InvalidOTPType.exception()
         }
         return when (method) {
@@ -79,9 +83,10 @@ class TwoFactorConfigService(
         uuid: String
     ): OTPVerifyResponse {
         val user = getUserByUuid(uuid)
+        val current = settings.get(uuid)
+        if (current.login != method) throw OpexError.InvalidOTPType.exception()
         val result = verifyTwoFactorCode(user, method, otpCode)
-
-        keycloakProxy.updateOtpConfig(uuid, OTPType.NONE.name)
+        settings.update(uuid, OTPType.NONE, current.version)
         return result
     }
 
@@ -99,13 +104,14 @@ class TwoFactorConfigService(
         }
     }
 
-    suspend fun verifyTOTPSetup(uuid: String, code: String) {
+    suspend fun verifyTOTPSetup(uuid: String, code: String, purpose: TotpSetupPurpose) {
         val totpConfig = otpProxy.queryTOTP(uuid)
         if (totpConfig.isActivated || !totpConfig.isEnabled) {
             throw OpexError.TOTPAlreadyRegistered.exception()
         }
+        val login = if (purpose == TotpSetupPurpose.LOGIN) settings.get(uuid) else null
         otpProxy.verifyTOTPSetup(uuid, code)
-        keycloakProxy.updateOtpConfig(uuid, OTPType.TOTP.name)
+        if (login != null) settings.update(uuid, OTPType.TOTP, login.version)
     }
 
     // --- Private Helper Methods ---
@@ -141,7 +147,7 @@ class TwoFactorConfigService(
         val receiver = OTPReceiver(destination, method)
 
         val response = otpProxy.requestOTP(
-            destination,
+            user.id,
             listOf(receiver),
             OTPAction.TWO_FACTOR
         )
@@ -161,8 +167,10 @@ class TwoFactorConfigService(
 
         val result = otpProxy.verifyOTP(
             OTPVerifyRequest(
-                userId = destination,
-                otpCodes = listOf(OTPCode(otpCode, method))
+                userId = user.id,
+                otpCodes = listOf(OTPCode(otpCode, method)),
+                action = OTPAction.TWO_FACTOR.name,
+                receiver = destination
             )
         )
 
@@ -177,12 +185,6 @@ class TwoFactorConfigService(
     }
 
     // --- Extensions ---
-
-    private val KeycloakUser.currentOtpMethod: OTPType
-        get() = attributes?.get(Attributes.OTP)
-            ?.firstOrNull()
-            ?.let { runCatching { OTPType.valueOf(it) }.getOrNull() }
-            ?: OTPType.NONE
 
     private fun KeycloakUser.destinationFor(method: OTPType): String? = when (method) {
         OTPType.EMAIL -> email

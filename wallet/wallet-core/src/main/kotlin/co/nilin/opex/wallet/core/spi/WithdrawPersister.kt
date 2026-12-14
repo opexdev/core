@@ -13,6 +13,8 @@ interface WithdrawPersister {
 
     suspend fun findByWithdrawUuid(withdrawUuid: String): Withdraw?
 
+    suspend fun lockByWithdrawUuid(withdrawUuid: String): Withdraw?
+
     suspend fun findWithdrawResponseById(withdrawUuid: String): WithdrawResponse?
 
     suspend fun findByCriteria(

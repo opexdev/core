@@ -1,9 +1,12 @@
 package co.nilin.opex.wallet.core.spi
 
 import co.nilin.opex.wallet.core.inout.profile.Profile
+import co.nilin.opex.wallet.core.inout.otp.OTPType
 
 
 interface ProfileProxy {
+
+    suspend fun withdrawMethods(token: String): Set<OTPType>
 
     suspend fun getProfile(token: String): Profile
 

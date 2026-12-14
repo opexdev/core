@@ -17,7 +17,9 @@ data class OTPCode(
 
 data class OTPVerifyRequest(
     val userId: String,
-    val otpCodes: List<OTPCode>
+    val otpCodes: List<OTPCode>,
+    val action: String? = null,
+    val receiver: String? = null
 )
 
 data class OTPVerifyResponse(

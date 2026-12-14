@@ -15,7 +15,6 @@ import org.springframework.beans.factory.annotation.Value
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.math.BigDecimal
-import java.time.Duration
 import java.time.LocalDateTime
 import java.util.*
 
@@ -38,7 +37,6 @@ class WithdrawService(
     @Qualifier("onChainGateway") private val bcGatewayProxy: GatewayPersister,
     @Value("\${app.system.uuid}") private val systemUuid: String,
     @Value("\${app.withdraw.limit.enabled}") private val withdrawLimitEnabled: Boolean,
-    @Value("\${app.withdraw.otp-required-count}") private val otpRequiredCount: Int,
     @Value("\${app.withdraw.bank-account-validation}") private val bankAccountValidation: Boolean,
 ) {
     private val logger = LoggerFactory.getLogger(WithdrawService::class.java)
@@ -98,6 +96,9 @@ class WithdrawService(
                 throw OpexError.WithdrawAmountGreaterThanMaximum.exception()
         }
 
+        val methods = profileProxy.withdrawMethods(token)
+        if (methods.isEmpty()) throw OpexError.OTPRequired.exception("Configure withdrawal OTP methods first")
+
         val withdraw = withdrawPersister.persist(
             Withdraw(
                 withdrawUuid = UUID.randomUUID().toString(),
@@ -113,19 +114,14 @@ class WithdrawService(
                 status = WithdrawStatus.REQUESTED,
                 withdrawType = withdrawCommand.withdrawType!!,
                 transferMethod = withdrawCommand.transferMethod,
-                otpRequired = otpRequiredCount,
+                otpRequired = methods.size,
                 gatewayUuid = withdrawCommand.gatewayUuid
             )
         )
 
         publishWithdrawEvent(withdraw, WithdrawStatus.REQUESTED)
 
-        return if (otpRequiredCount <= 0) {
-            createWithdraw(token, withdraw.withdrawUuid!!)
-            WithdrawActionResult(withdraw.withdrawUuid, WithdrawStatus.CREATED, WithdrawNextAction.WAITING_FOR_ADMIN)
-        } else {
-            WithdrawActionResult(withdraw.withdrawUuid!!, WithdrawStatus.REQUESTED, WithdrawNextAction.fromOrder(1))
-        }
+        return WithdrawActionResult.pending(withdraw.withdrawUuid!!, methods)
     }
 
     @Transactional
@@ -197,66 +193,70 @@ class WithdrawService(
         otpType: OTPType,
         permissions: Set<String>? = null
     ): TempOtpResponse {
-        val withdraw =
-            withdrawPersister.findByWithdrawUuid(withdrawUuid) ?: throw OpexError.WithdrawNotFound.exception()
-        if (withdraw.ownerUuid != uuid) throw OpexError.Forbidden.exception()
-        permissions?.let { ensureWithdrawPermission(withdraw.withdrawType, it) }
-        if (withdraw.status != WithdrawStatus.REQUESTED) {
-            throw OpexError.OTPCannotBeRequested.exception()
+        val withdraw = withdrawPersister.findByWithdrawUuid(withdrawUuid) ?: throw OpexError.WithdrawNotFound.exception()
+        pendingMethods(withdraw, token, uuid, otpType, permissions)
+        if (otpType == OTPType.TOTP) {
+            val status = otpProxy.totpStatus(uuid)
+            if (!status.isEnabled || !status.isActivated) throw OpexError.TOTPSetupIncomplete.exception()
+            return TempOtpResponse(otp = null, otpReceiver = status.label?.let { OTPReceiver(it, OTPType.TOTP) })
         }
-        withdrawOtpPersister.findByWithdrawUuid(withdrawUuid).find { t -> t.otpType == otpType }?.let {
-            throw OpexError.OTPAlreadyRequested.exception("OTP with type : $otpType already exists for withdraw : $withdrawUuid")
-        }
-        if (Duration.between(withdraw.createDate, LocalDateTime.now()).toMinutes() > 10) {
-            throw OpexError.WithdrawRequestExpired.exception("Withdraw request expired after 10 minutes")
-        }
-        val profile =
-            profileProxy.getProfile(token) // TODO When the profile is restricted in nginx, remove the token and use the uuid.
-        val receiver = when (otpType) {
-            OTPType.SMS -> profile.mobile
-            OTPType.EMAIL -> profile.email
-        }
-        val request = NewOTPRequest(
-            userId = receiver,
-            receivers = listOf(OTPReceiver(receiver, otpType)),
-            action = OTPAction.WITHDRAW.name
-        )
-        return otpProxy.requestOTP(request).apply { otpReceiver = OTPReceiver(receiver, otpType) }
+        val receiver = receiver(token, otpType)
+        val request = NewOTPRequest(uuid, listOf(receiver), "${OTPAction.WITHDRAW}:$withdrawUuid")
+        return otpProxy.requestOTP(request).apply { otpReceiver = receiver }
     }
 
+    @Transactional
     suspend fun verifyOTP(
         token: String,
+        uuid: String,
         withdrawId: String,
         otpType: OTPType,
         otpCode: String,
         permissions: Set<String>? = null
     ): WithdrawActionResult {
-        permissions?.let {
-            val withdraw =
-                withdrawPersister.findByWithdrawUuid(withdrawId) ?: throw OpexError.WithdrawNotFound.exception()
-            ensureWithdrawPermission(withdraw.withdrawType, it)
+        val withdraw = withdrawPersister.lockByWithdrawUuid(withdrawId) ?: throw OpexError.WithdrawNotFound.exception()
+        val remaining = pendingMethods(withdraw, token, uuid, otpType, permissions) - otpType
+        val trace = if (otpType == OTPType.TOTP) {
+            if (!otpProxy.verifyTotp(uuid, otpCode)) throw OpexError.InvalidTOTPCode.exception()
+            UUID.randomUUID().toString()
+        } else {
+            val destination = receiver(token, otpType)
+            val result = otpProxy.verifyOTP(
+                VerifyOTPRequest(uuid, listOf(OTPCode(otpType, otpCode)), "${OTPAction.WITHDRAW}:$withdrawId", destination.receiver)
+            )
+            if (!result.result || result.tracingCode == null) throw OpexError.InvalidOTP.exception()
+            result.tracingCode
         }
+        withdrawOtpPersister.save(WithdrawOtp(withdrawId, trace, otpType))
+        if (remaining.isNotEmpty()) return WithdrawActionResult.pending(withdrawId, remaining)
+
+        createWithdraw(token, withdrawId)
+        return WithdrawActionResult(withdrawId, WithdrawStatus.CREATED, WithdrawNextAction.WAITING_FOR_ADMIN)
+    }
+
+    private suspend fun pendingMethods(
+        withdraw: Withdraw, token: String, uuid: String, method: OTPType, permissions: Set<String>?
+    ): Set<OTPType> {
+        if (withdraw.ownerUuid != uuid) throw OpexError.Forbidden.exception()
+        permissions?.let { ensureWithdrawPermission(withdraw.withdrawType, it) }
+        if (withdraw.status != WithdrawStatus.REQUESTED || withdraw.impersonated)
+            throw OpexError.OTPCannotBeRequested.exception()
+        if (!withdraw.createDate.plusMinutes(10).isAfter(LocalDateTime.now()))
+            throw OpexError.WithdrawRequestExpired.exception()
+        val methods = profileProxy.withdrawMethods(token)
+        if (methods.isEmpty() || method !in methods)
+            throw OpexError.InvalidOTPType.exception()
+
+        val verified = withdrawOtpPersister.findByWithdrawUuid(withdraw.withdrawUuid!!).map { it.otpType }
+        if (method in verified) throw OpexError.OTPAlreadyRequested.exception()
+        return methods - verified.toSet()
+    }
+
+    private suspend fun receiver(token: String, type: OTPType): OTPReceiver {
+        if (type == OTPType.TOTP) throw OpexError.OTPCannotBeRequested.exception()
         val profile = profileProxy.getProfile(token)
-        val (receiver, nextAction) = when (otpType) {
-            OTPType.EMAIL -> Pair(profile.email, WithdrawNextAction.OTP_MOBILE)
-            OTPType.SMS -> Pair(profile.mobile, WithdrawNextAction.OTP_EMAIL)
-        }
-        val verifyResponse = otpProxy.verifyOTP(
-            VerifyOTPRequest(receiver, listOf(OTPCode(otpType, otpCode)))
-        )
-        if (!verifyResponse.result) {
-            throw OpexError.InvalidOTP.exception()
-        }
-        withdrawOtpPersister.save(
-            WithdrawOtp(withdrawId, verifyResponse.tracingCode!!, otpType, LocalDateTime.now())
-        )
-        val otpCount = withdrawOtpPersister.findByWithdrawUuid(withdrawId).size
-        return if (otpCount == otpRequiredCount) {
-            createWithdraw(token, withdrawId)
-            WithdrawActionResult(withdrawId, WithdrawStatus.CREATED, WithdrawNextAction.WAITING_FOR_ADMIN)
-        } else WithdrawActionResult(withdrawId, WithdrawStatus.REQUESTED, nextAction)
-
-
+        val address = if (type == OTPType.SMS) profile.mobile else profile.email
+        return OTPReceiver(address?.takeIf { it.isNotBlank() } ?: throw OpexError.InvalidOTPType.exception(), type)
     }
 
     /** @param token token of the withdraw owner, needed for the limit check; null only for an impersonated withdraw */

@@ -10,6 +10,7 @@ import co.nilin.opex.auth.proxy.CaptchaProxy
 import co.nilin.opex.auth.proxy.GoogleProxy
 import co.nilin.opex.auth.proxy.KeycloakProxy
 import co.nilin.opex.auth.proxy.OTPProxy
+import co.nilin.opex.auth.proxy.ProfileOtpProxy
 import co.nilin.opex.common.OpexError
 import org.springframework.stereotype.Service
 import java.time.LocalDateTime
@@ -17,6 +18,7 @@ import java.time.LocalDateTime
 @Service
 class RegisterService(
     private val otpProxy: OTPProxy,
+    private val settings: ProfileOtpProxy,
     private val keycloakProxy: KeycloakProxy,
     private val captchaProxy: CaptchaProxy,
     private val googleProxy: GoogleProxy,
@@ -52,7 +54,10 @@ class RegisterService(
     suspend fun verifyRegister(request: VerifyOTPRequest): String {
         val username = Username.create(request.username)
         val userStatus = isUserDuplicate(username)
-        val otpRequest = OTPVerifyRequest(username.value, listOf(OTPCode(request.otp, username.type.otpType)))
+        val otpRequest = OTPVerifyRequest(
+            username.value, listOf(OTPCode(request.otp, username.type.otpType)),
+            action = OTPAction.REGISTER.name, receiver = username.value
+        )
         val otpResult = otpProxy.verifyOTP(otpRequest)
         if (!otpResult.result) {
             when (otpResult.type) {
@@ -78,6 +83,7 @@ class RegisterService(
         if (user == null || user.enabled)
             throw OpexError.BadRequest.exception()
 
+        settings.initialize(user.id, OTPType.NONE)
         keycloakProxy.confirmCreateUser(user, request.password)
         keycloakProxy.assignRole(user.id, UserRole.LEVEL_1)
 
@@ -106,7 +112,13 @@ class RegisterService(
         val username = Username.create(email) // Use email as the username
 
         val userId = keycloakProxy.createExternalIdpUser(email, username, externalIdpUserRegisterRequest.password)
-        keycloakProxy.linkGoogleIdentity(userId, email, googleUserId)
+        try {
+            settings.initialize(userId, username.type.otpType)
+            keycloakProxy.linkGoogleIdentity(userId, email, googleUserId)
+        } catch (failure: Exception) {
+            runCatching { keycloakProxy.deleteUser(userId) }.onFailure(failure::addSuppressed)
+            throw failure
+        }
     }
 
     private fun sendLoginEvent(

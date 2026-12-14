@@ -236,7 +236,8 @@ Behavior: Generates secret key and setup URL (otpauth://...) for setting up Auth
         description = """POST /opex/v1/user/2fa/totp/verify.
 Security: Bearer token is required.
 
-Behavior: Verifies the generated TOTP code during the initial authenticator setup phase.""",
+Completes enrollment and enables TOTP for login by default.
+Set purpose to WITHDRAW to enroll without changing login settings.""",
         responses = [
             ApiResponse(
                 responseCode = "200",

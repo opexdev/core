@@ -163,7 +163,7 @@ class SecurityConfig(
                     .pathMatchers(HttpMethod.GET, "/opex/v1/admin/user/*/access").hasAuthority(perm(Admin.USER_ACCESS_READ))
                     .pathMatchers("/opex/v1/admin/user/*/access/permissions").hasAuthority(perm(Admin.USER_ACCESS_WRITE))
                     .pathMatchers("/opex/v1/admin/user/*/access/roles/**").hasAuthority(perm(Admin.ROLE_WRITE))
-                    .pathMatchers(HttpMethod.GET, "/opex/v1/admin/user/*/security").hasAuthority(perm(Admin.USER_READ))
+                    .pathMatchers(HttpMethod.GET, "/opex/v1/admin/user/*/security", "/opex/v1/admin/user/*/otp-settings").hasAuthority(perm(Admin.USER_READ))
                     .pathMatchers(HttpMethod.POST, "/opex/v1/admin/user/natural-account/*/approve").hasAuthority(perm(Admin.KYC_APPROVE))
                     .pathMatchers(HttpMethod.POST, "/opex/v1/admin/user/natural-account").hasAuthority(perm(Admin.USER_CREATE))
                     .pathMatchers("/opex/v1/admin/user/**").hasAuthority(perm(Admin.USER_WRITE))

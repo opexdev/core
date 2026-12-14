@@ -4,6 +4,8 @@ import co.nilin.opex.api.core.inout.ApproveNaturalAccountRequest
 import co.nilin.opex.api.core.inout.NaturalAccountRegistrationRequest
 import co.nilin.opex.api.core.inout.NaturalAccountRegistrationResponse
 import co.nilin.opex.api.core.inout.Profile
+import co.nilin.opex.api.core.inout.OtpSettings
+import co.nilin.opex.api.core.inout.AdminWithdrawOtpRequest
 import co.nilin.opex.api.core.inout.auth.SendCredentialsResponse
 import co.nilin.opex.api.core.inout.auth.UpdateUserPermissionsRequest
 import co.nilin.opex.api.core.inout.auth.UpdateUserSecurityRequest
@@ -58,7 +60,7 @@ Allowed values:
 - otpConfig: SMS, EMAIL, NONE. TOTP is refused because the user has no authenticator yet; enable it later with the security endpoint.
 Defaults: `otpConfig` falls back to the contact the account is opened with, SMS when a mobile is given and EMAIL otherwise. An explicit choice is refused when the user could not receive it.
 Password: with `password` the given value is stored, nothing is emailed, and `mustChangePassword` is the admin's choice (default false). Without `password` one is generated and emailed, which needs an email address and always forces a password change, so `mustChangePassword` false is refused.
-Behavior: Creates the Keycloak user with the resolved `otpConfig` and `mustChangePassword`, stores the profile at LEVEL_1, then delivers the password as described above. Unlike a legal account, the profile is not approved here; call the approve endpoint for that.
+Behavior: Stores the login method in Profile, creates the Keycloak user with `mustChangePassword`, stores the profile at LEVEL_1, then delivers the password as described above. Unlike a legal account, the profile is not approved here; call the approve endpoint for that.
 Status: PROFILE_COMPLETED when both `email` and `mobile` were given, otherwise CREATED, so the UI can send the user to the contact completion step for the missing channel.
 Response: the user `uuid`, the stored profile, the security settings and `passwordEmailSent`. That flag is false whenever no email was due, which includes an admin-chosen password. When a generated password was not delivered, call the credentials endpoint rather than retrying the registration.
 Rollback: a failure before the password step removes the Keycloak user.""",
@@ -126,12 +128,51 @@ Response: the profile after the approval. The `kycLevel` field still shows the o
         )
     }
 
+    @GetMapping("/{uuid}/otp-settings")
+    @Operation(
+        summary = "Get user OTP settings",
+        description = "Requires USER_READ. Returns login, active withdrawal methods and selection limits.",
+        security = [SecurityRequirement(name = "bearerAuth")],
+        responses = [
+            ApiResponse(responseCode = "200", description = "User OTP settings.",
+                content = [Content(schema = Schema(implementation = OtpSettings::class))]),
+            ApiResponse(responseCode = "403", description = "Missing user read permission.", content = [Content()]),
+            ApiResponse(responseCode = "404", description = "OTP settings not found.", content = [Content()])
+        ]
+    )
+    suspend fun getUserOtpSettings(
+        @PathVariable("uuid") uuid: String,
+        @Parameter(hidden = true) @CurrentSecurityContext securityContext: SecurityContext
+    ): OtpSettings = profileProxy.getUserOtpSettings(securityContext.jwtAuthentication().tokenValue(), uuid)
+
+    @PutMapping("/{uuid}/otp-settings/withdraw")
+    @Operation(
+        summary = "Replace a user's withdrawal OTP methods",
+        description = """Requires USER_WRITE. Send the complete list, for example {"methods":["SMS","EMAIL"]}.
+The selection must meet minMethods and maxMethods. SMS and EMAIL require registered contacts and TOTP requires enrollment.
+Applies immediately without a user challenge, cancels pending settings changes and preserves the login method.""",
+        security = [SecurityRequirement(name = "bearerAuth")],
+        responses = [
+            ApiResponse(responseCode = "200", description = "Updated OTP settings.",
+                content = [Content(schema = Schema(implementation = OtpSettings::class))]),
+            ApiResponse(responseCode = "400", description = "Too few (12011), too many (12012) or duplicate methods (12013), missing mobile/email (12016/12017) or incomplete TOTP setup (12006).", content = [Content()]),
+            ApiResponse(responseCode = "409", description = "OTP settings changed (12015). Refresh and retry.", content = [Content()]),
+            ApiResponse(responseCode = "403", description = "Missing user write permission.", content = [Content()]),
+            ApiResponse(responseCode = "404", description = "OTP settings not found.", content = [Content()])
+        ]
+    )
+    suspend fun updateUserWithdrawSettings(
+        @PathVariable("uuid") uuid: String,
+        @RequestBody request: AdminWithdrawOtpRequest,
+        @Parameter(hidden = true) @CurrentSecurityContext securityContext: SecurityContext
+    ): OtpSettings = profileProxy.updateUserWithdrawSettings(securityContext.jwtAuthentication().tokenValue(), uuid, request)
+
     @GetMapping("/{uuid}/security", produces = [MediaType.APPLICATION_JSON_VALUE])
     @Operation(
         summary = "Get user security settings",
         description = """GET /opex/v1/admin/user/{uuid}/security.
 Security: Bearer admin-token required. Required authority: an admin permission, see SecurityConfig.
-Behavior: Returns the user's Keycloak `otpConfig` and `mustChangePassword`. Works for natural and legal users alike.""",
+Behavior: Returns the login method from Profile and the password-change flag from Keycloak. Works for natural and legal users alike.""",
         security = [SecurityRequirement(name = "bearerAuth")],
         responses = [
             ApiResponse(

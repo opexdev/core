@@ -9,6 +9,7 @@ import co.nilin.opex.wallet.core.inout.otp.OTPResultType
 import co.nilin.opex.wallet.core.inout.otp.OTPType
 import co.nilin.opex.wallet.core.inout.otp.OTPVerifyResponse
 import co.nilin.opex.wallet.core.inout.otp.TempOtpResponse
+import co.nilin.opex.wallet.core.inout.otp.TotpStatus
 import co.nilin.opex.wallet.core.inout.profile.Profile
 import co.nilin.opex.wallet.core.model.*
 import co.nilin.opex.wallet.core.model.WithdrawType
@@ -124,6 +125,10 @@ class WithdrawServiceTest {
     @BeforeEach
     fun setup() {
         clearAllMocks()
+        coEvery { profileProxy.withdrawMethods(TOKEN) } returns setOf(OTPType.SMS, OTPType.EMAIL)
+        coEvery { withdrawPersister.findByWithdrawUuid(WITHDRAW_UUID) } returns createWithdraw()
+        coEvery { withdrawPersister.lockByWithdrawUuid(WITHDRAW_UUID) } returns createWithdraw()
+        coEvery { withdrawOtpPersister.findByWithdrawUuid(WITHDRAW_UUID) } returns emptyList()
         withdrawService = spyk(
             WithdrawService(
                 withdrawPersister = withdrawPersister,
@@ -142,7 +147,6 @@ class WithdrawServiceTest {
                 bcGatewayProxy = gatewayPersister,
                 systemUuid = SYSTEM_UUID,
                 withdrawLimitEnabled = false,
-                otpRequiredCount = 0,
                 bankAccountValidation = false
             )
         )
@@ -417,7 +421,7 @@ class WithdrawServiceTest {
         }
 
         @Test
-        fun `should create withdraw request successfully without OTP requirement`() = runBlocking {
+        fun `should reject a user withdrawal without configured methods`() = runBlocking {
             val command = createWithdrawCommand()
             val owner = createOwner()
             val currency = createCurrency()
@@ -458,11 +462,12 @@ class WithdrawServiceTest {
                 gatewayPersister.getAddressRegex(DEST_NETWORK)
             } returns ".*"
 
-            val result = withdrawService.requestWithdraw(command, TOKEN)
-
-            Assertions.assertEquals(WITHDRAW_UUID, result.withdrawId)
-            Assertions.assertEquals(WithdrawStatus.CREATED, result.status)
-            Assertions.assertEquals(WithdrawNextAction.WAITING_FOR_ADMIN, result.nextAction)
+            coEvery { profileProxy.withdrawMethods(TOKEN) } returns emptySet()
+            val ex = Assertions.assertThrows(OpexException::class.java) {
+                runBlocking { withdrawService.requestWithdraw(command, TOKEN) }
+            }
+            Assertions.assertEquals(OpexError.OTPRequired, ex.error)
+            coVerify(exactly = 0) { withdrawPersister.persist(any()) }
         }
 
         @Test
@@ -472,7 +477,7 @@ class WithdrawServiceTest {
                 transferManager, meterRegistry, gatewayService, precisionService,
                 accountantProxy, withdrawRequestEventSubmitter, null, otpProxy, profileProxy,
                 withdrawOtpPersister, gatewayPersister, SYSTEM_UUID,
-                withdrawLimitEnabled = false, otpRequiredCount = 2, bankAccountValidation = false
+                withdrawLimitEnabled = false, bankAccountValidation = false
             )
 
             val command = createWithdrawCommand()
@@ -525,6 +530,26 @@ class WithdrawServiceTest {
     inner class RequestOTPTests {
 
         @Test
+        fun `TOTP request checks enrollment without sending or verifying a code`() = runBlocking {
+            val withdraw = createWithdraw().copy(otpRequired = 1)
+            coEvery { profileProxy.withdrawMethods(TOKEN) } returns setOf(OTPType.TOTP)
+            coEvery { withdrawPersister.findByWithdrawUuid(WITHDRAW_UUID) } returns withdraw
+            val label = "Opex : $EMAIL"
+            coEvery { otpProxy.totpStatus(USER_UUID) } returnsMany listOf(
+                TotpStatus(true, false), TotpStatus(true, true, label)
+            )
+            val error = Assertions.assertThrows(OpexException::class.java) {
+                runBlocking { withdrawService.requestOTP(TOKEN, USER_UUID, WITHDRAW_UUID, OTPType.TOTP) }
+            }
+            Assertions.assertEquals(OpexError.TOTPSetupIncomplete, error.error)
+            val result = withdrawService.requestOTP(TOKEN, USER_UUID, WITHDRAW_UUID, OTPType.TOTP)
+            Assertions.assertNull(result.otp)
+            Assertions.assertEquals(OTPReceiver(label, OTPType.TOTP), result.otpReceiver)
+            coVerify(exactly = 0) { otpProxy.requestOTP(any()) }
+            coVerify(exactly = 0) { otpProxy.verifyTotp(any(), any()) }
+        }
+
+        @Test
         fun `should throw WithdrawNotFound when withdraw does not exist`() = runBlocking {
             coEvery { withdrawPersister.findByWithdrawUuid(WITHDRAW_UUID) } returns null
             coEvery {
@@ -554,11 +579,12 @@ class WithdrawServiceTest {
         fun `should throw PermissionDenied on otp and cancel when permission of the withdraw type is missing`() {
             val withdraw = createWithdraw().apply { withdrawType = WithdrawType.ON_CHAIN }
             coEvery { withdrawPersister.findByWithdrawUuid(WITHDRAW_UUID) } returns withdraw
+            coEvery { withdrawPersister.lockByWithdrawUuid(WITHDRAW_UUID) } returns withdraw
             val fiatOnly = setOf(Permissions.User.WITHDRAW_FIAT)
 
             listOf<suspend () -> Any>(
                 { withdrawService.requestOTP(TOKEN, USER_UUID, WITHDRAW_UUID, OTPType.SMS, fiatOnly) },
-                { withdrawService.verifyOTP(TOKEN, WITHDRAW_UUID, OTPType.SMS, VALID_OTP, fiatOnly) },
+                { withdrawService.verifyOTP(TOKEN, USER_UUID, WITHDRAW_UUID, OTPType.SMS, VALID_OTP, fiatOnly) },
                 { withdrawService.cancelWithdraw(USER_UUID, WITHDRAW_UUID, fiatOnly) }
             ).forEach { action ->
                 val ex = Assertions.assertThrows(OpexException::class.java) { runBlocking { action() } }
@@ -622,7 +648,7 @@ class WithdrawServiceTest {
 
             Assertions.assertEquals(VALID_OTP, result.otp)
             Assertions.assertEquals(OTPReceiver(MOBILE, OTPType.SMS), result.otpReceiver)
-            coVerify { otpProxy.requestOTP(match { it.userId == MOBILE }) }
+            coVerify { otpProxy.requestOTP(match { it.userId == USER_UUID && it.action == "WITHDRAW:$WITHDRAW_UUID" && it.receivers.single().receiver == MOBILE }) }
         }
 
         @Test
@@ -640,12 +666,61 @@ class WithdrawServiceTest {
 
             Assertions.assertEquals(VALID_OTP, result.otp)
             Assertions.assertEquals(OTPReceiver(EMAIL, OTPType.EMAIL), result.otpReceiver)
-            coVerify { otpProxy.requestOTP(match { it.userId == EMAIL }) }
+            coVerify { otpProxy.requestOTP(match { it.userId == USER_UUID && it.action == "WITHDRAW:$WITHDRAW_UUID" && it.receivers.single().receiver == EMAIL }) }
         }
     }
 
     @Nested
     inner class VerifyOTPTests {
+
+        @Test
+        fun `request and verification both use current profile methods`() = runBlocking {
+            val legacy = createWithdraw()
+            coEvery { profileProxy.getProfile(TOKEN) } returns createProfile()
+            coEvery { otpProxy.verifyOTP(any()) } returns OTPVerifyResponse(true, OTPResultType.VALID, "trace")
+            coEvery { withdrawOtpPersister.save(any()) } returns Unit
+            coEvery { withdrawPersister.findByWithdrawUuid(WITHDRAW_UUID) } returns legacy
+            coEvery { withdrawPersister.lockByWithdrawUuid(WITHDRAW_UUID) } returns legacy
+            coEvery { otpProxy.requestOTP(any()) } returns TempOtpResponse(VALID_OTP)
+            withdrawService.requestOTP(TOKEN, USER_UUID, WITHDRAW_UUID, OTPType.SMS)
+            val result = withdrawService.verifyOTP(TOKEN, USER_UUID, WITHDRAW_UUID, OTPType.SMS, VALID_OTP)
+            Assertions.assertEquals(setOf(OTPType.EMAIL), result.remainingMethods)
+            coVerify(exactly = 2) { profileProxy.withdrawMethods(TOKEN) }
+        }
+
+        @Test
+        fun `TOTP is verified directly against the owner using current methods`() = runBlocking {
+            val withdraw = createWithdraw()
+            coEvery { profileProxy.withdrawMethods(TOKEN) } returns setOf(OTPType.TOTP, OTPType.EMAIL)
+            coEvery { withdrawPersister.lockByWithdrawUuid(WITHDRAW_UUID) } returns withdraw
+            coEvery { otpProxy.verifyTotp(USER_UUID, VALID_OTP) } returns true
+            coEvery { withdrawOtpPersister.save(any()) } returns Unit
+            val result = withdrawService.verifyOTP(TOKEN, USER_UUID, WITHDRAW_UUID, OTPType.TOTP, VALID_OTP)
+            Assertions.assertEquals(setOf(OTPType.EMAIL), result.remainingMethods)
+            coVerify { profileProxy.withdrawMethods(TOKEN) }
+        }
+
+        @Test
+        fun `reject wrong owner unselected expired duplicate and completed confirmations before verifying`() {
+            val withdraw = createWithdraw()
+            fun reject(expected: OpexError, user: String = USER_UUID, method: OTPType = OTPType.SMS) {
+                val ex = Assertions.assertThrows(OpexException::class.java) {
+                    runBlocking { withdrawService.verifyOTP(TOKEN, user, WITHDRAW_UUID, method, VALID_OTP) }
+                }
+                Assertions.assertEquals(expected, ex.error)
+            }
+            reject(OpexError.Forbidden, "other")
+            reject(OpexError.InvalidOTPType, method = OTPType.TOTP)
+            coEvery { withdrawPersister.lockByWithdrawUuid(WITHDRAW_UUID) } returns withdraw.copy(createDate = LocalDateTime.now().minusMinutes(11))
+            reject(OpexError.WithdrawRequestExpired)
+            coEvery { withdrawPersister.lockByWithdrawUuid(WITHDRAW_UUID) } returns withdraw.copy(status = WithdrawStatus.CREATED)
+            reject(OpexError.OTPCannotBeRequested)
+            coEvery { withdrawPersister.lockByWithdrawUuid(WITHDRAW_UUID) } returns withdraw
+            coEvery { withdrawOtpPersister.findByWithdrawUuid(WITHDRAW_UUID) } returns listOf(WithdrawOtp(WITHDRAW_UUID, "used", OTPType.SMS))
+            reject(OpexError.OTPAlreadyRequested)
+            coVerify(exactly = 0) { otpProxy.verifyOTP(any()) }
+        }
+
 
         @Test
         fun `should throw InvalidOTP when OTP verification fails`() = runBlocking {
@@ -654,7 +729,7 @@ class WithdrawServiceTest {
                 transferManager, meterRegistry, gatewayService, precisionService,
                 accountantProxy, withdrawRequestEventSubmitter, null, otpProxy, profileProxy,
                 withdrawOtpPersister, gatewayPersister, SYSTEM_UUID,
-                withdrawLimitEnabled = false, otpRequiredCount = 2, bankAccountValidation = false
+                withdrawLimitEnabled = false, bankAccountValidation = false
             )
 
             val profile = createProfile()
@@ -662,7 +737,7 @@ class WithdrawServiceTest {
             coEvery { otpProxy.verifyOTP(any()) } returns OTPVerifyResponse(false, OTPResultType.INVALID, "trace-123")
 
             val ex = Assertions.assertThrows(OpexException::class.java) {
-                runBlocking { withdrawService.verifyOTP(TOKEN, WITHDRAW_UUID, OTPType.SMS, INVALID_OTP) }
+                runBlocking { withdrawService.verifyOTP(TOKEN, USER_UUID, WITHDRAW_UUID, OTPType.SMS, INVALID_OTP) }
             }
 
             Assertions.assertEquals(OpexError.InvalidOTP, ex.error)
@@ -675,20 +750,23 @@ class WithdrawServiceTest {
                 transferManager, meterRegistry, gatewayService, precisionService,
                 accountantProxy, withdrawRequestEventSubmitter, null, otpProxy, profileProxy,
                 withdrawOtpPersister, gatewayPersister, SYSTEM_UUID,
-                withdrawLimitEnabled = false, otpRequiredCount = 2, bankAccountValidation = false
+                withdrawLimitEnabled = false, bankAccountValidation = false
             )
 
             val profile = createProfile()
             coEvery { profileProxy.getProfile(TOKEN) } returns profile
             coEvery { otpProxy.verifyOTP(any()) } returns OTPVerifyResponse(true, OTPResultType.VALID, "trace-321")
             coEvery { withdrawOtpPersister.save(any()) } returns Unit
-            coEvery { withdrawOtpPersister.findByWithdrawUuid(WITHDRAW_UUID) } returns listOf(mockk())
 
-            val result = withdrawService.verifyOTP(TOKEN, WITHDRAW_UUID, OTPType.SMS, VALID_OTP)
+            val result = withdrawService.verifyOTP(TOKEN, USER_UUID, WITHDRAW_UUID, OTPType.SMS, VALID_OTP)
 
             Assertions.assertEquals(WithdrawStatus.REQUESTED, result.status)
             Assertions.assertEquals(WithdrawNextAction.OTP_EMAIL, result.nextAction)
-            coVerify { withdrawOtpPersister.save(match { it.otpType == OTPType.SMS }) }
+            coVerifyOrder {
+                withdrawPersister.lockByWithdrawUuid(WITHDRAW_UUID)
+                withdrawOtpPersister.findByWithdrawUuid(WITHDRAW_UUID)
+                withdrawOtpPersister.save(match { it.otpType == OTPType.SMS })
+            }
         }
 
         @Test
@@ -698,16 +776,15 @@ class WithdrawServiceTest {
                 transferManager, meterRegistry, gatewayService, precisionService,
                 accountantProxy, withdrawRequestEventSubmitter, null, otpProxy, profileProxy,
                 withdrawOtpPersister, gatewayPersister, SYSTEM_UUID,
-                withdrawLimitEnabled = false, otpRequiredCount = 2, bankAccountValidation = false
+                withdrawLimitEnabled = false, bankAccountValidation = false
             )
 
             val profile = createProfile()
             coEvery { profileProxy.getProfile(TOKEN) } returns profile
             coEvery { otpProxy.verifyOTP(any()) } returns OTPVerifyResponse(true, OTPResultType.VALID, "trace-456")
             coEvery { withdrawOtpPersister.save(any()) } returns Unit
-            coEvery { withdrawOtpPersister.findByWithdrawUuid(WITHDRAW_UUID) } returns listOf(mockk())
 
-            val result = withdrawService.verifyOTP(TOKEN, WITHDRAW_UUID, OTPType.EMAIL, VALID_OTP)
+            val result = withdrawService.verifyOTP(TOKEN, USER_UUID, WITHDRAW_UUID, OTPType.EMAIL, VALID_OTP)
 
             Assertions.assertEquals(WithdrawStatus.REQUESTED, result.status)
             Assertions.assertEquals(WithdrawNextAction.OTP_MOBILE, result.nextAction)
@@ -716,24 +793,40 @@ class WithdrawServiceTest {
 
         @Test
         fun `should create withdraw when all OTPs verified`() = runBlocking {
+            verifyFinalCode(createWithdraw(), listOf(WithdrawOtp(WITHDRAW_UUID, "prev", OTPType.EMAIL)))
+        }
+
+        @Test
+        fun `legacy withdrawal can finish with one required method`() = runBlocking {
+            coEvery { profileProxy.withdrawMethods(TOKEN) } returns setOf(OTPType.SMS)
+            verifyFinalCode(createWithdraw().copy(otpRequired = 1), emptyList())
+        }
+
+        @Test
+        fun `withdrawal can finish after a previous TOTP confirmation`() = runBlocking {
+            coEvery { profileProxy.withdrawMethods(TOKEN) } returns setOf(OTPType.SMS, OTPType.TOTP)
+            verifyFinalCode(createWithdraw(), listOf(WithdrawOtp(WITHDRAW_UUID, "prev", OTPType.TOTP)))
+        }
+
+        private suspend fun verifyFinalCode(withdraw: Withdraw, verified: List<WithdrawOtp>) {
             withdrawService = WithdrawService(
                 withdrawPersister, walletManager, walletOwnerManager, currencyService,
                 transferManager, meterRegistry, gatewayService, precisionService,
                 accountantProxy, withdrawRequestEventSubmitter, null, otpProxy, profileProxy,
                 withdrawOtpPersister, gatewayPersister, SYSTEM_UUID,
-                withdrawLimitEnabled = false, otpRequiredCount = 2, bankAccountValidation = false
+                withdrawLimitEnabled = false, bankAccountValidation = false
             )
 
             val profile = createProfile()
-            val withdraw = createWithdraw()
             val owner = createOwner()
             val currency = createCurrency()
 
             coEvery { profileProxy.getProfile(TOKEN) } returns profile
             coEvery { otpProxy.verifyOTP(any()) } returns OTPVerifyResponse(true, OTPResultType.VALID, "trace-789")
             coEvery { withdrawOtpPersister.save(any()) } returns Unit
-            coEvery { withdrawOtpPersister.findByWithdrawUuid(WITHDRAW_UUID) } returns listOf(mockk(), mockk())
+            coEvery { withdrawOtpPersister.findByWithdrawUuid(WITHDRAW_UUID) } returns verified
             coEvery { withdrawPersister.findByWithdrawUuid(WITHDRAW_UUID) } returns withdraw
+            coEvery { withdrawPersister.lockByWithdrawUuid(WITHDRAW_UUID) } returns withdraw
             coEvery { currencyService.fetchCurrency(any()) } returns currency
             coEvery { walletOwnerManager.findWalletOwner(USER_UUID) } returns owner
             coEvery { walletManager.findWalletByOwnerAndCurrencyAndType(any(), any(), any()) } returns createWallet(
@@ -743,7 +836,7 @@ class WithdrawServiceTest {
             coEvery { transferManager.transfer(any()) } returns TransferResultDetailed(mockk(relaxed = true), "tx-test")
             coEvery { withdrawPersister.persist(any()) } returns withdraw
 
-            val result = withdrawService.verifyOTP(TOKEN, WITHDRAW_UUID, OTPType.SMS, VALID_OTP)
+            val result = withdrawService.verifyOTP(TOKEN, USER_UUID, WITHDRAW_UUID, OTPType.SMS, VALID_OTP)
 
             Assertions.assertEquals(WithdrawStatus.CREATED, result.status)
             Assertions.assertEquals(WithdrawNextAction.WAITING_FOR_ADMIN, result.nextAction)
@@ -1348,7 +1441,6 @@ class WithdrawServiceTest {
                 gatewayPersister,
                 SYSTEM_UUID,
                 withdrawLimitEnabled = true,
-                otpRequiredCount = 2,
                 bankAccountValidation = true
             )
             val owner = createOwner().copy(level = "1")
@@ -1509,7 +1601,7 @@ class WithdrawServiceTest {
                 transferManager, meterRegistry, gatewayService, precisionService,
                 accountantProxy, withdrawRequestEventSubmitter, null, otpProxy, profileProxy,
                 withdrawOtpPersister, gatewayPersister, SYSTEM_UUID,
-                withdrawLimitEnabled = true, otpRequiredCount = 0, bankAccountValidation = false
+                withdrawLimitEnabled = true, bankAccountValidation = false
             )
 
             val command = createWithdrawCommand()
@@ -1551,7 +1643,7 @@ class WithdrawServiceTest {
                 transferManager, meterRegistry, gatewayService, precisionService,
                 accountantProxy, withdrawRequestEventSubmitter, null, otpProxy, profileProxy,
                 withdrawOtpPersister, gatewayPersister, SYSTEM_UUID,
-                withdrawLimitEnabled = true, otpRequiredCount = 0, bankAccountValidation = false
+                withdrawLimitEnabled = true, bankAccountValidation = false
             )
 
             val command = createWithdrawCommand()

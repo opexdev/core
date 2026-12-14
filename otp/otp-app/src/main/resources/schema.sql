@@ -37,6 +37,8 @@ create table if not exists totp
     created_at   timestamp not null default current_timestamp
 );
 
+alter table totp add column if not exists last_used_step bigint;
+
 create table if not exists totp_config
 (
     id           boolean primary key default true,
