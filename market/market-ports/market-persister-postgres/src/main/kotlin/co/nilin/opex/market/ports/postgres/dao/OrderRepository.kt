@@ -286,71 +286,33 @@ from orders o
         direction: OrderDirection?,
     ): Mono<Long>
 
-    @Query("""
-SELECT
-    o.symbol ,
-    o.ouid ,
-    o.order_type ,
-    o.side ,
-
-    o.price AS price,
-    o.quantity AS quantity,
-    o.quote_quantity ,
-
-    os.executed_quantity,
-
-    o.taker_fee,
-    o.maker_fee,
-
-    os.status as status_code,
-    os.appearance,
-
-    o.create_date ,
-    o.update_date,
-
-    o.uuid
-
-FROM orders o
-
-LEFT JOIN (
-    SELECT ranked.ouid,
-           ranked.executed_quantity,
-           ranked.status,
-           ranked.appearance,
-           ranked.date
-    FROM (
-             SELECT os.*,
-                    ROW_NUMBER() OVER (
-                        PARTITION BY os.ouid
-                        ORDER BY os.appearance DESC, os.executed_quantity DESC NULLS LAST, os.date DESC, os.id DESC
-                    ) AS rnk
-             FROM order_status os
-         ) ranked
-    WHERE ranked.rnk = 1
-) os
-ON os.ouid = o.ouid
-
-WHERE
-    (:uuid IS NULL OR o.uuid = :uuid)
-    AND (:symbol IS NULL OR o.symbol = :symbol)
-    AND (:ouid IS NULL OR o.ouid = :ouid)
-    AND (:fromDate IS NULL OR o.create_date >= :fromDate)
-    AND (:toDate IS NULL OR o.create_date <= :toDate)
-    AND (:orderType IS NULL OR o.order_type = :orderType)
-    AND (:direction IS NULL OR o.side = :direction)
-
-ORDER BY
-CASE WHEN :ascendingByTime = true
-     THEN o.create_date
-END ASC,
-
-CASE WHEN :ascendingByTime = false
-     THEN o.create_date
-END DESC
-
-LIMIT :limit
-OFFSET :offset
-""")
+    @Query(
+        """
+        select o.symbol, o.ouid, o.order_type, o.side, o.price, o.quantity,
+               o.quote_quantity, os.executed_quantity, o.taker_fee, o.maker_fee,
+               os.status as status_code, os.appearance, o.create_date, o.update_date, o.uuid
+        from orders o
+        left join lateral (
+            select s.executed_quantity, s.status, s.appearance
+            from order_status s
+            where s.ouid = o.ouid
+            order by s.appearance desc, s.executed_quantity desc nulls last, s.date desc, s.id desc
+            limit 1
+        ) os on true
+        where (:uuid is null or o.uuid = :uuid)
+          and (:symbol is null or o.symbol = :symbol)
+          and (:ouid is null or o.ouid = :ouid)
+          and (:fromDate is null or o.create_date >= :fromDate)
+          and (:toDate is null or o.create_date <= :toDate)
+          and (:orderType is null or o.order_type = :orderType)
+          and (:direction is null or o.side = :direction)
+        order by case when :ascendingByTime then o.create_date end asc,
+                 case when not :ascendingByTime then o.create_date end desc,
+                 case when :ascendingByTime then o.id end asc,
+                 case when not :ascendingByTime then o.id end desc
+        limit :limit offset :offset
+        """
+    )
     fun findRecentOrdersAdmin(
         uuid: String?,
         symbol: String?,
