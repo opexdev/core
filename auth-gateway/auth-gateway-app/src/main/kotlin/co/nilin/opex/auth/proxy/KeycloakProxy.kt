@@ -225,7 +225,6 @@ class KeycloakProxy(
                     ).apply {
                         if (username.type == UsernameType.MOBILE)
                             put("mobile", username.value)
-                        put(Attributes.OTP, OTPType.NONE.name)
                     }
                 ).apply { if (username.type == UsernameType.EMAIL) put("email", username.value) }
             )
@@ -417,8 +416,7 @@ class KeycloakProxy(
                 )
             ),
             "attributes" to hashMapOf(
-                "kycLevel" to "0",
-                Attributes.OTP to username.type.otpType.name
+                "kycLevel" to "0"
             )
         )
 
@@ -435,8 +433,8 @@ class KeycloakProxy(
             throw RuntimeException("Failed to create user in Keycloak")
         }
 
-        // Return the user ID (you may need to query Keycloak to get the user ID)
-        return findUserByEmail(email)
+        return response.headers.location?.path?.substringAfterLast('/')?.takeIf { it.isNotBlank() }
+            ?: throw OpexError.InternalServerError.exception("Keycloak did not report the id of the new user")
     }
 
     suspend fun linkGoogleIdentity(userId: String, email: String, googleUserId: String) {
@@ -490,7 +488,6 @@ class KeycloakProxy(
         lastName: String,
         email: String?,
         mobile: String?,
-        otpConfig: OTPType,
         mustChangePassword: Boolean,
         password: String? = null
     ): String {
@@ -499,7 +496,6 @@ class KeycloakProxy(
 
         val attributes = buildMap {
             put("kycLevel", "0")
-            put(Attributes.OTP, otpConfig.name)
             put(Attributes.MUST_CHANGE_PASSWORD, mustChangePassword.toString())
             mobile?.let { put(Attributes.MOBILE, it) }
         }
@@ -532,17 +528,7 @@ class KeycloakProxy(
             .awaitSingle()
 
         return response.headers.location?.path?.substringAfterLast('/')?.takeIf { it.isNotBlank() }
-            ?: email?.let { findUserByEmail(it) }
             ?: throw OpexError.InternalServerError.exception("Keycloak did not report the id of the new user")
-    }
-
-    suspend fun updateSecurityAttributes(userId: String, otpConfig: OTPType?, mustChangePassword: Boolean?) {
-        val attributes = buildMap {
-            otpConfig?.let { put(Attributes.OTP, it.name) }
-            mustChangePassword?.let { put(Attributes.MUST_CHANGE_PASSWORD, it.toString()) }
-        }
-        if (attributes.isEmpty()) return
-        updateUserFields(userId = userId, updates = mapOf("attributes" to attributes))
     }
 
     suspend fun deleteUser(userId: String) {
@@ -637,20 +623,6 @@ class KeycloakProxy(
         if (updates.isNotEmpty()) {
             updateUserFields(userId, updates)
         }
-    }
-
-    suspend fun updateOtpConfig(
-        userId: String,
-        otpConfig: String
-    ) {
-        updateUserFields(
-            userId = userId,
-            updates = mapOf(
-                "attributes" to mapOf(
-                    Attributes.OTP to otpConfig
-                )
-            )
-        )
     }
 
     private suspend fun updateUserFields(userId: String, updates: Map<String, Any>) {

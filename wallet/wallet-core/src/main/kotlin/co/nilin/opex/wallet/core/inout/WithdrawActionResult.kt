@@ -1,5 +1,6 @@
 package co.nilin.opex.wallet.core.inout
 
+import co.nilin.opex.wallet.core.inout.otp.OTPType
 import co.nilin.opex.wallet.core.model.WithdrawStatus
 import com.fasterxml.jackson.annotation.JsonInclude
 
@@ -7,18 +8,21 @@ import com.fasterxml.jackson.annotation.JsonInclude
 class WithdrawActionResult(
     val withdrawId: String,
     val status: WithdrawStatus,
-    val nextAction: WithdrawNextAction? = null
+    val nextAction: WithdrawNextAction? = null,
+    val remainingMethods: Set<OTPType>? = null
 ) {
-}
-
-enum class WithdrawNextAction(val order: Int) {
-    OTP_MOBILE(1),
-    OTP_EMAIL(2),
-    WAITING_FOR_ADMIN(3);
-
     companion object {
-        fun fromOrder(order: Int): WithdrawNextAction? {
-            return values().find { it.order == order }
+        fun pending(id: String, remaining: Set<OTPType>): WithdrawActionResult {
+            val next = when (remaining.first()) {
+                OTPType.SMS -> WithdrawNextAction.OTP_MOBILE
+                OTPType.EMAIL -> WithdrawNextAction.OTP_EMAIL
+                OTPType.TOTP -> WithdrawNextAction.OTP_TOTP
+            }
+            return WithdrawActionResult(id, WithdrawStatus.REQUESTED, next, remaining)
         }
     }
+}
+
+enum class WithdrawNextAction {
+    OTP_MOBILE, OTP_EMAIL, OTP_TOTP, WAITING_FOR_ADMIN
 }

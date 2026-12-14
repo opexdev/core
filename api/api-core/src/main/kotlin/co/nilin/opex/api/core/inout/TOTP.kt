@@ -23,6 +23,9 @@ data class TOTPQueryResponse(
     val uri : String
 )
 
+enum class TotpSetupPurpose { LOGIN, WITHDRAW }
+
 data class TOTPCode(
-    val code: String
+    val code: String,
+    val purpose: TotpSetupPurpose = TotpSetupPurpose.LOGIN
 )

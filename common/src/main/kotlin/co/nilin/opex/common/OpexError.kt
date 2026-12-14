@@ -169,6 +169,14 @@ enum class OpexError(val code: Int, val message: String?, val status: HttpStatus
     TOTPAlreadyRegistered(12007, "User already registered for TOTP", HttpStatus.BAD_REQUEST),
     OTPDisabled(12008, "OTP for this receiver type is disabled", HttpStatus.INTERNAL_SERVER_ERROR),
     InvalidOTPType(12009, "Invalid OTP type", HttpStatus.BAD_REQUEST),
+    OTPMethodNotEnabled(12010, "The selected OTP method is not enabled", HttpStatus.BAD_REQUEST),
+    WithdrawOTPMinimumRequired(12011, "Too few withdrawal OTP methods selected", HttpStatus.BAD_REQUEST),
+    WithdrawOTPMaximumExceeded(12012, "Too many withdrawal OTP methods selected", HttpStatus.BAD_REQUEST),
+    DuplicateWithdrawOTPMethod(12013, "Withdrawal OTP methods must be distinct", HttpStatus.BAD_REQUEST),
+    OTPSettingsConflict(12015, "OTP settings changed. Refresh the settings and retry", HttpStatus.CONFLICT),
+    OTPMobileNotSet(12016, "No mobile number is registered for SMS verification", HttpStatus.BAD_REQUEST),
+    OTPEmailNotSet(12017, "No email address is registered for email verification", HttpStatus.BAD_REQUEST),
+    WithdrawOTPNotConfigured(12018, "Withdrawal OTP methods have not been initialized", HttpStatus.CONFLICT),
 
 
     //code 13000 profile

@@ -17,8 +17,7 @@ import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder
 import org.springframework.stereotype.Service
 import java.time.LocalDateTime
 import java.util.*
-import kotlin.math.pow
-import kotlin.random.Random
+import java.security.SecureRandom
 
 @Service
 class OTPService(
@@ -29,13 +28,20 @@ class OTPService(
 ) {
 
     private val logger by LoggerDelegate()
+    private val random = SecureRandom()
 
     suspend fun requestOTP(receiver: String, type: OTPType, userId: String, action: String?): String {
-        checkActiveOTP(receiver, type, userId)
+        val scope = action ?: "UNSPECIFIED"
+        val active = if (scope.startsWith("WITHDRAW_SETTINGS:")) {
+            repository.findActiveWithdrawSettingsOtp(userId, type, receiver)
+        } else {
+            repository.findScoped(userId, type, scope, receiver)
+        }
+        checkActiveOTP(active)
         val config = getConfig(type)
         val code = generateCode(config.charCount, config.includeAlphabetChars)
         messageManager.sendMessage(config, type, code, receiver)
-        storeOTP(receiver, type, code, config, userId, action)
+        storeOTP(receiver, type, code, config, userId, scope)
         return code
     }
 
@@ -43,7 +49,7 @@ class OTPService(
         val type = OTPType.COMPOSITE
         val mainConfig = getConfig(type)
         val receiver = receivers.joinToString(",") { it.receiver }
-        checkActiveOTP(receiver, type, userId)
+        checkActiveOTP(repository.findActiveComposite(userId, receiver))
 
         val compositeCode = StringBuilder()
         receivers.forEach {
@@ -53,7 +59,7 @@ class OTPService(
             compositeCode.append(code)
         }
 
-        storeOTP(receiver, type, compositeCode.toString(), mainConfig, userId, action)
+        storeOTP(receiver, type, compositeCode.toString(), mainConfig, userId, action ?: "UNSPECIFIED")
         return compositeCode.toString()
     }
 
@@ -63,32 +69,27 @@ class OTPService(
         code: String,
         config: OTPConfig,
         userId: String,
-        action: String?
+        action: String
     ): String {
         val expireTime = LocalDateTime.now().plusSeconds(config.expireTimeSeconds.toLong())
         val newOtp = OTP(
             code.encode(),
             receiver,
             userId,
-            action ?: "UNSPECIFIED",
+            action,
             UUID.randomUUID().toString(),
             type,
             expireTime,
         )
 
         logger.debug("${newOtp.tracingCode} -> $code")
-        val otp = repository.save(newOtp)
-        return otp.tracingCode
+        return repository.save(newOtp).tracingCode
     }
 
-    private suspend fun checkActiveOTP(receiver: String, type: OTPType, userId: String) {
-        // Check whether receiver has an active otp of specified type
-        repository.findActiveByReceiverAndTypeOrUserId(receiver, type, userId)?.let {
-            if (it.isExpired())
-                repository.markInactive(it.id!!)
-            else
-                throw OpexError.OTPAlreadyRequested.exception()
-        }
+    private suspend fun checkActiveOTP(otp: OTP?) {
+        if (otp == null) return
+        if (!otp.isExpired()) throw OpexError.OTPAlreadyRequested.exception()
+        repository.markInactive(otp.id!!)
     }
 
     private suspend fun getConfig(type: OTPType): OTPConfig {
@@ -98,8 +99,14 @@ class OTPService(
         } ?: throw OpexError.OTPConfigNotFound.exception()
     }
 
-    suspend fun verifyOTP(code: String, userId: String): OTPResult {
-        val otp = repository.findActiveByUserId(userId)
+    suspend fun verifyOTP(
+        code: String, userId: String, type: OTPType, action: String?, receiver: String?
+    ): OTPResult {
+        val otp = when {
+            action != null && receiver != null -> repository.findScoped(userId, type, action, receiver)
+            action == null && receiver == null -> repository.findScoped(userId, type, "UNSPECIFIED", userId)
+            else -> null
+        }
         val verifyOtpResponse = verifyOtp(code, otp, userId)
 
         val tracingCode = if (verifyOtpResponse.type == OTPResultType.VALID) otp?.tracingCode else null
@@ -107,7 +114,7 @@ class OTPService(
     }
 
     suspend fun verifyCompositeOTP(codes: Set<OTPCode>, userId: String): OTPResult {
-        val otp = repository.findActiveByUserId(userId)
+        val otp = repository.findActiveComposite(userId)
             ?: return OTPResult(false, OTPResultType.INVALID)
 
         if (otp.type != OTPType.COMPOSITE)
@@ -179,21 +186,15 @@ class OTPService(
             return OTPResult(false, OTPResultType.INCORRECT)
         }
 
-        repository.markVerified(otp.id!!)
+        repository.markVerified(otp.id!!) ?: return OTPResult(false, OTPResultType.INVALID)
         logger.info("OTP verified successfully. tracingCode=${otp.tracingCode}")
 
         return OTPResult(true, OTPResultType.VALID)
     }
 
-    private suspend fun generateCode(length: Int): String {
-        val min = 10.0.pow(length - 1).toInt()
-        val max = 10.0.pow(length).toInt() - 1
-        return Random.nextInt(min, max + 1).toString()
-    }
-
     private fun generateCode(length: Int, includeAlpha: Boolean): String {
         val chars = if (includeAlpha) ('A'..'Z') + ('a'..'z') + ('0'..'9') else ('0'..'9').toList()
-        return (1..length).map { chars.random() }.joinToString("")
+        return (1..length).map { chars[random.nextInt(chars.size)] }.joinToString("")
     }
 
     private fun String.encode(): String {

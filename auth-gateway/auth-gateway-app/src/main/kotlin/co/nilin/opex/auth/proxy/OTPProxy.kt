@@ -43,6 +43,8 @@ class OTPProxy(@Qualifier("otpWebClient") private val webClient: WebClient) {
     suspend fun verifyOTP(verifyRequest: OTPVerifyRequest): OTPVerifyResponse {
         val request = object {
             val userId = verifyRequest.userId
+            val action = verifyRequest.action
+            val receiver = verifyRequest.receiver
             val otpCodes = verifyRequest.otpCodes.map {
                 object {
                     val type = it.otpType

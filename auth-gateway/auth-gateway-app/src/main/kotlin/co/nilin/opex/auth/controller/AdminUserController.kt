@@ -132,7 +132,7 @@ Response: `emailSent` reports whether delivery succeeded. A false value means th
         summary = "Get user security settings",
         description = """GET /v1/admin/user/{uuid}/security.
 Security: Bearer admin-token required. Required authority: an admin permission, see SecurityConfig.
-Behavior: Returns the Keycloak `otpConfig` and `mustChangePassword` attributes of the user. A missing or unknown otpConfig is reported as NONE.""",
+Behavior: Returns the profile login method and the Keycloak password-change flag.""",
         security = [SecurityRequirement(name = "bearerAuth")],
         responses = [
             ApiResponse(

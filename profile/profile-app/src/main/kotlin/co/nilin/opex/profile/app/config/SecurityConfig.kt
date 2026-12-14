@@ -31,7 +31,8 @@ class SecurityConfig {
     fun springSecurityFilterChain(http: ServerHttpSecurity): SecurityWebFilterChain? {
         return http.csrf { it.disable() }
             .authorizeExchange() {
-                it.pathMatchers("/admin/profile/users/resolve").permitAll() // block in nginx
+                it.pathMatchers("/internal/otp-settings/**").permitAll()
+                    .pathMatchers("/admin/profile/users/resolve").permitAll() // block in nginx
                     .pathMatchers(HttpMethod.GET,"/bank-account/owner").permitAll()// block in nginx
                     .pathMatchers(HttpMethod.POST, "/admin/profile/approval-requests").hasAuthority(perm(Admin.KYC_READ))
                     .pathMatchers(HttpMethod.GET, "/admin/profile/approval-request/**").hasAuthority(perm(Admin.KYC_READ))
@@ -40,6 +41,7 @@ class SecurityConfig {
                     .pathMatchers("/admin/profile/natural-account/**").hasAuthority(perm(Admin.USER_CREATE))
                     .pathMatchers(HttpMethod.GET, "/admin/profile/limitation/**").hasAuthority(perm(Admin.USER_ACCESS_READ))
                     .pathMatchers("/admin/profile/limitation/**").hasAuthority(perm(Admin.USER_ACCESS_WRITE))
+                    .pathMatchers(HttpMethod.PUT, "/admin/profile/*/otp-settings/withdraw").hasAuthority(perm(Admin.USER_WRITE))
                     .pathMatchers(HttpMethod.GET, "/admin/profile/**").hasAuthority(perm(Admin.USER_READ))
                     .pathMatchers(HttpMethod.POST, "/admin/profile").hasAuthority(perm(Admin.USER_READ))
                     .pathMatchers("/admin/inquiry/**").hasAuthority(perm(Admin.INQUIRY_EXECUTE))

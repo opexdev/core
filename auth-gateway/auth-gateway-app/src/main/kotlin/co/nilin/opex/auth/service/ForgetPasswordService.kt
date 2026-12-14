@@ -52,7 +52,10 @@ class ForgetPasswordService(
 
     suspend fun verifyForget(request: VerifyOTPRequest): String {
         val username = Username.create(request.username)
-        val otpRequest = OTPVerifyRequest(username.value, listOf(OTPCode(request.otp, username.type.otpType)))
+        val otpRequest = OTPVerifyRequest(
+            username.value, listOf(OTPCode(request.otp, username.type.otpType)),
+            action = OTPAction.FORGET.name, receiver = username.value
+        )
         val otpResult = otpProxy.verifyOTP(otpRequest)
         if (!otpResult.result) {
             when (otpResult.type) {

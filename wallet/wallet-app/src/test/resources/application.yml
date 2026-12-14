@@ -74,7 +74,6 @@ app:
   withdraw:
     limit:
       enabled: false
-    otp-required-count: 0
     bank-account-validation : false
   deposit:
     snapshot:

@@ -1,5 +1,7 @@
 package co.nilin.opex.wallet.ports.otp.impl
 
+import co.nilin.opex.wallet.core.inout.otp.TotpVerification
+import co.nilin.opex.wallet.core.inout.otp.TotpStatus
 import co.nilin.opex.wallet.core.inout.otp.NewOTPRequest
 import co.nilin.opex.wallet.core.inout.otp.OTPVerifyResponse
 import co.nilin.opex.wallet.core.inout.otp.TempOtpResponse
@@ -19,6 +21,15 @@ class OtpProxyImpl(@Qualifier("nlbWebClient") private val webClient: WebClient) 
     @Value("\${app.otp.url}")
     private lateinit var baseUrl: String
 
+    override suspend fun totpStatus(userId: String): TotpStatus =
+        webClient.get().uri("$baseUrl/totp/query/{id}?includeUri=false", userId)
+            .retrieve().awaitBody()
+
+    override suspend fun verifyTotp(userId: String, code: String): Boolean =
+        webClient.post().uri("$baseUrl/totp/verify")
+            .bodyValue(mapOf("userId" to userId, "code" to code))
+            .retrieve().awaitBody<TotpVerification>().result
+
     override suspend fun requestOTP(newOTPRequest: NewOTPRequest): TempOtpResponse {
         return webClient.post().uri("$baseUrl/otp")
             .contentType(MediaType.APPLICATION_JSON)
@@ -30,6 +41,8 @@ class OtpProxyImpl(@Qualifier("nlbWebClient") private val webClient: WebClient) 
     override suspend fun verifyOTP(verifyOTPRequest: VerifyOTPRequest): OTPVerifyResponse {
         val request = object {
             val userId = verifyOTPRequest.userId
+            val action = verifyOTPRequest.action
+            val receiver = verifyOTPRequest.receiver
             val otpCodes = verifyOTPRequest.otpCodes.map {
                 object {
                     val type = it.type
