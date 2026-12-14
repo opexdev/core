@@ -86,6 +86,8 @@ app:
     enabled: ${CAPTCHA_ENABLED:true}
   device-management:
     url: ${DEVICE_MANAGEMENT_URL:http://opex-device-management}
+  profile:
+    url: ${PROFILE_URL:http://opex-profile}
   custom-message:
     enabled: ${CUSTOM_MESSAGE_ENABLED:false}
     base-url: ${CUSTOM_MESSAGE_URL}
