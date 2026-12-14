@@ -9,7 +9,7 @@ import org.springframework.web.reactive.function.client.awaitBody
 
 @Component
 class ProfileOtpProxy(
-    @Value("\${PROFILE_URL:http://opex-profile}") url: String
+    @Value("\${app.profile.url:http://opex-profile}") url: String
 ) {
     data class Settings(val login: OTPType, val version: Long)
 
