@@ -2,7 +2,7 @@ package co.nilin.opex.profile.ports.postgres.model.entity
 
 import org.springframework.data.annotation.Id
 import org.springframework.data.relational.core.mapping.Table
-import java.time.OffsetDateTime
+import java.time.LocalDateTime
 
 @Table("user_otp_settings")
 data class OtpSettingsModel(
@@ -11,5 +11,5 @@ data class OtpSettingsModel(
     val action: String,
     val methods: Array<String>,
     val version: Long,
-    val updatedAt: OffsetDateTime
+    val updatedAt: LocalDateTime
 )

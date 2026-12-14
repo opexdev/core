@@ -687,25 +687,30 @@ interface TradeRepository : ReactiveCrudRepository<TradeModel, Long> {
 
     @Query(
         """
-        select * from trades where
-            (:symbol is null or symbol=:symbol)
-            and  (:baseAsset is null or base_asset = :baseAsset)
-            and (:quoteAsset is null or quote_asset = :quoteAsset)
-            and (:uuid is null or :uuid in (maker_uuid, taker_uuid))
-            and (:makerUuid is null or maker_uuid = :makerUuid) 
-            and (:takerUuid is null or taker_uuid = :takerUuid) 
-            and (:ouid is null or :ouid in (maker_ouid, taker_ouid))
-            and (:makerOuid is null or maker_ouid = :makerOuid) 
-            and (:takerOuid is null or taker_ouid = :takerOuid) 
-            and (:fromDate is null or trade_date >= :fromDate) 
-            and (:toDate is null or trade_date <= :toDate) 
-            and (:excludeSelfTrade is false or maker_uuid != taker_uuid)
-        order by trade_date ASC 
-        limit :limit
-        offset :offset
+        select trade_id, symbol, base_asset, quote_asset, matched_price, matched_quantity,
+               taker_price, maker_price, trade_date, maker_uuid, taker_uuid, maker_ouid, taker_ouid,
+               maker_commission, taker_commission, maker_commission_asset, taker_commission_asset
+        from trades
+        where (:symbol is null or symbol = :symbol)
+          and (:baseAsset is null or base_asset = :baseAsset)
+          and (:quoteAsset is null or quote_asset = :quoteAsset)
+          and (:uuid is null or maker_uuid = :uuid or taker_uuid = :uuid)
+          and (:makerUuid is null or maker_uuid = :makerUuid)
+          and (:takerUuid is null or taker_uuid = :takerUuid)
+          and (:ouid is null or maker_ouid = :ouid or taker_ouid = :ouid)
+          and (:makerOuid is null or maker_ouid = :makerOuid)
+          and (:takerOuid is null or taker_ouid = :takerOuid)
+          and (:fromDate is null or trade_date >= :fromDate)
+          and (:toDate is null or trade_date <= :toDate)
+          and (:excludeSelfTrade is false or maker_uuid != taker_uuid)
+        order by case when :ascendingByTime then trade_date end asc,
+                 case when not :ascendingByTime then trade_date end desc,
+                 case when :ascendingByTime then id end asc,
+                 case when not :ascendingByTime then id end desc
+        limit :limit offset :offset
         """
     )
-    suspend fun findByCriteriaByBaseQuoteAsc(
+    fun findRecentTradesAdmin(
         symbol: String?,
         baseAsset: String?,
         quoteAsset: String?,
@@ -718,47 +723,10 @@ interface TradeRepository : ReactiveCrudRepository<TradeModel, Long> {
         fromDate: LocalDateTime?,
         toDate: LocalDateTime?,
         excludeSelfTrade: Boolean,
-        limit: Int? = 10,
-        offset: Int? = 0,
-    ): Flux<TradeModel>
-
-    @Query(
-        """
-        select * from trades where
-             (:symbol is null or symbol=:symbol)
-            and (:baseAsset is null or base_asset = :baseAsset)
-            and (:quoteAsset is null or quote_asset = :quoteAsset)
-            and (:uuid is null or :uuid in (maker_uuid, taker_uuid))
-            and (:makerUuid is null or maker_uuid = :makerUuid) 
-            and (:takerUuid is null or taker_uuid = :takerUuid) 
-            and (:ouid is null or :ouid in (maker_ouid, taker_ouid))
-            and (:makerOuid is null or maker_ouid = :makerOuid) 
-            and (:takerOuid is null or taker_ouid = :takerOuid) 
-            and (:fromDate is null or trade_date >= :fromDate) 
-            and (:toDate is null or trade_date <= :toDate) 
-            and (:excludeSelfTrade is false or maker_uuid != taker_uuid)
-        order by trade_date DESC 
-        limit :limit
-        offset :offset
-        """
-    )
-    suspend fun findByCriteriaByBaseQuoteDesc(
-        symbol: String?,
-        baseAsset: String?,
-        quoteAsset: String?,
-        uuid: String?,
-        makerUuid: String?,
-        takerUuid: String?,
-        ouid: String?,
-        makerOuid: String?,
-        takerOuid: String?,
-        fromDate: LocalDateTime?,
-        toDate: LocalDateTime?,
-        excludeSelfTrade: Boolean,
-        limit: Int? = 10,
-        offset: Int? = 0,
-    ): Flux<TradeModel>
-
+        ascendingByTime: Boolean,
+        limit: Int?,
+        offset: Int?,
+    ): Flux<TradeData>
 
     @Query(
         """

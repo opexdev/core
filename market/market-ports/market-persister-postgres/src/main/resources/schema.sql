@@ -47,6 +47,8 @@ CREATE TABLE IF NOT EXISTS open_orders
 CREATE INDEX IF NOT EXISTS idx_orders_uuid_create_date ON orders (uuid, create_date DESC);
 CREATE INDEX IF NOT EXISTS idx_orders_uuid_symbol_create_date ON orders (uuid, symbol, create_date DESC);
 
+CREATE INDEX IF NOT EXISTS idx_orders_create_date_id ON orders (create_date, id);
+
 CREATE TABLE IF NOT EXISTS trades
 (
     id                     SERIAL PRIMARY KEY,
@@ -92,6 +94,10 @@ FROM trades t
     USING duplicate_trades d
 WHERE t.id = d.id;
 CREATE UNIQUE INDEX IF NOT EXISTS uq_trades_symbol_trade_id on trades (symbol, trade_id);
+
+CREATE INDEX IF NOT EXISTS idx_trades_trade_date_id ON trades (trade_date, id);
+CREATE INDEX IF NOT EXISTS idx_trades_maker_uuid_date ON trades (maker_uuid, trade_date, id);
+CREATE INDEX IF NOT EXISTS idx_trades_taker_uuid_date ON trades (taker_uuid, trade_date, id);
 
 CREATE OR REPLACE FUNCTION interval_generator(
     start_ts TIMESTAMP without TIME ZONE,

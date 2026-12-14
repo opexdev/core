@@ -171,64 +171,23 @@ class MarketQueryHandlerImpl(
         limit: Int?,
         offset: Int?,
     ): List<TradeData>? {
-        val flow = if (ascendingByTime) {
-            tradeRepository.findByCriteriaByBaseQuoteAsc(
-                symbol,
-                baseAsset,
-                quoteAsset,
-                uuid,
-                makerUuid,
-                takerUuid,
-                ouid,
-                makerOuid,
-                takerOuid,
-                fromDate,
-                toDate,
-                excludeSelfTrade,
-                limit,
-                offset
-            )
-        } else {
-            tradeRepository.findByCriteriaByBaseQuoteDesc(
-                symbol,
-                baseAsset,
-                quoteAsset,
-                uuid,
-                makerUuid,
-                takerUuid,
-                ouid,
-                makerOuid,
-                takerOuid,
-                fromDate,
-                toDate,
-                excludeSelfTrade,
-                limit,
-                offset
-            )
-        }
-        return flow
-            .map {
-                TradeData(
-                    tradeId = it.tradeId,
-                    symbol = it.symbol,
-                    baseAsset = it.baseAsset,
-                    quoteAsset = it.quoteAsset,
-                    matchedPrice = it.matchedPrice,
-                    matchedQuantity = it.matchedQuantity,
-                    takerPrice = it.takerPrice,
-                    makerPrice = it.makerPrice,
-                    tradeDate = it.tradeDate,
-                    makerUuid = it.makerUuid,
-                    takerUuid = it.takerUuid,
-                    makerOuid = it.makerOuid,
-                    takerOuid = it.takerOuid,
-                    makerCommission = it.makerCommission,
-                    takerCommission = it.takerCommission,
-                    makerCommissionAsset = it.makerCommissionAsset,
-                    takerCommissionAsset = it.takerCommissionAsset,
-                )
-            }.collectList().awaitSingleOrNull()
-
+        return tradeRepository.findRecentTradesAdmin(
+            symbol,
+            baseAsset,
+            quoteAsset,
+            uuid,
+            makerUuid,
+            takerUuid,
+            ouid,
+            makerOuid,
+            takerOuid,
+            fromDate,
+            toDate,
+            excludeSelfTrade,
+            ascendingByTime,
+            limit,
+            offset
+        ).collectList().awaitSingle()
     }
 
     override suspend fun recentOrdersAdmin(
