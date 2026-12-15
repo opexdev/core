@@ -306,6 +306,7 @@ from orders o
           and (:toDate is null or o.create_date <= :toDate)
           and (:orderType is null or o.order_type = :orderType)
           and (:direction is null or o.side = :direction)
+          and (:status is null or os.status = :status)
         order by case when :ascendingByTime then o.create_date end asc,
                  case when not :ascendingByTime then o.create_date end desc,
                  case when :ascendingByTime then o.id end asc,
@@ -323,6 +324,7 @@ from orders o
         direction: OrderDirection?,
         ascendingByTime: Boolean,
         limit: Int?,
-        offset: Int?
+        offset: Int?,
+        status: Int?
     ): Flux<OrderData>
 }

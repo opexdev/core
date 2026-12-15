@@ -206,12 +206,13 @@ class RateProxyImpl(@Qualifier("nlbWebClient") private val webClient: WebClient)
 
     // Routes and prices
     override suspend fun fetchRoutes(sourceSymbol: String?, destSymbol: String?): CurrencyExchangeRatesResponse {
-        var uri = "$baseUrl/otc/route"
-        if (sourceSymbol != null) uri = "$uri?sourceSymbol=$sourceSymbol"
-        if (destSymbol != null) uri = "$uri?destSymbol=$destSymbol"
         return withContext(ProxyDispatchers.wallet) {
             webClient.get()
-                    .uri(uri)
+                    .uri("$baseUrl/otc/route") { builder ->
+                        sourceSymbol?.let { builder.queryParam("sourceSymbol", it) }
+                        destSymbol?.let { builder.queryParam("destSymbol", it) }
+                        builder.build()
+                    }
                     .retrieve()
                     .bodyToMono<CurrencyExchangeRatesResponse>()
                     .awaitSingle()

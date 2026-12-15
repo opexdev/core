@@ -200,7 +200,8 @@ class MarketQueryHandlerImpl(
         direction: OrderDirection?,
         ascendingByTime: Boolean,
         limit: Int?,
-        offset: Int?
+        offset: Int?,
+        status: OrderStatus?
     ): List<OrderData> {
 
         return orderRepository
@@ -214,7 +215,8 @@ class MarketQueryHandlerImpl(
                 direction,
                 ascendingByTime,
                 limit,
-                offset
+                offset,
+                status?.code
             )
             .map { it.copy(status = OrderStatus.fromCode(it.statusCode)) }
             .collectList()

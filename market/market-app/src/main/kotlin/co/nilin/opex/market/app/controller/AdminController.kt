@@ -68,7 +68,8 @@ class AdminController(private val marketQueryHandler: MarketQueryHandler) {
             request.direction,
             request.ascendingByTime,
             request.limit,
-            request.offset
+            request.offset,
+            request.status
         )
     }
 }

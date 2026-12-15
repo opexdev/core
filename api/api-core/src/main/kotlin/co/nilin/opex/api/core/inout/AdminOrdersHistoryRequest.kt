@@ -11,5 +11,6 @@ data class AdminOrdersHistoryRequest(
     val limit: Int? = 10,
     val offset: Int? = 0,
     val ascendingByTime: Boolean? = false,
-    val includeNames: Boolean? = false
+    val includeNames: Boolean? = false,
+    val status: OrderStatus? = null,
 )

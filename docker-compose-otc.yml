@@ -22,6 +22,7 @@ services:
   wallet:
     image: ghcr.io/opexdev/wallet:${TAG}
     environment:
+      - ALLOWED_ORIGINS=${ALLOWED_ORIGINS:-http://localhost:8110}
       - JAVA_OPTS=-Xmx256m -agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=*:5005
       - KAFKA_IP_PORT=kafka-1:29092,kafka-2:29092,kafka-3:29092
       - CONSUL_HOST=consul
@@ -86,6 +87,7 @@ services:
   bc-gateway:
     image: ghcr.io/opexdev/bc-gateway:${TAG}
     environment:
+      - ALLOWED_ORIGINS=${ALLOWED_ORIGINS:-http://localhost:8110}
       - JAVA_OPTS=-Xmx256m -agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=*:5005
       - CONSUL_HOST=consul
       - KAFKA_IP_PORT=kafka-1:29092,kafka-2:29092,kafka-3:29092
