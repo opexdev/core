@@ -1,5 +1,7 @@
 package co.nilin.opex.wallet.app.controller
 
+import co.nilin.opex.common.security.jwtAuthentication
+import co.nilin.opex.common.security.tokenValue
 import co.nilin.opex.wallet.app.dto.CurrenciesDto
 import co.nilin.opex.wallet.app.dto.CurrencyDto
 import co.nilin.opex.wallet.app.dto.CurrencyLocalizationResponse
@@ -82,7 +84,7 @@ class CurrencyController(
     ): CurrencyGatewayCommand? {
         return currencyService.addGateway2Currency(request.apply {
             this.currencySymbol = currencySymbol
-        }, securityContext.authentication.name)
+        }, securityContext.authentication.name, securityContext.jwtAuthentication().tokenValue())
     }
 
     @PutMapping("/{currencySymbol}/gateway/{gatewayUuid}")
@@ -95,7 +97,7 @@ class CurrencyController(
         return currencyService.updateGateway(request.apply {
             this.currencySymbol = currencySymbol
             this.gatewayUuid = gatewayUuid
-        }, securityContext.authentication.name)
+        }, securityContext.authentication.name, securityContext.jwtAuthentication().tokenValue())
     }
 
     @GetMapping("/{currencySymbol}/gateway/{gatewayUuid}")
@@ -112,7 +114,9 @@ class CurrencyController(
         @PathVariable("currencySymbol") currencySymbol: String,
         @CurrentSecurityContext securityContext: SecurityContext,
     ) {
-        currencyService.deleteGateway(gatewayUuid, currencySymbol, securityContext.authentication.name)
+        currencyService.deleteGateway(
+            gatewayUuid, currencySymbol, securityContext.authentication.name, securityContext.jwtAuthentication().tokenValue()
+        )
     }
 
 

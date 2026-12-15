@@ -8,8 +8,6 @@ import co.nilin.opex.bcgateway.core.model.FetchGateways
 import co.nilin.opex.bcgateway.core.model.WithdrawData
 import co.nilin.opex.bcgateway.core.spi.ChainLoader
 import co.nilin.opex.bcgateway.core.spi.CryptoCurrencyHandlerV2
-import co.nilin.opex.common.security.jwtAuthentication
-import co.nilin.opex.common.security.tokenValue
 import org.springframework.security.core.annotation.CurrentSecurityContext
 import org.springframework.security.core.context.SecurityContext
 import org.springframework.web.bind.annotation.*
@@ -29,7 +27,7 @@ class CryptoCurrencyController(
     ): CryptoCurrencyCommand? {
         return cryptoCurrencyHandler.createOnChainGateway(request.apply {
             this.currencySymbol = currencySymbol
-            this.applicator = securityContext.jwtAuthentication().tokenValue()
+            this.applicator = securityContext.authentication.name
         })
     }
 
@@ -44,7 +42,7 @@ class CryptoCurrencyController(
         return cryptoCurrencyHandler.updateOnChainGateway(request.apply {
             this.currencySymbol = currencySymbol
             this.gatewayUuid = gatewayUuid
-            this.applicator = securityContext.jwtAuthentication().tokenValue()
+            this.applicator = securityContext.authentication.name
         })
     }
 
@@ -56,7 +54,7 @@ class CryptoCurrencyController(
         @CurrentSecurityContext securityContext: SecurityContext,
     ): Void? {
         return cryptoCurrencyHandler.deleteOnChainGateway(
-            gatewayUuid, currencySymbol,securityContext.jwtAuthentication().tokenValue()
+            gatewayUuid, currencySymbol, securityContext.authentication.name
         )
     }
 

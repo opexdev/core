@@ -17,12 +17,11 @@ class GatewayService(
     private val authService: AuthService,
 ) {
     private val logger = LoggerFactory.getLogger(GatewayService::class.java)
-    suspend fun createGateway(currencyGateway: CurrencyGatewayCommand): CurrencyGatewayCommand? {
+    suspend fun createGateway(currencyGateway: CurrencyGatewayCommand, adminToken: String): CurrencyGatewayCommand? {
         when (currencyGateway) {
             is OnChainGatewayCommand -> {
                 currencyGateway.apply { gatewayUuid = "ong_$gatewayUuid" }
-                val token = authService.extractToken()
-                return onChainGateway.createGateway(currencyGateway, token)
+                return onChainGateway.createGateway(currencyGateway, adminToken)
             }
 
             is OffChainGatewayCommand -> {
@@ -34,11 +33,10 @@ class GatewayService(
         }
     }
 
-    suspend fun updateCryptoGateway(currencyGateway: CurrencyGatewayCommand): CurrencyGatewayCommand? {
+    suspend fun updateCryptoGateway(currencyGateway: CurrencyGatewayCommand, adminToken: String): CurrencyGatewayCommand? {
         when (currencyGateway) {
             is OnChainGatewayCommand -> {
-                val token = authService.extractToken()
-                return onChainGateway.updateGateway(currencyGateway, token)
+                return onChainGateway.updateGateway(currencyGateway, adminToken)
             }
 
             is OffChainGatewayCommand -> {
@@ -81,15 +79,14 @@ class GatewayService(
     }
 
 
-    suspend fun deleteGateway(currencyGatewayUuid: String, currencySymbol: String) {
+    suspend fun deleteGateway(currencyGatewayUuid: String, currencySymbol: String, adminToken: String) {
 
         if (currencyGatewayUuid.startsWith("ofg")) {
             offChainGateway.deleteGateway(
                 currencyGatewayUuid, currencySymbol
             )
         } else {
-            val token = authService.extractToken()
-            return onChainGateway.deleteGateway(currencyGatewayUuid, currencySymbol, token)
+            return onChainGateway.deleteGateway(currencyGatewayUuid, currencySymbol, adminToken)
         }
 
 
