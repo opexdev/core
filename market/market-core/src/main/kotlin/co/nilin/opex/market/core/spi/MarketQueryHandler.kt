@@ -58,6 +58,7 @@ interface MarketQueryHandler {
         ascendingByTime: Boolean,
         limit: Int?,
         offset: Int?,
+        status: OrderStatus? = null,
     ): List<OrderData>?
 
     suspend fun lastPrice(symbol: String?): List<PriceTicker>

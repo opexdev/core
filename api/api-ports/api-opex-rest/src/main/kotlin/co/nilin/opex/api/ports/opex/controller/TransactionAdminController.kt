@@ -255,6 +255,7 @@ Security: Bearer admin-token required. Required authority: PERM_admin_transactio
 Allowed values:
 - OrderType: LIMIT_ORDER, MARKET_ORDER
 - OrderDirection:  ASK, BID
+- Optional status filters by the latest order status (REQUESTED, NEW, PARTIALLY_FILLED, FILLED, CANCELED, REJECTED, EXPIRED).
 """,
         security = [SecurityRequirement(name = "bearerAuth")],
         responses = [

@@ -44,7 +44,7 @@ class CurrencyServiceV2(
 
 
     @Transactional
-    suspend fun addGateway2Currency(request: CurrencyGatewayCommand, applicator: String): CurrencyGatewayCommand? {
+    suspend fun addGateway2Currency(request: CurrencyGatewayCommand, applicator: String, adminToken: String): CurrencyGatewayCommand? {
         currencyServiceManager.fetchCurrency(FetchCurrency(symbol = request.currencySymbol))
             ?: throw OpexError.CurrencyNotFound.exception()
 
@@ -52,7 +52,7 @@ class CurrencyServiceV2(
 //            currencyServiceManager.prepareCurrencyToBeACryptoCurrency(request.currencySymbol!!)
 //                    ?: throw OpexError.BadRequest.exception()
 //        }
-        return gatewayService.createGateway(request.apply { this.applicator = applicator });
+        return gatewayService.createGateway(request.apply { this.applicator = applicator }, adminToken)
 
     }
 
@@ -98,10 +98,10 @@ class CurrencyServiceV2(
         return gatewayService.fetchGateway(currencyGatewayUUID, currencySymbol)
     }
 
-    suspend fun deleteGateway(currencyGatewayUUID: String, currencySymbol: String, applicator: String) {
+    suspend fun deleteGateway(currencyGatewayUUID: String, currencySymbol: String, applicator: String, adminToken: String) {
         currencyServiceManager.fetchCurrency(FetchCurrency(symbol = currencySymbol))
             ?: throw OpexError.CurrencyNotFound.exception()
-        gatewayService.deleteGateway(currencyGatewayUUID, currencySymbol)
+        gatewayService.deleteGateway(currencyGatewayUUID, currencySymbol, adminToken)
         logger.info("Admin {} deleted gateway {} for currency {}", applicator, currencyGatewayUUID, currencySymbol)
     }
 
@@ -144,11 +144,11 @@ class CurrencyServiceV2(
     }
 
 
-    suspend fun updateGateway(request: CurrencyGatewayCommand, applicator: String): CurrencyGatewayCommand? {
+    suspend fun updateGateway(request: CurrencyGatewayCommand, applicator: String, adminToken: String): CurrencyGatewayCommand? {
         currencyServiceManager.fetchCurrency(FetchCurrency(symbol = request.currencySymbol))
             ?.let {
 //                    if (it.isCryptoCurrency == true)
-                return gatewayService.updateCryptoGateway(request.apply { this.applicator = applicator });
+                return gatewayService.updateCryptoGateway(request.apply { this.applicator = applicator }, adminToken)
             } ?: throw OpexError.CurrencyNotFound.exception()
     }
 

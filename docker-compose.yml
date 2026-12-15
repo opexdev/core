@@ -260,6 +260,7 @@ services:
   accountant:
     image: ghcr.io/opexdev/accountant
     environment:
+      - ALLOWED_ORIGINS=${ALLOWED_ORIGINS:-http://localhost:8110}
       - JAVA_OPTS=-Xmx512m -agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=*:5005
       - SPRING_PROFILES_ACTIVE=${ACCOUNTANT_SPRING_PROFILES_ACTIVE:-scheduled}
       - CONFIG_URL=${CONFIG_URL:-http://config:8080}
@@ -292,6 +293,7 @@ services:
   eventlog:
     image: ghcr.io/opexdev/eventlog
     environment:
+      - ALLOWED_ORIGINS=${ALLOWED_ORIGINS:-http://localhost:8110}
       - JAVA_OPTS=-Xmx256m
       - SPRING_PROFILES_ACTIVE=${EVENTLOG_SPRING_PROFILES_ACTIVE:-}
       - SPRING_CLOUD_VAULT_ENABLED=${SPRING_CLOUD_VAULT_ENABLED:-true}
@@ -316,6 +318,7 @@ services:
   matching-engine:
     image: ghcr.io/opexdev/matching-engine
     environment:
+      - ALLOWED_ORIGINS=${ALLOWED_ORIGINS:-http://localhost:8110}
       - JAVA_OPTS=-Xmx256m -agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=*:5005
       - KAFKA_IP_PORT=kafka-1:29092,kafka-2:29092,kafka-3:29092
       - REDIS_HOST=redis
@@ -338,6 +341,7 @@ services:
   matching-engine-duo:
     image: ghcr.io/opexdev/matching-engine
     environment:
+      - ALLOWED_ORIGINS=${ALLOWED_ORIGINS:-http://localhost:8110}
       - JAVA_OPTS=-Xmx256m -agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=*:5005
       - KAFKA_IP_PORT=kafka-1:29092,kafka-2:29092,kafka-3:29092
       - REDIS_HOST=redis-duo
@@ -360,6 +364,7 @@ services:
   matching-gateway:
     image: ghcr.io/opexdev/matching-gateway
     environment:
+      - ALLOWED_ORIGINS=${ALLOWED_ORIGINS:-http://localhost:8110}
       - JAVA_OPTS=-Xmx256m -agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=*:5005
       - SPRING_PROFILES_ACTIVE=${MATCHING_GATEWAY_SPRING_PROFILES_ACTIVE:-}
       - ACCOUNTANT_URL=${ACCOUNTANT_URL:-http://accountant:8080}
@@ -445,6 +450,7 @@ services:
     environment:
       - JAVA_OPTS=-Xmx512m -agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=*:5005
       - SPRING_PROFILES_ACTIVE=${WALLET_SPRING_PROFILES_ACTIVE:-}
+      - ALLOWED_ORIGINS=${ALLOWED_ORIGINS:-http://localhost:8110}
       - ACCOUNTANT_URL=${ACCOUNTANT_URL:-http://accountant:8080}
       - AUTH_URL=${AUTH_URL}
       - AUTH_GATEWAY_URL=${AUTH_GATEWAY_URL:-http://auth-gateway:8080}
@@ -496,6 +502,7 @@ services:
   market:
     image: ghcr.io/opexdev/market
     environment:
+      - ALLOWED_ORIGINS=${ALLOWED_ORIGINS:-http://localhost:8110}
       - JAVA_OPTS=-Xmx512m -agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=*:5005
       - SPRING_PROFILES_ACTIVE=${MARKET_SPRING_PROFILES_ACTIVE:-}
       - CONFIG_URL=${CONFIG_URL:-http://config:8080}
@@ -583,6 +590,7 @@ services:
   bc-gateway:
     image: ghcr.io/opexdev/bc-gateway
     environment:
+      - ALLOWED_ORIGINS=${ALLOWED_ORIGINS:-http://localhost:8110}
       - JAVA_OPTS=-Xmx256m -agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=*:5005
       - SPRING_PROFILES_ACTIVE=${BC_GATEWAY_SPRING_PROFILES_ACTIVE:-}
       - CONFIG_URL=${CONFIG_URL:-http://config:8080}
@@ -617,6 +625,7 @@ services:
   otp:
     image: ghcr.io/opexdev/otp
     environment:
+      - ALLOWED_ORIGINS=${ALLOWED_ORIGINS:-http://localhost:8110}
       - JAVA_OPTS=-Xmx256m -agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=*:5005
       - SPRING_PROFILES_ACTIVE=${OTP_SPRING_PROFILES_ACTIVE:-}
       - KEYCLOAK_BASE_URL=${KEYCLOAK_BASE_URL:-http://keycloak:8080}
@@ -656,6 +665,7 @@ services:
   profile:
     image: ghcr.io/opexdev/profile
     environment:
+      - ALLOWED_ORIGINS=${ALLOWED_ORIGINS:-http://localhost:8110}
       - JAVA_OPTS=-Xmx256m -agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=*:5005
       - SPRING_PROFILES_ACTIVE=${PROFILE_SPRING_PROFILES_ACTIVE:-}
       - AUTH_GATEWAY_URL=${AUTH_GATEWAY_URL:-http://auth-gateway:8080}
@@ -699,6 +709,7 @@ services:
   device-management:
     image: ghcr.io/opexdev/device-management
     environment:
+      - ALLOWED_ORIGINS=${ALLOWED_ORIGINS:-http://localhost:8110}
       - JAVA_OPTS=-Xmx256m -agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=*:5005
       - SPRING_PROFILES_ACTIVE=${DEVICE_MANAGEMENT_SPRING_PROFILES_ACTIVE:-}
       - CONFIG_URL=${CONFIG_URL:-http://config:8080}
@@ -731,6 +742,7 @@ services:
   price-management:
     image: ghcr.io/opexdev/price-management
     environment:
+      - ALLOWED_ORIGINS=${ALLOWED_ORIGINS:-http://localhost:8110}
       - JAVA_OPTS=-Xmx256m -agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=*:5005
       - SPRING_PROFILES_ACTIVE=${PRICE_MANAGEMENT_SPRING_PROFILES_ACTIVE:-}
       - KEYCLOAK_BASE_URL=${KEYCLOAK_BASE_URL:-http://keycloak:8080}
