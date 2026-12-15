@@ -42,7 +42,7 @@ class AccountingReportAdminController(
     @Operation(
         summary = "Report summary",
         description = """GET /opex/v1/admin/accounting-report/summary.
-Security: Bearer admin-token required. Required authority: PERM_all (super-admin).
+Security: Bearer admin-token required. Required authority: PERM_admin_accounting_report:read.
 Behavior: Totals for dashboards: overview (trade volume, fee income, swap volume, deposits, withdrawals, net deposits, rewards paid, number of external operations, rows without a price), trades by market, deposits and withdrawals by currency. Only completed (DONE) deposits and withdrawals and APPROVED external operations are counted.
 Filters (all optional; empty means no restriction):
 - from, to: epoch millis (UTC). from is exclusive, to is inclusive. Any range is allowed (a day, a month, 3 or 6 months, or custom).
@@ -65,7 +65,7 @@ Dates in the response are epoch millis (UTC); the UI converts them.""",
             ),
             ApiResponse(
                 responseCode = "403",
-                description = "Forbidden. Required authority is missing: PERM_all (super-admin). Error body: code 5027.",
+                description = "Forbidden. Required authority is missing: PERM_admin_accounting_report:read. Error body: code 5027.",
                 content = [Content()]
             )
         ]
@@ -94,7 +94,7 @@ Dates in the response are epoch millis (UTC); the UI converts them.""",
     @Operation(
         summary = "Full report",
         description = """GET /opex/v1/admin/accounting-report/report.
-Security: Bearer admin-token required. Required authority: PERM_all (super-admin).
+Security: Bearer admin-token required. Required authority: PERM_admin_accounting_report:read.
 Behavior: Every row of every sheet of the Excel report, one row per action, plus the totals:
 - trades: one row per trade with buyer, seller, owner types, taker side (BUYER or SELLER), amount, price, total, base and quote rates in USDT, USDT/IRT rate and total value.
 - fees: one row per fee; parentId is the trade id, payerRole is BUYER or SELLER.
@@ -126,7 +126,7 @@ Dates in the response are epoch millis (UTC); the UI converts them.""",
             ),
             ApiResponse(
                 responseCode = "403",
-                description = "Forbidden. Required authority is missing: PERM_all (super-admin). Error body: code 5027.",
+                description = "Forbidden. Required authority is missing: PERM_admin_accounting_report:read. Error body: code 5027.",
                 content = [Content()]
             )
         ]
@@ -155,7 +155,7 @@ Dates in the response are epoch millis (UTC); the UI converts them.""",
     @Operation(
         summary = "Download Excel report",
         description = """GET /opex/v1/admin/accounting-report/excel.
-Security: Bearer admin-token required. Required authority: PERM_all (super-admin).
+Security: Bearer admin-token required. Required authority: PERM_admin_accounting_report:read.
 Behavior: Returns the report as an .xlsx file (Content-Disposition: attachment). Each sheet starts with a one-line explanation, then the header row. Dates are UTC (yyyy-MM-dd HH:mm:ss).
 Sheets by level:
 - ACCOUNTANT (default): Overview, Trades, Fees, Swaps, Deposits, Withdrawals, Rewards & referrals, Uncategorized, External operations, Trades by market, Swaps by currency, Deposits by currency, Withdrawals by currency.
@@ -187,7 +187,7 @@ Dates in the response are epoch millis (UTC); the UI converts them.""",
             ),
             ApiResponse(
                 responseCode = "403",
-                description = "Forbidden. Required authority is missing: PERM_all (super-admin). Error body: code 5027.",
+                description = "Forbidden. Required authority is missing: PERM_admin_accounting_report:read. Error body: code 5027.",
                 content = [Content()]
             )
         ]
@@ -232,7 +232,7 @@ Dates in the response are epoch millis (UTC); the UI converts them.""",
     @Operation(
         summary = "Record external operation",
         description = """POST /opex/v1/admin/accounting-report/external-operations.
-Security: Bearer admin-token required. Required authority: PERM_all (super-admin).
+Security: Bearer admin-token required. Required authority: PERM_admin_external_operation:write.
 Behavior: Records something we did outside our exchange (another exchange, a bank, a blockchain transfer) as PENDING. A different admin must approve it before it appears in reports. Nothing is edited in place: to correct a mistake, reverse it and record it again.
 Validation:
 - platform, currency: required, stored upper case (e.g. WALLEX, NOBITEX, BANK_MELLAT, TREASURY_HOT_WALLET).
@@ -307,7 +307,7 @@ Allowed values:
             ),
             ApiResponse(
                 responseCode = "403",
-                description = "Forbidden. Required authority is missing: PERM_all (super-admin). Error body: code 5027.",
+                description = "Forbidden. Required authority is missing: PERM_admin_external_operation:write. Error body: code 5027.",
                 content = [Content()]
             )
         ]
@@ -324,7 +324,7 @@ Allowed values:
     @Operation(
         summary = "List external operations",
         description = """GET /opex/v1/admin/accounting-report/external-operations.
-Security: Bearer admin-token required. Required authority: PERM_all (super-admin).
+Security: Bearer admin-token required. Required authority: PERM_admin_external_operation:read.
 Behavior: External operations of any status, newest first unless ascendingByTime=true, paginated by offset/limit (limit up to 5000). from (exclusive) and to (inclusive) are epoch millis (UTC) compared with occurredAt. currency matches the operation currency or its quote currency.
 Allowed values:
 - type: BUY, SELL, DEPOSIT, WITHDRAW, TRANSFER.
@@ -343,7 +343,7 @@ Allowed values:
             ),
             ApiResponse(
                 responseCode = "403",
-                description = "Forbidden. Required authority is missing: PERM_all (super-admin). Error body: code 5027.",
+                description = "Forbidden. Required authority is missing: PERM_admin_external_operation:read. Error body: code 5027.",
                 content = [Content()]
             )
         ]
@@ -393,7 +393,7 @@ Allowed values:
     @Operation(
         summary = "Get external operation",
         description = """GET /opex/v1/admin/accounting-report/external-operations/{uuid}.
-Security: Bearer admin-token required. Required authority: PERM_all (super-admin).""",
+Security: Bearer admin-token required. Required authority: PERM_admin_external_operation:read.""",
         security = [SecurityRequirement(name = "bearerAuth")],
         responses = [
             ApiResponse(
@@ -408,7 +408,7 @@ Security: Bearer admin-token required. Required authority: PERM_all (super-admin
             ),
             ApiResponse(
                 responseCode = "403",
-                description = "Forbidden. Required authority is missing: PERM_all (super-admin). Error body: code 5027.",
+                description = "Forbidden. Required authority is missing: PERM_admin_external_operation:read. Error body: code 5027.",
                 content = [Content()]
             )
         ]
@@ -426,7 +426,7 @@ Security: Bearer admin-token required. Required authority: PERM_all (super-admin
     @Operation(
         summary = "Approve external operation",
         description = """POST /opex/v1/admin/accounting-report/external-operations/{uuid}/approve.
-Security: Bearer admin-token required. Required authority: PERM_all (super-admin).
+Security: Bearer admin-token required. Required authority: PERM_admin_external_operation:approve.
 Behavior: Moves a PENDING operation to APPROVED; from then on it is included in reports. The admin who recorded the operation cannot approve it. Only PENDING operations can be approved.""",
         security = [SecurityRequirement(name = "bearerAuth")],
         responses = [
@@ -442,7 +442,7 @@ Behavior: Moves a PENDING operation to APPROVED; from then on it is included in 
             ),
             ApiResponse(
                 responseCode = "403",
-                description = "Forbidden. Required authority is missing: PERM_all (super-admin). Error body: code 5027.",
+                description = "Forbidden. Required authority is missing: PERM_admin_external_operation:approve. Error body: code 5027.",
                 content = [Content()]
             )
         ]
@@ -464,7 +464,7 @@ Behavior: Moves a PENDING operation to APPROVED; from then on it is included in 
     @Operation(
         summary = "Reverse external operation",
         description = """POST /opex/v1/admin/accounting-report/external-operations/{uuid}/reverse.
-Security: Bearer admin-token required. Required authority: PERM_all (super-admin).
+Security: Bearer admin-token required. Required authority: PERM_admin_external_operation:approve.
 Behavior: Moves a PENDING or APPROVED operation to REVERSED; it is kept for audit and excluded from reports. To correct a mistake, reverse the operation and record a new one.
 Validation: reason is required.""",
         security = [SecurityRequirement(name = "bearerAuth")],
@@ -501,7 +501,7 @@ Validation: reason is required.""",
             ),
             ApiResponse(
                 responseCode = "403",
-                description = "Forbidden. Required authority is missing: PERM_all (super-admin). Error body: code 5027.",
+                description = "Forbidden. Required authority is missing: PERM_admin_external_operation:approve. Error body: code 5027.",
                 content = [Content()]
             )
         ]

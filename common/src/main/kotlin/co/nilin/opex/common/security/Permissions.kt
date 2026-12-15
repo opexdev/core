@@ -91,6 +91,10 @@ object Permissions {
         const val API_KEY_WRITE = "admin_api_key:write"
         const val STATS_READ = "admin_stats:read"
         const val ROLE_WRITE = "admin_role:write"
+        const val ACCOUNTING_REPORT_READ = "admin_accounting_report:read"
+        const val EXTERNAL_OPERATION_READ = "admin_external_operation:read"
+        const val EXTERNAL_OPERATION_WRITE = "admin_external_operation:write"
+        const val EXTERNAL_OPERATION_APPROVE = "admin_external_operation:approve"
 
         val all = setOf(
             USER_READ, USER_CREATE, USER_WRITE, USER_ACCESS_READ, USER_ACCESS_WRITE, KYC_READ, KYC_APPROVE,
@@ -100,7 +104,8 @@ object Permissions {
             CURRENCY_WRITE, GATEWAY_WRITE, ADDRESS_READ, ADDRESS_WRITE, PAIR_WRITE, OTC_WRITE, PRICE_READ,
             PRICE_WRITE, LEVEL_CONFIG_WRITE, APP_CONFIG_WRITE, PAGE_MESSAGE_WRITE, STORAGE_READ, STORAGE_WRITE,
             TICKET_READ, TICKET_WRITE, REFERRAL_READ, REFERRAL_WRITE, FIAT_SCANNER_READ, FIAT_SCANNER_WRITE,
-            API_KEY_READ, API_KEY_WRITE, STATS_READ, ROLE_WRITE
+            API_KEY_READ, API_KEY_WRITE, STATS_READ, ROLE_WRITE, ACCOUNTING_REPORT_READ, EXTERNAL_OPERATION_READ,
+            EXTERNAL_OPERATION_WRITE, EXTERNAL_OPERATION_APPROVE
         )
     }
 

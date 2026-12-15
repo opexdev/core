@@ -126,4 +126,4 @@ Wallet movements carry the wallet owner level of both parties (`system`, `NATURA
 
 ### Access
 
-All `/internal/eventlog/**` endpoints require a JWT with the `admin` role (`ROLE_admin`), validated against Keycloak (`app.auth.cert-url`, `app.auth.iss-url`, env `KEYCLOAK_BASE_URL`, `TOKEN_ISSUER_URL`). `/actuator/**` stays open for health checks. A service calling these endpoints (e.g. the accounting report) must forward an admin token.
+All `/internal/eventlog/**` endpoints require a JWT with the `admin_accounting_report:read` permission (super-admin's `all` covers it), validated against Keycloak (`app.auth.cert-url`, `app.auth.iss-url`, env `KEYCLOAK_BASE_URL`, `TOKEN_ISSUER_URL`). `/actuator/**` stays open for health checks. A service calling these endpoints (e.g. the accounting report) must forward the caller's token.

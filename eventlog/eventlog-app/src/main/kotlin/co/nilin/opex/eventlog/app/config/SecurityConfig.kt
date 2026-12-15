@@ -1,6 +1,8 @@
 package co.nilin.opex.eventlog.app.config
 
+import co.nilin.opex.common.security.Permissions.Admin
 import co.nilin.opex.common.security.ReactiveCustomJwtConverter
+import co.nilin.opex.common.security.perm
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Profile
@@ -27,7 +29,7 @@ class SecurityConfig {
         http.csrf().disable()
             .authorizeExchange()
             .pathMatchers("/actuator/**").permitAll()
-            .pathMatchers("/internal/eventlog/**").hasAuthority("ROLE_admin")
+            .pathMatchers("/internal/eventlog/**").hasAuthority(perm(Admin.ACCOUNTING_REPORT_READ))
             .anyExchange().authenticated()
             .and()
             .oauth2ResourceServer()

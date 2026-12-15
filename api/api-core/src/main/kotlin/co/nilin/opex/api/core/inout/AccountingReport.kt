@@ -190,7 +190,8 @@ data class AccountingMarketTotal(
     val trades: Long,
     val amount: BigDecimal,
     val total: BigDecimal,
-    val averagePrice: BigDecimal,
+    /** Null when the market only had self-trades. */
+    val averagePrice: BigDecimal?,
     val volumeUsdt: BigDecimal,
     val volumeIrt: BigDecimal,
     val feesUsdt: BigDecimal,
@@ -234,7 +235,7 @@ data class AccountingReportOverview(
     val netDepositsUsdt: BigDecimal,
     val rewardsPaidUsdt: BigDecimal,
     val externalOperations: Long,
-    /** Rows on any sheet without a price (their values are empty). */
+    /** Rows on any sheet without a USDT or an IRT value, and external operations whose fee has none. */
     val unpricedRows: Long
 )
 

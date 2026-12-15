@@ -208,6 +208,16 @@ class SecurityConfig(
                     .pathMatchers("/opex/v1/admin/referral/**").hasAuthority(perm(Admin.REFERRAL_WRITE))
                     .pathMatchers(HttpMethod.GET, "/opex/v1/admin/fiat-scanner/**").hasAuthority(perm(Admin.FIAT_SCANNER_READ))
                     .pathMatchers("/opex/v1/admin/fiat-scanner/**").hasAuthority(perm(Admin.FIAT_SCANNER_WRITE))
+                    .pathMatchers(HttpMethod.GET, "/opex/v1/admin/accounting-report/external-operations/**")
+                    .hasAuthority(perm(Admin.EXTERNAL_OPERATION_READ))
+                    .pathMatchers(HttpMethod.POST, "/opex/v1/admin/accounting-report/external-operations")
+                    .hasAuthority(perm(Admin.EXTERNAL_OPERATION_WRITE))
+                    .pathMatchers(
+                        HttpMethod.POST,
+                        "/opex/v1/admin/accounting-report/external-operations/*/approve",
+                        "/opex/v1/admin/accounting-report/external-operations/*/reverse"
+                    ).hasAuthority(perm(Admin.EXTERNAL_OPERATION_APPROVE))
+                    .pathMatchers(HttpMethod.GET, "/opex/v1/admin/accounting-report/**").hasAuthority(perm(Admin.ACCOUNTING_REPORT_READ))
                     // Admin endpoints without a mapping above are super-admin only
                     .pathMatchers("/opex/v1/admin/**").hasAuthority(perm(Permissions.ALL))
 
