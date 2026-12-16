@@ -22,6 +22,7 @@ data class ReservedTransfer(
     val rate: BigDecimal? = null,
     val applicator: String? = null,
     val type: ReservedTransferType = ReservedTransferType.INDIVIDUAL,
+    val reversalOf: String? = null,
 )
 
 
@@ -30,5 +31,5 @@ enum class ReservedStatus {
 }
 
 enum class ReservedTransferType {
-    INDIVIDUAL, IMPERSONATED,
+    INDIVIDUAL, IMPERSONATED, REVERSAL,
 }

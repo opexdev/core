@@ -26,5 +26,6 @@ data class ReservedTransferModel(
     var status: ReservedStatus? = null,
     var rate: BigDecimal? = null,
     val applicator: String? = null,
-    val type: ReservedTransferType = ReservedTransferType.INDIVIDUAL
+    val type: ReservedTransferType = ReservedTransferType.INDIVIDUAL,
+    val reversalOf: String? = null
 )

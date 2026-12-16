@@ -8,6 +8,7 @@ import co.nilin.opex.api.ports.opex.util.jwtAuthentication
 import co.nilin.opex.api.ports.opex.util.tokenValue
 import io.swagger.v3.oas.annotations.Operation
 import io.swagger.v3.oas.annotations.Parameter
+import io.swagger.v3.oas.annotations.enums.ParameterIn
 import io.swagger.v3.oas.annotations.media.Content
 import io.swagger.v3.oas.annotations.media.Schema
 import io.swagger.v3.oas.annotations.responses.ApiResponse
@@ -19,7 +20,7 @@ import org.springframework.web.bind.annotation.*
 
 @RestController
 @RequestMapping("/opex/v1/admin/swap")
-@Tag(name = "Admin Swap", description = "Admin impersonated swap reserve and finalize operations.")
+@Tag(name = "Admin Swap", description = "Reserve, finalize and reverse swaps on behalf of users.")
 class AdminSwapController(
     val walletProxy: WalletProxy
 ) {
@@ -57,6 +58,34 @@ Behavior: Admin can reserve swap on behalf of a user by specifying custom rate o
         @CurrentSecurityContext securityContext: SecurityContext
     ): ReservedTransferResponse {
         return walletProxy.reserveSwapByAdmin(securityContext.jwtAuthentication().tokenValue(), request)
+    }
+
+    @PostMapping("/reverse/{reserveUuid}")
+    @Operation(
+        summary = "Reverse a completed swap",
+        description = "Requires admin_transfer:write. Returns the original amounts to the original wallets. " +
+            "Each completed swap can be reversed once.",
+        security = [SecurityRequirement(name = "bearerAuth")],
+        parameters = [Parameter(
+            name = "reserveUuid",
+            `in` = ParameterIn.PATH,
+            required = true,
+            description = "The reserveNumber of the completed swap from admin swap history.",
+            schema = Schema(type = "string", format = "uuid")
+        )],
+        responses = [
+            ApiResponse(responseCode = "200", description = "Swap reversed successfully."),
+            ApiResponse(responseCode = "400", description = "Invalid swap (6016), insufficient balance (6018), " +
+                "already reversed swap (6058) or attempted reversal of a reversal (6059)."),
+            ApiResponse(responseCode = "403", description = "Missing admin swap permission.")
+        ]
+    )
+    suspend fun reverseSwap(
+        @PathVariable("reserveUuid") reserveUuid: String,
+        @Parameter(hidden = true)
+        @CurrentSecurityContext securityContext: SecurityContext
+    ): TransferResult {
+        return walletProxy.reverseSwapByAdmin(securityContext.jwtAuthentication().tokenValue(), reserveUuid)
     }
 
     @PostMapping("/finalize/{reserveUuid}")

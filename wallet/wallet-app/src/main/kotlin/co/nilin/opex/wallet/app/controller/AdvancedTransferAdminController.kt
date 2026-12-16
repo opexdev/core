@@ -88,6 +88,14 @@ class AdvancedTransferAdminController {
         )
     }
 
+    @PostMapping("/admin/v1/transfer/reverse/{reserveUuid}")
+    suspend fun reverseSwap(
+        @PathVariable reserveUuid: String,
+        @CurrentSecurityContext securityContext: SecurityContext
+    ): TransferResult {
+        return transferService.reverseSwapByAdmin(reserveUuid, securityContext.authentication.name)
+    }
+
     @PostMapping("/admin/v1/transfer/{reserveUuid}")
     suspend fun finalizeTransfer(
         @PathVariable reserveUuid: String,

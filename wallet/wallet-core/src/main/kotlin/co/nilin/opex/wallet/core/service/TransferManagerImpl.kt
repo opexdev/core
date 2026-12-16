@@ -276,7 +276,9 @@ class TransferManagerImpl(
                 userTransactionManager.save(tx)
             }
 
-            TransferCategory.PURCHASE_FINALIZED, TransferCategory.IMPERSONATED_PURCHASE_FINALIZED -> {
+            TransferCategory.PURCHASE_FINALIZED,
+            TransferCategory.IMPERSONATED_PURCHASE_FINALIZED,
+            TransferCategory.PURCHASE_FINALIZED_REVERSAL -> {
                 val srcTx = UserTransaction(
                     command.sourceWallet.owner.id!!,
                     txId,
@@ -294,7 +296,10 @@ class TransferManagerImpl(
                     currency,
                     command.destWallet.balance.amount + amount,
                     amount,
-                    UserTransactionCategory.SWAP
+                    UserTransactionCategory.SWAP,
+                    description = command.description.takeIf {
+                        command.transferCategory == TransferCategory.PURCHASE_FINALIZED_REVERSAL
+                    }
                 )
                 userTransactionManager.save(dstTx)
             }

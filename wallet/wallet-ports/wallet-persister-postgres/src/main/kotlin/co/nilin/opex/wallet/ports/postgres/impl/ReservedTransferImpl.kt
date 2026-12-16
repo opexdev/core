@@ -12,6 +12,7 @@ import co.nilin.opex.wallet.ports.postgres.model.ReservedTransferModel
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.reactive.awaitFirstOrElse
 import kotlinx.coroutines.reactive.awaitFirstOrNull
+import kotlinx.coroutines.reactor.awaitSingle
 import kotlinx.coroutines.reactor.awaitSingleOrNull
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.stereotype.Component
@@ -25,11 +26,21 @@ class ReservedTransferImpl(
     ReservedTransferManager {
     @Value("\${app.reserved-transfer.life-time}")
     private var reservedTransferLifeTime: Long? = null
+
+    override suspend fun findByReserveNumber(reserveNumber: String): ReservedTransfer? =
+        reservedTransferRepository.findByReserveNumber(reserveNumber)?.awaitSingleOrNull()?.toDto()
+
+    override suspend fun hasReversal(reserveNumber: String): Boolean =
+        reservedTransferRepository.existsByReversalOf(reserveNumber).awaitSingle()
+
     override suspend fun fetchValidReserve(reserveNumber: String): ReservedTransfer? {
-        return reservedTransferRepository.findByReserveNumber(reserveNumber)?.awaitSingleOrNull()
-            ?.takeIf {
-                it.expDate?.let { it > LocalDateTime.now() } ?: true && it.status == ReservedStatus.Created
-            }?.toDto()
+        return findByReserveNumber(reserveNumber)?.takeIf {
+            it.status == ReservedStatus.Created && (it.expDate?.let { exp -> exp > LocalDateTime.now() } ?: true)
+        }
+    }
+
+    override suspend fun save(transfer: ReservedTransfer) {
+        reservedTransferRepository.save(transfer.toModel()).awaitSingle()
     }
 
     override suspend fun commitReserve(reserveNumber: String, applicator: String?) {
@@ -50,7 +61,7 @@ class ReservedTransferImpl(
             status = ReservedStatus.Created
             expDate = reservedTransferLifeTime?.let { LocalDateTime.now().plusMinutes(it) } ?: null
         }
-        reservedTransferRepository.save(request.toModel())?.awaitSingleOrNull()
+        save(request)
         return request
     }
 
@@ -152,7 +163,8 @@ class ReservedTransferImpl(
             status,
             rate,
             applicator,
-            type
+            type,
+            reversalOf
         )
     }
 
@@ -173,7 +185,8 @@ class ReservedTransferImpl(
             this.status,
             this.rate,
             this.applicator,
-            this.type
+            this.type,
+            this.reversalOf
         )
     }
 

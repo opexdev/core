@@ -2,7 +2,8 @@ package co.nilin.opex.wallet.core.model
 
 private val limitExemptCategories = setOf(
     TransferCategory.IMPERSONATED_WITHDRAW,
-    TransferCategory.IMPERSONATED_PURCHASE_FINALIZED
+    TransferCategory.IMPERSONATED_PURCHASE_FINALIZED,
+    TransferCategory.PURCHASE_FINALIZED_REVERSAL
 )
 
 /**

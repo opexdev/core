@@ -1140,6 +1140,16 @@ class WalletProxyImpl(@Qualifier("nlbWebClient") private val webClient: WebClien
             .awaitFirstOrElse { throw OpexError.BadRequest.exception() }
     }
 
+    override suspend fun reverseSwapByAdmin(token: String, reserveUuid: String): TransferResult {
+        return webClient.post()
+            .uri("$baseUrl/admin/v1/transfer/reverse/{reserveUuid}", reserveUuid)
+            .accept(MediaType.APPLICATION_JSON)
+            .header(HttpHeaders.AUTHORIZATION, "Bearer $token")
+            .retrieve()
+            .bodyToMono<TransferResult>()
+            .awaitSingle()
+    }
+
     override suspend fun finalizeSwapByAdmin(
         token: String,
         reserveUuid: String,

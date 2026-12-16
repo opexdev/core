@@ -263,6 +263,7 @@ interface WalletProxy {
     suspend fun submitDepositWebhook(request: DepositWebhookRequest, signature: String): DepositWebhookResponse
 
     suspend fun reserveSwapByAdmin(token: String, request: AdminTransferReserveRequest): ReservedTransferResponse
+    suspend fun reverseSwapByAdmin(token: String, reserveUuid: String): TransferResult
     suspend fun finalizeSwapByAdmin(
         token: String,
         reserveUuid: String,
