@@ -129,6 +129,8 @@ enum class OpexError(val code: Int, val message: String?, val status: HttpStatus
         HttpStatus.BAD_REQUEST
     ),
     DuplicateDepositRef(6057, "A deposit with this reference already exists", HttpStatus.BAD_REQUEST),
+    SwapAlreadyReversed(6058, "This swap has already been reversed", HttpStatus.BAD_REQUEST),
+    CannotReverseReversal(6059, "A swap reversal cannot be reversed", HttpStatus.BAD_REQUEST),
 
 
     // code 7000: api

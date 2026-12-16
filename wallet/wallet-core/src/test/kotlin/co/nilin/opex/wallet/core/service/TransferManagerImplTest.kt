@@ -130,21 +130,32 @@ private class TransferManagerImplTest {
         coEvery { walletManager.increaseBalance(any(), any()) } returns Unit
         coEvery { walletManager.findWalletById(any()) } returns VALID.SOURCE_WALLET
         coEvery { transactionManager.save(any()) } returns 1
-        coEvery { userTxManager.save(any()) } returns mockk(relaxed = true)
+        val history = mutableListOf<UserTransaction>()
+        coEvery { userTxManager.save(capture(history)) } returns Unit
         stubWalletListener()
-        val swap = VALID.TRANSFER_COMMAND.copy(transferRef = null)
+        val swap = VALID.TRANSFER_COMMAND.copy(transferRef = null, description = "Admin swap")
 
         assertThatThrownBy {
             runBlocking { transferManager.transfer(swap.copy(transferCategory = TransferCategory.PURCHASE_FINALIZED)) }
         }.hasFieldOrPropertyWithValue("error", OpexError.WithdrawNotAllowed)
 
         transferManager.transfer(swap.copy(transferCategory = TransferCategory.IMPERSONATED_PURCHASE_FINALIZED))
-        coVerify(exactly = 1) { walletManager.decreaseBalance(any(), swap.amount.amount) }
-        coVerify(exactly = 2) { userTxManager.save(match { it.category == UserTransactionCategory.SWAP }) }
+        val reversalDescription = "Reversal of original-reserve-number"
+        transferManager.transfer(swap.copy(
+            transferCategory = TransferCategory.PURCHASE_FINALIZED_REVERSAL,
+            description = reversalDescription
+        ))
+        assertThat(history.map { it.description })
+            .containsExactly("Admin swap", null, reversalDescription, reversalDescription)
+        coVerify(exactly = 2) { walletManager.decreaseBalance(any(), swap.amount.amount) }
+        coVerify(exactly = 4) { userTxManager.save(match { it.category == UserTransactionCategory.SWAP }) }
+        coVerify(exactly = 1) {
+            transactionManager.save(match { it.transferCategory == TransferCategory.PURCHASE_FINALIZED_REVERSAL })
+        }
     }
 
     @Test
-    fun givenImpersonatedWithdrawWithoutEnoughBalance_whenTransfer_thenThrow(): Unit = runBlocking {
+    fun givenAdminTransferWithoutEnoughBalance_whenTransfer_thenThrow(): Unit = runBlocking {
         val command = VALID.TRANSFER_COMMAND.copy(
             sourceWallet = VALID.SOURCE_WALLET.copy(balance = Amount(VALID.CURRENCY, BigDecimal.ZERO)),
             transferRef = null,
@@ -153,6 +164,10 @@ private class TransferManagerImplTest {
 
         assertThatThrownBy { runBlocking { transferManager.transfer(command) } }
             .hasFieldOrPropertyWithValue("error", OpexError.NotEnoughBalance)
+        val reversal = command.copy(transferCategory = TransferCategory.PURCHASE_FINALIZED_REVERSAL)
+        assertThatThrownBy { runBlocking { transferManager.transfer(reversal) } }
+            .hasFieldOrPropertyWithValue("error", OpexError.NotEnoughBalance)
+        coVerify(exactly = 0) { transactionManager.save(any()) }
     }
 
     @Test

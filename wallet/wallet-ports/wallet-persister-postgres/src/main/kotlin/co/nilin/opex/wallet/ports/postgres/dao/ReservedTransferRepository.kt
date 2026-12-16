@@ -15,6 +15,7 @@ import java.time.LocalDateTime
 interface ReservedTransferRepository : ReactiveCrudRepository<ReservedTransferModel, Long> {
     fun findByReserveNumber(reservedNumber: String): Mono<ReservedTransferModel>?
 
+    fun existsByReversalOf(reserveNumber: String): Mono<Boolean>
 
     @Query(
         """
@@ -77,7 +78,8 @@ interface ReservedTransferRepository : ReactiveCrudRepository<ReservedTransferMo
         rt.status as status,
         rt.rate as rate,
         rt.applicator as applicator,
-        rt.type as type
+        rt.type as type,
+        rt.reversal_of as reversal_of
     from reserved_transfer rt
      join wallet_owner wo on wo.uuid = rt.sender_uuid
     where (:owner is null or rt.sender_uuid = :owner)

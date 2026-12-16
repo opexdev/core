@@ -10,6 +10,12 @@ interface ReservedTransferManager {
 
     suspend fun fetchValidReserve(reserveNumber: String): ReservedTransfer?
 
+    suspend fun findByReserveNumber(reserveNumber: String): ReservedTransfer?
+
+    suspend fun hasReversal(reserveNumber: String): Boolean
+
+    suspend fun save(transfer: ReservedTransfer)
+
     suspend fun commitReserve(reserveNumber: String, applicator: String?)
 
     suspend fun reserve(request: ReservedTransfer): ReservedTransfer

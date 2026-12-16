@@ -13,6 +13,7 @@ import co.nilin.opex.wallet.core.model.TransferCategory
 import co.nilin.opex.wallet.core.model.isLimitExempt
 import co.nilin.opex.wallet.core.model.WalletType
 import co.nilin.opex.wallet.core.model.otc.Rate
+import co.nilin.opex.wallet.core.model.otc.ReservedStatus
 import co.nilin.opex.wallet.core.model.otc.ReservedTransfer
 import co.nilin.opex.wallet.core.model.otc.ReservedTransferType
 import co.nilin.opex.wallet.core.service.PrecisionService
@@ -250,6 +251,45 @@ class TransferService(
         )
     }
 
+    @Transactional(rollbackFor = [Exception::class])
+    suspend fun reverseSwapByAdmin(reserveNumber: String, applicator: String): TransferResult {
+        val original = reservedTransferManager.findByReserveNumber(reserveNumber)
+            ?: throw OpexError.InvalidReserveNumber.exception()
+        if (original.status != ReservedStatus.Committed) {
+            throw OpexError.InvalidReserveNumber.exception()
+        }
+        if (original.type == ReservedTransferType.REVERSAL || original.reversalOf != null) {
+            throw OpexError.CannotReverseReversal.exception()
+        }
+        if (reservedTransferManager.hasReversal(reserveNumber)) {
+            throw OpexError.SwapAlreadyReversed.exception()
+        }
+        if (original.sourceAmount <= BigDecimal.ZERO || original.reservedDestAmount <= BigDecimal.ZERO) {
+            throw OpexError.InvalidAmount.exception()
+        }
+
+        val reversal = ReservedTransfer(
+            reserveNumber = UUID.randomUUID().toString(),
+            sourceSymbol = original.destSymbol,
+            destSymbol = original.sourceSymbol,
+            senderWalletType = original.receiverWalletType,
+            senderUuid = original.receiverUuid,
+            receiverWalletType = original.senderWalletType,
+            receiverUuid = original.senderUuid,
+            sourceAmount = original.reservedDestAmount,
+            reservedDestAmount = original.sourceAmount,
+            rate = original.sourceAmount.divide(original.reservedDestAmount, 28, RoundingMode.HALF_UP),
+            status = ReservedStatus.Committed,
+            type = ReservedTransferType.REVERSAL,
+            applicator = applicator,
+            reversalOf = original.reserveNumber
+        )
+        reservedTransferManager.save(reversal)
+        return settleSwap(
+            reversal, "Reversal of $reserveNumber", null, TransferCategory.PURCHASE_FINALIZED_REVERSAL
+        ).transferResult
+    }
+
     private suspend fun executeAdvanceTransfer(
         reserveNumber: String,
         description: String?,
@@ -270,6 +310,18 @@ class TransferService(
             throw OpexError.Forbidden.exception()
         }
 
+        val result = settleSwap(reservations, description, transferRef, transferCategory)
+        reservedTransferManager.commitReserve(reserveNumber, applicator)
+        return result
+    }
+
+    private suspend fun settleSwap(
+        reservations: ReservedTransfer,
+        description: String?,
+        transferRef: String?,
+        transferCategory: TransferCategory
+    ): TransferResultDetailed {
+        val reserveNumber = reservations.reserveNumber
         val refPrefix = transferRef?.let { "$it-" } ?: ""
         val withdrawRef = "${refPrefix}${reserveNumber}-withdraw"
         val depositRef = "${refPrefix}${reserveNumber}-deposit"
@@ -283,9 +335,7 @@ class TransferService(
             amount = reservations.sourceAmount,
             description = description,
             transferRef = withdrawRef,
-            transferCategory = transferCategory,
-            destSymbol = reservations.sourceSymbol,
-            destAmount = reservations.sourceAmount
+            transferCategory = transferCategory
         ).transferResult
 
         val receiverTransfer = _transfer(
@@ -297,12 +347,8 @@ class TransferService(
             amount = reservations.reservedDestAmount,
             description = description,
             transferRef = depositRef,
-            transferCategory = transferCategory,
-            destSymbol = reservations.destSymbol,
-            destAmount = reservations.reservedDestAmount
+            transferCategory = transferCategory
         ).transferResult
-
-        reservedTransferManager.commitReserve(reserveNumber, applicator)
 
         return TransferResultDetailed(
             transferResult = TransferResult(
@@ -328,18 +374,16 @@ class TransferService(
         amount: BigDecimal,
         description: String?,
         transferRef: String?,
-        transferCategory: TransferCategory = TransferCategory.NO_CATEGORY,
-        destSymbol: String = symbol,
-        destAmount: BigDecimal = amount,
+        transferCategory: TransferCategory,
     ): TransferResultDetailed {
         if (senderWalletType == WalletType.CASHOUT || receiverWalletType == WalletType.CASHOUT)
             throw OpexError.InvalidCashOutUsage.exception()
-        val sourceCurrency = currencyManager.fetchCurrency(FetchCurrency(symbol = destSymbol))
+        val currency = currencyManager.fetchCurrency(FetchCurrency(symbol = symbol))
             ?: throw OpexError.CurrencyNotFound.exception()
         val sourceOwner = walletOwnerManager.findWalletOwner(senderUuid)
             ?: throw OpexError.WalletOwnerNotFound.exception()
         val sourceWallet =
-            walletManager.findWalletByOwnerAndCurrencyAndType(sourceOwner, senderWalletType, sourceCurrency)
+            walletManager.findWalletByOwnerAndCurrencyAndType(sourceOwner, senderWalletType, currency)
                 ?: throw OpexError.WalletNotFound.exception()
 
 //todo what should we do for admin receiver
@@ -348,14 +392,12 @@ class TransferService(
             "Not Set",
             PersonType.NATURAL.name
         )
-        val receiverCurrency = currencyManager.fetchCurrency(FetchCurrency(symbol = destSymbol))
-            ?: throw OpexError.CurrencyNotFound.exception()
         val receiverWallet = walletManager.findWalletByOwnerAndCurrencyAndType(
-            receiverOwner, receiverWalletType, receiverCurrency
+            receiverOwner, receiverWalletType, currency
         ) ?: walletManager.createWallet(
             receiverOwner,
-            Amount(receiverCurrency, BigDecimal.ZERO),
-            receiverCurrency,
+            Amount(currency, BigDecimal.ZERO),
+            currency,
             receiverWalletType
         )
 
@@ -372,7 +414,7 @@ class TransferService(
                 description,
                 transferRef,
                 transferCategory,
-                Amount(receiverWallet.currency, destAmount)
+                Amount(receiverWallet.currency, amount)
             )
         )
     }

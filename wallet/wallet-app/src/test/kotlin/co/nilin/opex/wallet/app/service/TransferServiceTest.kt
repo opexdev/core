@@ -3,9 +3,9 @@ package co.nilin.opex.wallet.app.service
 import co.nilin.opex.common.OpexError
 import co.nilin.opex.utility.error.data.OpexException
 import co.nilin.opex.wallet.app.service.otc.GraphService
-import co.nilin.opex.wallet.core.inout.TransferResultDetailed
 import co.nilin.opex.wallet.core.model.TransferCategory
 import co.nilin.opex.wallet.core.model.WalletType
+import co.nilin.opex.wallet.core.model.otc.ReservedStatus
 import co.nilin.opex.wallet.core.model.otc.ReservedTransfer
 import co.nilin.opex.wallet.core.model.otc.ReservedTransferType
 import co.nilin.opex.wallet.core.service.PrecisionService
@@ -16,6 +16,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Test
 import org.mockito.Mockito.mock
+import org.mockito.Mockito.verifyNoInteractions
 import org.mockito.Mockito.`when`
 import java.math.BigDecimal
 
@@ -25,8 +26,9 @@ class TransferServiceTest {
     private val reserveNumber = "reserve-number"
     private val walletOwnerManager = mock(WalletOwnerManager::class.java)
     private val reservedTransferManager = mock(ReservedTransferManager::class.java)
+    private val transferManager = mock(TransferManager::class.java)
     private val transferService = TransferService(
-        mock(TransferManager::class.java),
+        transferManager,
         mock(CurrencyServiceManager::class.java),
         mock(WalletManager::class.java),
         walletOwnerManager,
@@ -35,27 +37,70 @@ class TransferServiceTest {
         mock(PrecisionService::class.java)
     )
 
-    private fun givenReserve(type: ReservedTransferType): Unit = runBlocking {
+    private fun givenReserve(
+        type: ReservedTransferType,
+        status: ReservedStatus = ReservedStatus.Created,
+        reversalOf: String? = null
+    ): Unit = runBlocking {
         `when`(walletOwnerManager.systemUuid).thenReturn("system")
-        `when`(reservedTransferManager.fetchValidReserve(reserveNumber)).thenReturn(
-            ReservedTransfer(
-                reserveNumber = reserveNumber,
-                sourceSymbol = "BTC",
-                destSymbol = "USDT",
-                senderWalletType = WalletType.MAIN,
-                senderUuid = user,
-                receiverWalletType = WalletType.MAIN,
-                receiverUuid = user,
-                sourceAmount = BigDecimal.ONE,
-                reservedDestAmount = BigDecimal.TEN,
-                type = type
-            )
+        val reserve = ReservedTransfer(
+            reserveNumber = reserveNumber,
+            sourceSymbol = "BTC",
+            destSymbol = "USDT",
+            senderWalletType = WalletType.MAIN,
+            senderUuid = user,
+            receiverWalletType = WalletType.MAIN,
+            receiverUuid = user,
+            sourceAmount = BigDecimal.ONE,
+            reservedDestAmount = BigDecimal.TEN,
+            type = type,
+            status = status,
+            reversalOf = reversalOf
         )
+        `when`(reservedTransferManager.fetchValidReserve(reserveNumber)).thenReturn(reserve)
+        `when`(reservedTransferManager.findByReserveNumber(reserveNumber)).thenReturn(reserve)
     }
 
-    private fun assertFails(error: OpexError, finalize: suspend () -> TransferResultDetailed) {
-        val ex = assertThrows(OpexException::class.java) { runBlocking { finalize() } }
+    private fun assertFails(error: OpexError, action: suspend () -> Unit) {
+        val ex = assertThrows(OpexException::class.java) { runBlocking { action() } }
         assertEquals(error, ex.error)
+    }
+
+    @Test
+    fun reverseRejectsMissingAndUncommittedSwaps() {
+        fun assertInvalid() = assertFails(OpexError.InvalidReserveNumber) {
+            transferService.reverseSwapByAdmin(reserveNumber, "admin")
+        }
+        assertInvalid()
+        givenReserve(ReservedTransferType.INDIVIDUAL)
+        assertInvalid()
+        givenReserve(ReservedTransferType.IMPERSONATED, ReservedStatus.Expired)
+        assertInvalid()
+        verifyNoInteractions(transferManager)
+    }
+
+    @Test
+    fun reverseRejectsReversalsByTypeOrOriginalReference() {
+        fun assertRejected() = assertFails(OpexError.CannotReverseReversal) {
+            transferService.reverseSwapByAdmin(reserveNumber, "admin")
+        }
+        givenReserve(ReservedTransferType.REVERSAL, ReservedStatus.Committed, "original")
+        assertRejected()
+        givenReserve(ReservedTransferType.REVERSAL, ReservedStatus.Committed)
+        assertRejected()
+        givenReserve(ReservedTransferType.INDIVIDUAL, ReservedStatus.Committed, "original")
+        assertRejected()
+        verifyNoInteractions(transferManager)
+    }
+
+    @Test
+    fun reverseRejectsAlreadyReversedSwapBeforeSettlement() {
+        givenReserve(ReservedTransferType.INDIVIDUAL, ReservedStatus.Committed)
+        runBlocking { `when`(reservedTransferManager.hasReversal(reserveNumber)).thenReturn(true) }
+        assertFails(OpexError.SwapAlreadyReversed) {
+            transferService.reverseSwapByAdmin(reserveNumber, "admin")
+        }
+        verifyNoInteractions(transferManager)
     }
 
     @Test
@@ -77,7 +122,11 @@ class TransferServiceTest {
 
     @Test
     fun givenUnlimitedCategory_whenGenericTransfer_thenBadRequest() {
-        listOf(TransferCategory.IMPERSONATED_WITHDRAW, TransferCategory.IMPERSONATED_PURCHASE_FINALIZED).forEach {
+        listOf(
+            TransferCategory.IMPERSONATED_WITHDRAW,
+            TransferCategory.IMPERSONATED_PURCHASE_FINALIZED,
+            TransferCategory.PURCHASE_FINALIZED_REVERSAL
+        ).forEach {
             assertFails(OpexError.BadRequest) {
                 transferService.transfer("BTC", WalletType.MAIN, user, WalletType.MAIN, "other", BigDecimal.ONE, null, null, it)
             }

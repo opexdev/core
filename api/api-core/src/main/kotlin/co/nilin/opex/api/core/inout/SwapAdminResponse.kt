@@ -17,4 +17,5 @@ data class SwapAdminResponse(
     val rate: BigDecimal? = null,
     val applicator: String? = null,
     val type: ReservedTransferType? = null,
+    val reversalOf: String? = null,
 )
