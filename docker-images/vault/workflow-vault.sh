@@ -68,11 +68,12 @@ init_secrets() {
   vault write auth/app-id/map/app-id/opex-otp value=backend-policy display_name=opex-otp
   vault write auth/app-id/map/app-id/opex-storage value=backend-policy display_name=opex-storage
   vault write auth/app-id/map/app-id/opex-support value=backend-policy display_name=opex-support
+  vault write auth/app-id/map/app-id/opex-accounting-report value=backend-policy display_name=opex-accounting-report
 
 
   ## Enable user-id
   vault write auth/app-id/map/user-id/${BACKEND_USER} \
-  value=opex-wallet,opex-websocket,opex-eventlog,opex-auth,opex-accountant,opex-matching-gateway,opex-api,opex-market,opex-bc-gateway,opex-payment,opex-admin,bitcoin-scanner,ethereum-scanner,tron-scanner,scanner-scheduler,scanner-liaison,opex-referral,opex-profile,opex-kyc,opex-device-management,opex-price-management,opex-otp,opex-storage,opex-support
+  value=opex-wallet,opex-websocket,opex-eventlog,opex-auth,opex-accountant,opex-matching-gateway,opex-api,opex-market,opex-bc-gateway,opex-payment,opex-admin,bitcoin-scanner,ethereum-scanner,tron-scanner,scanner-scheduler,scanner-liaison,opex-referral,opex-profile,opex-kyc,opex-device-management,opex-price-management,opex-otp,opex-storage,opex-support,opex-accounting-report
 
   ## Check login app-id
   vault write auth/app-id/login/opex-accountant user_id=${BACKEND_USER}
@@ -99,6 +100,7 @@ init_secrets() {
   vault write auth/app-id/login/opex-otp user_id=${BACKEND_USER}
   vault write auth/app-id/login/opex-storage user_id=${BACKEND_USER}
   vault write auth/app-id/login/opex-support user_id=${BACKEND_USER}
+  vault write auth/app-id/login/opex-accounting-report user_id=${BACKEND_USER}
 
 
   ## Add secret values
@@ -127,6 +129,7 @@ init_secrets() {
   vault kv put secret/opex-otp dbusername=${DB_USER} dbpassword=${DB_PASS} db_read_only_username=${DB_READ_ONLY_USER} db_read_only_pass=${DB_READ_ONLY_PASS}
   vault kv put secret/opex-storage dbusername=${DB_USER} dbpassword=${DB_PASS} db_read_only_username=${DB_READ_ONLY_USER} db_read_only_pass=${DB_READ_ONLY_PASS}
   vault kv put secret/opex-support dbusername=${DB_USER} dbpassword=${DB_PASS} db_read_only_username=${DB_READ_ONLY_USER} db_read_only_pass=${DB_READ_ONLY_PASS}
+  vault kv put secret/opex-accounting-report dbusername=${DB_USER} dbpassword=${DB_PASS} db_read_only_username=${DB_READ_ONLY_USER} db_read_only_pass=${DB_READ_ONLY_PASS}
 
 }
 

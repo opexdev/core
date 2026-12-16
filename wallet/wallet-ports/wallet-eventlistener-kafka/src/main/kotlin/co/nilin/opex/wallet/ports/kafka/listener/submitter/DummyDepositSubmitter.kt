@@ -13,9 +13,37 @@ class DummyDepositSubmitter(
     override suspend fun send(
         uuid: String,
         depositRef: String?,
+        depositUuid: String?,
+        lifecycleEventId: String?,
+        walletTransactionRef: String?,
+        businessReference: String?,
         currency: String,
         amount: BigDecimal,
-        createDate: LocalDateTime?
+        principalAmount: BigDecimal?,
+        appliedCustomerFee: BigDecimal?,
+        feeAsset: String?,
+        transferCategory: String?,
+        status: String?,
+        createDate: LocalDateTime?,
+        lifecycleTransitionDate: LocalDateTime?,
+        completionDate: LocalDateTime?,
+        depositId: Long?,
+        transferMethod: String?,
+        operationType: String?,
+        applicator: String?,
+        gatewayId: String?,
+        network: String?,
+        note: String?,
+        attachment: String?,
+        senderPartyId: String?,
+        receiverPartyId: String?,
+        senderWalletId: String?,
+        receiverWalletId: String?,
+        senderWalletType: String?,
+        receiverWalletType: String?,
+        acceptedFee: BigDecimal?,
+        sourceSymbol: String?,
+        sourceAddress: String?
     ) {
 
     }

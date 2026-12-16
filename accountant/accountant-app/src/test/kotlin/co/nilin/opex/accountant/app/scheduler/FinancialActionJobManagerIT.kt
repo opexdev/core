@@ -249,6 +249,7 @@ class FinancialActionJobManagerIT : KafkaEnabledTest() {
             eq(fi.eventType + fi.pointer),
             eq("accountant:fiActions:${fi.uuid}"),
             eq(fi.category.toString()),
+            eq(fi.operationId),
         )
     }
 }

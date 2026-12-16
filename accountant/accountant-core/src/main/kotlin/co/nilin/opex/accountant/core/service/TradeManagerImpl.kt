@@ -155,6 +155,9 @@ open class TradeManagerImpl(
             financialActions.add(takerFeeAction)
         }
 
+        val executionReference = "accountant-trade:" + takerTransferAction.uuid
+        financialActions.forEach { it.operationId = executionReference }
+
         val takerPrice = trade.takerPrice.toBigDecimal().multiply(takerOrder.rightSideFraction)
         val makerPrice = trade.makerPrice.toBigDecimal().multiply(makerOrder.rightSideFraction)
 
@@ -183,7 +186,14 @@ open class TradeManagerImpl(
             feeActions.makerFeeAction.symbol,
             makerPrice,
             trade.matchedQuantity.toBigDecimal().multiply(makerOrder.leftSideFraction),
-            trade.eventDate
+            trade.eventDate,
+            executionReference = executionReference,
+            baseAsset = trade.pair.leftSideName,
+            quoteAsset = trade.pair.rightSideName,
+            takerSettlementActionId = takerTransferAction.uuid,
+            makerSettlementActionId = makerTransferAction.uuid,
+            takerFeeActionId = feeActions.takerFeeAction.uuid,
+            makerFeeActionId = feeActions.makerFeeAction.uuid
         )
         richTradePublisher.publish(richTrade)
 

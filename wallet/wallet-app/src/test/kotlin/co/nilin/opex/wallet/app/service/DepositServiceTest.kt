@@ -39,7 +39,8 @@ class DepositServiceTest {
             walletOwnerManager,
             GraphService(mock(RateService::class.java), currencyManager),
             mock(ReservedTransferManager::class.java),
-            mock(PrecisionService::class.java)
+            mock(PrecisionService::class.java),
+            mock(SwapEventSubmitter::class.java)
         )
         val gatewayService = GatewayService(
             mock(GatewayPersister::class.java),

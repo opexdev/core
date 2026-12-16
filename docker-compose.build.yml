@@ -33,9 +33,6 @@ services:
   matching-gateway:
     image: ghcr.io/opexdev/matching-gateway:$TAG
     build: matching-gateway/matching-gateway-app
-  auth:
-    image: ghcr.io/opexdev/auth:$TAG
-    build: user-management/keycloak-gateway
   auth-gateway:
     image: ghcr.io/opexdev/auth-gateway:$TAG
     build: auth-gateway/auth-gateway-app

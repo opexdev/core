@@ -16,6 +16,7 @@ import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.math.BigDecimal
 import java.time.LocalDateTime
+import java.time.ZoneId
 import java.util.*
 
 @Service
@@ -168,6 +169,7 @@ class DepositService(
                 gatewayUuid = null,
                 transferMethod = TransferMethod.BANK_DEPOSIT,
                 applicator = null,
+                sourceAddress = sourceIban ?: sourceDepositNumber,
             )
         }
         return DepositWebhookResponse(request.referenceNumber, DepositStatus.DONE.name, false)
@@ -193,6 +195,7 @@ class DepositService(
         gatewayUuid: String?,
         transferMethod: TransferMethod?,
         applicator: String?,
+        sourceAddress: String? = null,
     ): TransferResult? {
 
         logger.info(
@@ -204,6 +207,8 @@ class DepositService(
             depositUuid = UUID.randomUUID().toString(),
             currency = symbol,
             amount = amount,
+            sourceSymbol = symbol,
+            sourceAddress = sourceAddress,
             note = description,
             transactionRef = transferRef,
             status = DepositStatus.DONE,
@@ -211,7 +216,8 @@ class DepositService(
             network = chain,
             attachment = attachment,
             transferMethod = transferMethod,
-            applicator = applicator
+            applicator = applicator,
+            gatewayUuid = gatewayUuid
         )
 
         val gatewayData = fetchDepositData(
@@ -234,10 +240,11 @@ class DepositService(
         }
 
         if (!isValid) {
-            traceDepositService.saveDepositInNewTransaction(depositCommand)
+            val invalidDeposit = traceDepositService.saveDepositInNewTransaction(depositCommand)
+            publishDepositEvent(invalidDeposit, lifecycleTransitionDate = LocalDateTime.now())
             return null
         }
-        depositPersister.persist(depositCommand)
+        val persistedDeposit = depositPersister.persist(depositCommand)
 
         logger.info(
             "Going to charge wallet on a ${depositType.name} deposit event :" +
@@ -255,7 +262,7 @@ class DepositService(
                 walletOwnerManager.systemUuid to TransferCategory.DEPOSIT
             }
 
-        val transferResult = transferService.transfer(
+        val transferResultDetailed = transferService.transfer(
             symbol = symbol,
             senderWalletType = WalletType.MAIN,
             senderUuid = actualSenderUuid,
@@ -264,11 +271,20 @@ class DepositService(
             amount = amount,
             description = description,
             transferRef = transferRef,
-            transferCategory = transferCategory
-        ).transferResult
+            transferCategory = transferCategory,
+            operationId = depositCommand.depositUuid,
+            transferMethod = depositCommand.transferMethod,
+            applicator = depositCommand.applicator
+        )
 
-        publishDepositEvent(depositCommand)
-        return transferResult
+        publishDepositEvent(
+            deposit = persistedDeposit,
+            walletTransactionRef = transferResultDetailed.tx,
+            transferCategory = transferCategory,
+            lifecycleTransitionDate = LocalDateTime.now(),
+            movement = transferResultDetailed.transferResult
+        )
+        return transferResultDetailed.transferResult
     }
 
     // -------------------------------------------------------------------------
@@ -421,6 +437,7 @@ class DepositService(
     // Payment Deposit
     // -------------------------------------------------------------------------
 
+    @Transactional
     suspend fun commitPaymentDeposit(
         request: PaymentDepositRequest
     ): PaymentDepositResponse {
@@ -436,6 +453,7 @@ class DepositService(
         val sourceWallet = getOrCreateMainWallet(sourceOwner, currency)
 
         val receiverOwner = getOrCreateWalletOwner(request.userId)
+        val receiverWallet = getOrCreateMainWallet(receiverOwner, currency)
 
         val deposit = Deposit(
             ownerUuid = receiverOwner.uuid,
@@ -458,22 +476,28 @@ class DepositService(
             return PaymentDepositResponse(false)
         }
 
-        val receiverWallet = getOrCreateMainWallet(receiverOwner, currency)
 
-        transferManager.transfer(
+        val transferResultDetailed = transferManager.transfer(
             TransferCommand(
                 sourceWallet,
                 receiverWallet,
                 Amount(currency, request.amount),
                 request.description,
                 request.reference,
-                TransferCategory.DEPOSIT
+                TransferCategory.DEPOSIT,
+                operationId = deposit.depositUuid,
+                transferMethod = request.transferMethod
             )
         )
 
-        traceDepositService.saveDepositInNewTransaction(deposit)
-        publishDepositEvent(deposit)
-
+        val persistedDeposit = depositPersister.persist(deposit)
+        publishDepositEvent(
+            deposit = persistedDeposit,
+            walletTransactionRef = transferResultDetailed.tx,
+            transferCategory = TransferCategory.DEPOSIT,
+            lifecycleTransitionDate = LocalDateTime.now(),
+            movement = transferResultDetailed.transferResult
+        )
         return PaymentDepositResponse(true)
     }
 
@@ -481,13 +505,53 @@ class DepositService(
     // Events
     // -------------------------------------------------------------------------
 
-    suspend fun publishDepositEvent(deposit: Deposit) {
+    suspend fun publishDepositEvent(
+        deposit: Deposit,
+        walletTransactionRef: String? = null,
+        transferCategory: TransferCategory? = null,
+        lifecycleTransitionDate: LocalDateTime? = null,
+        movement: TransferResult? = null
+    ) {
         if (depositSnapshotEnabled) {
+            val creationDate = LocalDateTime.ofInstant(deposit.createDate.toInstant(), ZoneId.systemDefault())
+            val operationId = deposit.depositUuid
+            val status = deposit.status.name
+            val transition = lifecycleTransitionDate
+            val completionDate = if (deposit.status == DepositStatus.DONE) transition else null
             depositEventSubmitter.send(
-                deposit.ownerUuid,
-                deposit.transactionRef,
-                deposit.currency,
-                deposit.amount
+                uuid = deposit.ownerUuid,
+                depositRef = deposit.transactionRef,
+                depositUuid = operationId,
+                lifecycleEventId = "deposit-lifecycle:$operationId:$status",
+                walletTransactionRef = walletTransactionRef,
+                businessReference = deposit.transactionRef,
+                currency = deposit.currency,
+                amount = deposit.amount,
+                principalAmount = deposit.amount,
+                appliedCustomerFee = deposit.appliedFee,
+                feeAsset = deposit.currency,
+                transferCategory = transferCategory?.name,
+                status = status,
+                createDate = creationDate,
+                lifecycleTransitionDate = transition,
+                completionDate = completionDate,
+                depositId = deposit.id,
+                transferMethod = deposit.transferMethod?.name,
+                operationType = deposit.depositType.name,
+                applicator = deposit.applicator,
+                gatewayId = deposit.gatewayUuid,
+                network = deposit.network,
+                sourceAddress = deposit.sourceAddress,
+                sourceSymbol = deposit.sourceSymbol,
+                acceptedFee = deposit.acceptedFee,
+                note = deposit.note,
+                attachment = deposit.attachment,
+                senderPartyId = movement?.sourceUuid,
+                receiverPartyId = movement?.destUuid ?: deposit.ownerUuid,
+                senderWalletId = movement?.sourceWallet?.toString(),
+                receiverWalletId = movement?.destWallet?.toString(),
+                senderWalletType = movement?.sourceWalletType?.name,
+                receiverWalletType = movement?.destWalletType?.name
             )
         }
     }

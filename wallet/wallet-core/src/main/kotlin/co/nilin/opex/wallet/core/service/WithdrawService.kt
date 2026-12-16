@@ -30,6 +30,7 @@ class WithdrawService(
     private val precisionService: PrecisionService,
     private val accountantProxy: AccountantProxy,
     private val withdrawRequestEventSubmitter: WithdrawRequestEventSubmitter,
+    private val accountingTransactionEventSubmitter: AccountingTransactionEventSubmitter? = null,
     private val otpProxy: OtpProxy,
     private val profileProxy: ProfileProxy,
     private val withdrawOtpPersister: WithdrawOtpPersister,
@@ -113,9 +114,12 @@ class WithdrawService(
                 status = WithdrawStatus.REQUESTED,
                 withdrawType = withdrawCommand.withdrawType!!,
                 transferMethod = withdrawCommand.transferMethod,
-                otpRequired = methods.size
+                otpRequired = methods.size,
+                gatewayUuid = withdrawCommand.gatewayUuid
             )
         )
+
+        publishWithdrawEvent(withdraw, WithdrawStatus.REQUESTED)
 
         return WithdrawActionResult.pending(withdraw.withdrawUuid!!, methods)
     }
@@ -168,7 +172,8 @@ class WithdrawService(
                 withdrawType = withdrawCommand.withdrawType!!,
                 transferMethod = withdrawCommand.transferMethod,
                 otpRequired = 0,
-                impersonated = true
+                impersonated = true,
+                gatewayUuid = withdrawCommand.gatewayUuid
             )
         )
         createWithdraw(null, withdraw.withdrawUuid!!)
@@ -276,8 +281,11 @@ class WithdrawService(
                 receiverWallet,
                 Amount(currency, withdraw.amount + withdraw.appliedFee),
                 null,
-                "wallet:withdraw:${owner.uuid}:${WithdrawStatus.CREATED}:${LocalDateTime.now()}",
-                if (withdraw.impersonated) TransferCategory.IMPERSONATED_WITHDRAW else TransferCategory.WITHDRAW_REQUEST
+                withdrawBusinessReference(withdraw.withdrawUuid!!, WithdrawStatus.CREATED),
+                if (withdraw.impersonated) TransferCategory.IMPERSONATED_WITHDRAW else TransferCategory.WITHDRAW_REQUEST,
+                operationId = withdraw.withdrawUuid,
+                transferMethod = withdraw.transferMethod,
+                applicator = withdraw.applicator.takeIf { withdraw.impersonated }
             )
         )
 
@@ -291,16 +299,75 @@ class WithdrawService(
         incrementWithdrawMetric()
     }
 
-    private suspend fun publishWithdrawEvent(withdraw: Withdraw, withdrawStatus: WithdrawStatus) {
-        if (withdrawLimitEnabled)
-            withdrawRequestEventSubmitter.send(
-                withdraw.ownerUuid,
-                withdraw.withdrawId!!,
-                withdraw.currency,
-                withdraw.amount + withdraw.appliedFee,
-                withdrawStatus,
-                withdraw.createDate
-            )
+    suspend fun publishWithdrawEvent(withdraw: Withdraw, withdrawStatus: WithdrawStatus, movement: TransferResult? = null) {
+        val operationId = withdraw.withdrawUuid ?: withdraw.withdrawId?.toString()
+        val lifecycleEventId = "withdraw-lifecycle:${operationId ?: "unknown"}:${withdrawStatus.name}"
+        val transitionDate = withdraw.lastUpdateDate ?: withdraw.createDate
+        val completionDate = if (withdrawStatus == WithdrawStatus.DONE) {
+            withdraw.lastUpdateDate
+        } else {
+            null
+        }
+        val transferCategory = when (withdrawStatus) {
+            WithdrawStatus.CREATED -> TransferCategory.WITHDRAW_REQUEST
+            // A manual withdrawal by an admin never had a request. The transfer method cannot tell: a customer's own
+            // request is also MANUALLY when its gateway is paid by hand.
+            WithdrawStatus.DONE -> if (withdraw.requestTransaction == null) TransferCategory.WITHDRAW_MANUALLY else TransferCategory.WITHDRAW_ACCEPT
+            WithdrawStatus.REJECTED -> TransferCategory.WITHDRAW_REJECT
+            WithdrawStatus.CANCELED -> TransferCategory.WITHDRAW_CANCEL
+            else -> null
+        }?.let { if (withdraw.impersonated) TransferCategory.IMPERSONATED_WITHDRAW else it }
+        val walletTransactionRef = when (withdrawStatus) {
+            WithdrawStatus.CREATED, WithdrawStatus.ACCEPTED -> withdraw.requestTransaction
+            WithdrawStatus.DONE, WithdrawStatus.REJECTED, WithdrawStatus.CANCELED -> withdraw.finalizedTransaction
+            else -> null
+        }
+        val grossAmount = withdraw.amount + withdraw.appliedFee
+
+        withdrawRequestEventSubmitter.send(
+            uuid = withdraw.ownerUuid,
+            withdrawId = withdraw.withdrawId,
+            withdrawUuid = withdraw.withdrawUuid,
+            lifecycleEventId = lifecycleEventId,
+            walletTransactionRef = walletTransactionRef,
+            businessReference = operationId?.let { withdrawBusinessReference(it, withdrawStatus) },
+            currency = withdraw.currency,
+            amount = grossAmount,
+            principalAmount = withdraw.amount,
+            appliedCustomerFee = withdraw.appliedFee,
+            feeAsset = withdraw.currency,
+            transferCategory = transferCategory?.name,
+            withdrawStatus = withdrawStatus,
+            createDate = withdraw.createDate,
+            lifecycleTransitionDate = transitionDate,
+            completionDate = completionDate,
+            counterpartyReferenceId = withdraw.destTransactionRef,
+            transferMethod = withdraw.transferMethod?.name,
+            operationType = withdraw.withdrawType.name,
+            applicator = withdraw.applicator,
+            gatewayId = withdraw.gatewayUuid,
+            network = withdraw.destNetwork,
+            destinationAddress = withdraw.destAddress,
+            destinationAsset = withdraw.destSymbol,
+            destinationAmount = withdraw.destAmount,
+            requestTransactionId = withdraw.requestTransaction,
+            finalizedTransactionId = withdraw.finalizedTransaction,
+            operationWalletId = withdraw.wallet.toString(),
+            otpRequired = withdraw.otpRequired,
+            statusReason = withdraw.statusReason,
+            note = withdraw.destNote,
+            attachment = withdraw.attachment,
+            senderPartyId = movement?.sourceUuid ?: withdraw.ownerUuid,
+            receiverPartyId = movement?.destUuid,
+            senderWalletId = movement?.sourceWallet?.toString(),
+            receiverWalletId = movement?.destWallet?.toString(),
+            senderWalletType = movement?.sourceWalletType?.name,
+            receiverWalletType = movement?.destWalletType?.name
+        )
+    }
+
+    private fun withdrawBusinessReference(withdrawUuid: String, status: WithdrawStatus): String {
+        return "wallet:withdraw:$withdrawUuid:${status.name}"
     }
 
     private fun incrementWithdrawMetric() {
@@ -374,7 +441,9 @@ class WithdrawService(
 
         withdraw.status = WithdrawStatus.ACCEPTED
         withdraw.applicator = applicator
-        withdrawPersister.persist(withdraw)
+        withdraw.lastUpdateDate = LocalDateTime.now()
+        val acceptedWithdraw = withdrawPersister.persist(withdraw)
+        publishWithdrawEvent(acceptedWithdraw, WithdrawStatus.ACCEPTED)
 
         return WithdrawActionResult(withdrawUuid, WithdrawStatus.ACCEPTED)
     }
@@ -395,24 +464,51 @@ class WithdrawService(
         val receiverWallet = walletManager.findWalletByOwnerAndCurrencyAndType(owner, WalletType.MAIN, currency)
             ?: throw OpexError.WalletNotFound.exception()
 
-        withdrawPersister.persist(withdraw.apply {
-            withdraw.status = WithdrawStatus.CANCELED
-            withdraw.lastUpdateDate = LocalDateTime.now()
-        })
-
-        publishWithdrawEvent(withdraw, WithdrawStatus.CANCELED)
-
-
-        transferManager.transfer(
+        val transferResultDetailed = transferManager.transfer(
             TransferCommand(
                 sourceWallet,
                 receiverWallet,
                 Amount(currency, withdraw.amount + withdraw.appliedFee),
                 null,
-                "wallet:withdraw:${withdraw.withdrawId}:${WithdrawStatus.CANCELED}:${LocalDateTime.now()}",
-                if (withdraw.impersonated) TransferCategory.IMPERSONATED_WITHDRAW else TransferCategory.WITHDRAW_CANCEL
+                withdrawBusinessReference(withdraw.withdrawUuid ?: withdraw.withdrawId?.toString() ?: withdrawId, WithdrawStatus.CANCELED),
+                if (withdraw.impersonated) TransferCategory.IMPERSONATED_WITHDRAW else TransferCategory.WITHDRAW_CANCEL,
+                operationId = withdraw.withdrawUuid,
+                transferMethod = withdraw.transferMethod,
+                applicator = null
             )
         )
+        val updatedWithdraw = withdrawPersister.persist(
+            Withdraw(
+                withdraw.withdrawId,
+                withdraw.withdrawUuid,
+                withdraw.ownerUuid,
+                withdraw.currency,
+                withdraw.wallet,
+                withdraw.amount,
+                withdraw.requestTransaction,
+                transferResultDetailed.tx,
+                withdraw.appliedFee,
+                withdraw.destAmount,
+                withdraw.destSymbol,
+                withdraw.destAddress,
+                withdraw.destNetwork,
+                withdraw.destNote,
+                withdraw.destTransactionRef,
+                withdraw.statusReason,
+                WithdrawStatus.CANCELED,
+                withdraw.applicator,
+                withdraw.withdrawType,
+                withdraw.attachment,
+                withdraw.createDate,
+                LocalDateTime.now(),
+                withdraw.transferMethod,
+                withdraw.otpRequired,
+                impersonated = withdraw.impersonated,
+                gatewayUuid = withdraw.gatewayUuid
+            )
+        )
+
+        publishWithdrawEvent(updatedWithdraw, WithdrawStatus.CANCELED, transferResultDetailed.transferResult)
     }
 
     @Transactional
@@ -435,11 +531,14 @@ class WithdrawService(
                 receiverWallet,
                 Amount(sourceWallet.currency, withdraw.amount + withdraw.appliedFee),
                 rejectCommand.statusReason,
-                "wallet:withdraw:${withdraw.withdrawId}:${WithdrawStatus.REJECTED}:${LocalDateTime.now()}",
-                if (withdraw.impersonated) TransferCategory.IMPERSONATED_WITHDRAW else TransferCategory.WITHDRAW_REJECT
+                withdrawBusinessReference(withdraw.withdrawUuid ?: withdraw.withdrawId?.toString() ?: rejectCommand.withdrawId, WithdrawStatus.REJECTED),
+                if (withdraw.impersonated) TransferCategory.IMPERSONATED_WITHDRAW else TransferCategory.WITHDRAW_REJECT,
+                operationId = withdraw.withdrawUuid,
+                transferMethod = withdraw.transferMethod,
+                applicator = rejectCommand.applicator
             )
         )
-        withdrawPersister.persist(
+        val updatedWithdraw = withdrawPersister.persist(
             Withdraw(
                 withdraw.withdrawId,
                 withdraw.withdrawUuid,
@@ -465,10 +564,11 @@ class WithdrawService(
                 LocalDateTime.now(),
                 withdraw.transferMethod,
                 otpRequired = withdraw.otpRequired,
-                impersonated = withdraw.impersonated
+                impersonated = withdraw.impersonated,
+                gatewayUuid = withdraw.gatewayUuid
             )
         )
-        publishWithdrawEvent(withdraw, WithdrawStatus.REJECTED)
+        publishWithdrawEvent(updatedWithdraw, WithdrawStatus.REJECTED, transferResultDetailed.transferResult)
 
         return WithdrawActionResult(withdraw.withdrawUuid!!, WithdrawStatus.REJECTED)
     }
@@ -494,8 +594,11 @@ class WithdrawService(
                 receiverWallet,
                 Amount(sourceWallet.currency, withdraw.amount + withdraw.appliedFee),
                 null,
-                "wallet:withdraw:${sourceWallet.owner.uuid}:${WithdrawStatus.ACCEPTED}:${doneCommand.destTransactionRef}",
-                if (withdraw.impersonated) TransferCategory.IMPERSONATED_WITHDRAW else TransferCategory.WITHDRAW_ACCEPT
+                withdrawBusinessReference(withdraw.withdrawUuid ?: withdraw.withdrawId?.toString() ?: doneCommand.withdrawId, WithdrawStatus.DONE),
+                if (withdraw.impersonated) TransferCategory.IMPERSONATED_WITHDRAW else TransferCategory.WITHDRAW_ACCEPT,
+                operationId = withdraw.withdrawUuid,
+                transferMethod = withdraw.transferMethod,
+                applicator = doneCommand.applicator
             )
         )
 
@@ -525,9 +628,11 @@ class WithdrawService(
                 LocalDateTime.now(),
                 withdraw.transferMethod,
                 otpRequired = withdraw.otpRequired,
-                impersonated = withdraw.impersonated
+                impersonated = withdraw.impersonated,
+                gatewayUuid = withdraw.gatewayUuid
             )
         )
+        publishWithdrawEvent(updateWithdraw, WithdrawStatus.DONE, transferResultDetailed.transferResult)
         return WithdrawActionResult(updateWithdraw.withdrawUuid!!, WithdrawStatus.DONE)
     }
 

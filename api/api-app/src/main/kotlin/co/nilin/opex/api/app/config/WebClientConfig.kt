@@ -56,6 +56,10 @@ class WebClientConfig(
     private val keycloakConnectTimeoutMillis: Int,
     @Value("\${app.http.client.keycloak.response-timeout-seconds:10}")
     private val keycloakResponseTimeoutSeconds: Long,
+    @Value("\${app.http.client.accounting-report.response-timeout-seconds:300}")
+    private val accountingReportResponseTimeoutSeconds: Long,
+    @Value("\${app.http.client.accounting-report.max-in-memory-mb:100}")
+    private val accountingReportMaxInMemoryMb: Int,
 ) {
     private val provider = ConnectionProvider.builder("apiPool")
         .maxConnections(generalMaxConnections)
@@ -116,6 +120,23 @@ class WebClientConfig(
                 it.defaultCodecs()
                     .maxInMemorySize(5 * 1024 * 1024)
             }
+            .build()
+    }
+
+    /**
+     * Accounting reports cover long periods: building one can take minutes and the JSON/Excel can be large,
+     * so this client has its own response timeout and buffer size. Bodies are not logged (binary, large).
+     */
+    @Bean("accountingReportWebClient")
+    fun accountingReportWebClient(): WebClient {
+        val reportClient = HttpClient.create(provider)
+            .option(ChannelOption.CONNECT_TIMEOUT_MILLIS, generalConnectTimeoutMillis)
+            .responseTimeout(Duration.ofSeconds(accountingReportResponseTimeoutSeconds))
+            .keepAlive(true)
+        return WebClient.builder()
+            .clientConnector(ReactorClientHttpConnector(reportClient))
+            .filter(languageFilter())
+            .codecs { it.defaultCodecs().maxInMemorySize(accountingReportMaxInMemoryMb * 1024 * 1024) }
             .build()
     }
 
