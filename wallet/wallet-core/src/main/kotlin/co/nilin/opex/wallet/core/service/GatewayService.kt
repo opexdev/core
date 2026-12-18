@@ -5,7 +5,9 @@ import co.nilin.opex.wallet.core.inout.CurrencyGatewayCommand
 import co.nilin.opex.wallet.core.inout.GatewayType
 import co.nilin.opex.wallet.core.inout.OffChainGatewayCommand
 import co.nilin.opex.wallet.core.inout.OnChainGatewayCommand
+import co.nilin.opex.wallet.core.inout.TransferMethod
 import co.nilin.opex.wallet.core.spi.GatewayPersister
+import java.math.BigDecimal
 import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.annotation.Qualifier
 import org.springframework.stereotype.Service
@@ -25,6 +27,7 @@ class GatewayService(
             }
 
             is OffChainGatewayCommand -> {
+                if (currencyGateway.transferMethod == TransferMethod.INTERNAL) currencyGateway.withdrawFee = BigDecimal.ZERO
                 currencyGateway.apply { gatewayUuid = "ofg_$gatewayUuid" }
                 return offChainGateway.createGateway(currencyGateway)
             }
@@ -40,6 +43,7 @@ class GatewayService(
             }
 
             is OffChainGatewayCommand -> {
+                if (currencyGateway.transferMethod == TransferMethod.INTERNAL) currencyGateway.withdrawFee = BigDecimal.ZERO
                 return offChainGateway.updateGateway(currencyGateway)
             }
 

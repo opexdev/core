@@ -229,6 +229,9 @@ class SecurityConfig(
                     .pathMatchers(HttpMethod.PUT, "/opex/v1/order").hasAuthority(perm(User.ORDER_CREATE))
                     .pathMatchers(HttpMethod.POST, "/opex/v1/swap/**").hasAuthority(perm(User.SWAP_CREATE))
                     // crypto vs fiat is decided by the gateway, so wallet checks the exact permission
+                    .pathMatchers(HttpMethod.GET, "/opex/v1/withdraw/recipient/*")
+                    .hasAnyAuthority(*perms(User.WITHDRAW_CRYPTO, User.WITHDRAW_FIAT))
+                    .pathMatchers(HttpMethod.POST, "/opex/v1/withdraw/internal-address").hasAuthority(perm(User.WITHDRAW_CRYPTO))
                     .pathMatchers(HttpMethod.POST, "/opex/v1/withdraw", "/opex/v1/withdraw/*/otp/**")
                     .hasAnyAuthority(*perms(User.WITHDRAW_CRYPTO, User.WITHDRAW_FIAT))
                     .pathMatchers(HttpMethod.PUT, "/opex/v1/withdraw/*/cancel")

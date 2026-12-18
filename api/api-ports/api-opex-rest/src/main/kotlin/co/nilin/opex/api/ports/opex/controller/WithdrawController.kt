@@ -23,18 +23,34 @@ class WithdrawController(
     private val walletProxy: WalletProxy
 ) {
 
+    @GetMapping("/recipient/{username}")
+    @Operation(summary = "Look up a transfer recipient by eight-digit username", security = [SecurityRequirement(name = "bearerAuth")])
+    suspend fun findRecipient(
+        @Parameter(hidden = true) @CurrentSecurityContext securityContext: SecurityContext,
+        @PathVariable username: String
+    ): RecipientName = walletProxy.findRecipient(securityContext.jwtAuthentication().tokenValue(), username)
+
+    @PostMapping("/internal-address")
+    @Operation(summary = "Check if a destination address belongs to the platform, including unassigned addresses", security = [SecurityRequirement(name = "bearerAuth")])
+    suspend fun isInternalAddress(
+        @Parameter(hidden = true) @CurrentSecurityContext securityContext: SecurityContext,
+        @RequestBody request: InternalAddressRequest
+    ): Boolean = walletProxy.isInternalAddress(securityContext.jwtAuthentication().tokenValue(), request)
+
     @PostMapping
     @Operation(
         summary = "Request withdraw",
         description = """POST /opex/v1/withdraw.
 Security: Bearer user-token required. Required authority: PERM_withdraw:crypto or PERM_withdraw:fiat.
 
+For username transfers, use the OffChain INTERNAL gateway UUID and put the eight-digit username in destAddress.
+For crypto withdrawals, put the memo/tag in destNote. Internal destinations settle with zero fee and return DONE after the last OTP.
 Behavior: Verify every method in remainingMethods in any order. TOTP uses the authenticator without a request step.
 Allowed values:
 - otpType: SMS, EMAIL, TOTP.
 - withdraw status: REQUESTED, CREATED, ACCEPTED, CANCELED, REJECTED, DONE.
 - withdrawType:  ON_CHAIN, OFF_CHAIN.
-- transferMethod: CARD, SHEBA, IPG, EXCHANGE, MANUALLY, VOUCHER, MPG, REWARD.""",
+- transferMethod: CARD, SHEBA, IPG, EXCHANGE, MANUALLY, VOUCHER, MPG, REWARD, INTERNAL.""",
         security = [SecurityRequirement(name = "bearerAuth")],
         responses = [
             ApiResponse(
@@ -77,7 +93,7 @@ Allowed values:
 - otpType: SMS, EMAIL, TOTP.
 - withdraw status: REQUESTED, CREATED, ACCEPTED, CANCELED, REJECTED, DONE.
 - withdrawType:  ON_CHAIN, OFF_CHAIN.
-- transferMethod: CARD, SHEBA, IPG, EXCHANGE, MANUALLY, VOUCHER, MPG, REWARD.""",
+- transferMethod: CARD, SHEBA, IPG, EXCHANGE, MANUALLY, VOUCHER, MPG, REWARD, INTERNAL.""",
         security = [SecurityRequirement(name = "bearerAuth")],
         responses = [
             ApiResponse(responseCode = "200", description = "No response body.", content = [Content()]),
@@ -114,7 +130,7 @@ Allowed values:
 - otpType: SMS, EMAIL, TOTP.
 - withdraw status: REQUESTED, CREATED, ACCEPTED, CANCELED, REJECTED, DONE.
 - withdrawType:  ON_CHAIN, OFF_CHAIN.
-- transferMethod: CARD, SHEBA, IPG, EXCHANGE, MANUALLY, VOUCHER, MPG, REWARD.""",
+- transferMethod: CARD, SHEBA, IPG, EXCHANGE, MANUALLY, VOUCHER, MPG, REWARD, INTERNAL.""",
         security = [SecurityRequirement(name = "bearerAuth")],
         responses = [
             ApiResponse(
@@ -156,7 +172,7 @@ Allowed values:
 - otpType: SMS, EMAIL, TOTP.
 - withdraw status: REQUESTED, CREATED, ACCEPTED, CANCELED, REJECTED, DONE.
 - withdrawType:  ON_CHAIN, OFF_CHAIN.
-- transferMethod: CARD, SHEBA, IPG, EXCHANGE, MANUALLY, VOUCHER, MPG, REWARD.""",
+- transferMethod: CARD, SHEBA, IPG, EXCHANGE, MANUALLY, VOUCHER, MPG, REWARD, INTERNAL.""",
         security = [SecurityRequirement(name = "bearerAuth")],
         responses = [
             ApiResponse(
@@ -202,7 +218,7 @@ Allowed values:
 - otpType: SMS, EMAIL, TOTP.
 - withdraw status: REQUESTED, CREATED, ACCEPTED, CANCELED, REJECTED, DONE.
 - withdrawType:  ON_CHAIN, OFF_CHAIN.
-- transferMethod: CARD, SHEBA, IPG, EXCHANGE, MANUALLY, VOUCHER, MPG, REWARD.""",
+- transferMethod: CARD, SHEBA, IPG, EXCHANGE, MANUALLY, VOUCHER, MPG, REWARD, INTERNAL.""",
         security = [SecurityRequirement(name = "bearerAuth")],
         responses = [
             ApiResponse(

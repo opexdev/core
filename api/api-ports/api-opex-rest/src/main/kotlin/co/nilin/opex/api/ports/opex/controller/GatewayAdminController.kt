@@ -41,7 +41,7 @@ Behavior:
 - Token gateways use type=OnChain and isToken=true with token fields.
 
 Source of values:
-- transferMethod: CARD, SHEBA, IPG, EXCHANGE, MANUALLY, VOUCHER, MPG, REWARD.
+- transferMethod: CARD, SHEBA, IPG, EXCHANGE, MANUALLY, VOUCHER, MPG, REWARD, INTERNAL.
 - chain values should come from the server-provided chain list.
 
 Response body: CurrencyGatewayCommand.
@@ -263,7 +263,7 @@ Behavior:
 - Token gateways use type=OnChain and isToken=true with token fields.
 
 Source of values:
-- transferMethod: CARD, SHEBA, IPG, EXCHANGE, MANUALLY, VOUCHER, MPG, REWARD.
+- transferMethod: CARD, SHEBA, IPG, EXCHANGE, MANUALLY, VOUCHER, MPG, REWARD, INTERNAL.
 - chain values should come from the server-provided chain list.
 
 Response body: CurrencyGatewayCommand.

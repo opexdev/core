@@ -7,6 +7,8 @@ import co.nilin.opex.common.security.tokenValue
 import co.nilin.opex.wallet.app.dto.RequestWithdrawBody
 import co.nilin.opex.wallet.app.dto.WithdrawHistoryRequest
 import co.nilin.opex.wallet.app.utils.asLocalDateTime
+import co.nilin.opex.wallet.core.inout.InternalAddressRequest
+import co.nilin.opex.wallet.core.inout.RecipientName
 import co.nilin.opex.wallet.core.inout.TransactionSummary
 import co.nilin.opex.wallet.core.inout.WithdrawActionResult
 import co.nilin.opex.wallet.core.inout.WithdrawCommand
@@ -38,6 +40,22 @@ class WithdrawController(private val withdrawService: WithdrawService, environme
                 .map { it.removePrefix(Permissions.AUTHORITY_PREFIX) }
                 .toSet()
         else null
+
+    @GetMapping("/recipient/{username}")
+    suspend fun findRecipient(
+        @CurrentSecurityContext securityContext: SecurityContext,
+        @PathVariable username: String
+    ): RecipientName = withdrawService.findRecipient(
+        securityContext.jwtAuthentication().tokenValue(), securityContext.authentication.name, username
+    )
+
+    @PostMapping("/internal-address")
+    suspend fun isInternalAddress(
+        @CurrentSecurityContext securityContext: SecurityContext,
+        @RequestBody request: InternalAddressRequest
+    ): Boolean = withdrawService.isInternalAddress(
+        securityContext.jwtAuthentication().tokenValue(), securityContext.authentication.name, request
+    )
 
     @GetMapping("/{withdrawUuid}")
     suspend fun findWithdraw(@PathVariable withdrawUuid: String): WithdrawResponse {

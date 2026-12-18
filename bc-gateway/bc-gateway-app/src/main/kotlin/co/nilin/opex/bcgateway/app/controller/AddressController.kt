@@ -1,6 +1,7 @@
 package co.nilin.opex.bcgateway.app.controller
 
 import co.nilin.opex.bcgateway.core.api.AssignAddressService
+import co.nilin.opex.bcgateway.core.model.InternalAddress
 import co.nilin.opex.bcgateway.core.model.AddressStatus
 import co.nilin.opex.bcgateway.core.model.AssignedAddress
 import co.nilin.opex.bcgateway.core.model.ReservedAddress
@@ -53,6 +54,13 @@ class AddressController(
 //            }
 //        }.collect(Collectors.toList()))
     }
+
+    @GetMapping("/{address}/internal-holder")
+    suspend fun findInternalHolder(
+        @PathVariable address: String,
+        @RequestParam chain: String,
+        @RequestParam(required = false) memo: String?
+    ): InternalAddress = assignAddressService.findInternalHolder(address, chain, memo)
 
     @GetMapping("/{address}/holder")
     suspend fun getAddressHolder(

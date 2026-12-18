@@ -2,6 +2,7 @@ package co.nilin.opex.bcgateway.ports.postgres.impl
 
 import co.nilin.opex.bcgateway.core.model.AddressAssignmentFilter
 import co.nilin.opex.bcgateway.core.model.AddressAssignmentRecord
+import co.nilin.opex.bcgateway.core.model.InternalAddress
 import co.nilin.opex.bcgateway.core.model.AddressStatus
 import co.nilin.opex.bcgateway.core.model.AddressType
 import co.nilin.opex.bcgateway.core.model.AssignedAddress
@@ -111,6 +112,9 @@ class AssignedAddressHandlerImpl(
             it.toDto(addressTypeMap).apply { id = it.id }
         }?.toList()
     }
+
+    override suspend fun findInternalHolder(address: String, chain: String, memo: String?): InternalAddress =
+        assignedAddressRepository.findInternalHolder(address, chain, memo, LocalDateTime.now()).awaitFirst()
 
     override suspend fun findHolder(address: String, memo: String?, at: LocalDateTime?): Pair<String?, AddressStatus?> {
 

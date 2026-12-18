@@ -77,8 +77,12 @@ class TransferServiceTest {
     }
 
     @Test
-    fun givenUnlimitedCategory_whenGenericTransfer_thenBadRequest() {
-        listOf(TransferCategory.IMPERSONATED_WITHDRAW, TransferCategory.IMPERSONATED_PURCHASE_FINALIZED).forEach {
+    fun givenReservedCategory_whenGenericTransfer_thenBadRequest() {
+        listOf(
+            TransferCategory.IMPERSONATED_WITHDRAW,
+            TransferCategory.IMPERSONATED_PURCHASE_FINALIZED,
+            TransferCategory.INTERNAL_TRANSFER
+        ).forEach {
             assertFails(OpexError.BadRequest) {
                 transferService.transfer("BTC", WalletType.MAIN, user, WalletType.MAIN, "other", BigDecimal.ONE, null, null, it)
             }

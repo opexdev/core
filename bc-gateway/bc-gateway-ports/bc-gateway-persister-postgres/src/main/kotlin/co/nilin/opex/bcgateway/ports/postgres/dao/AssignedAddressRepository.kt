@@ -1,5 +1,6 @@
 package co.nilin.opex.bcgateway.ports.postgres.dao
 
+import co.nilin.opex.bcgateway.core.model.InternalAddress
 import co.nilin.opex.bcgateway.core.model.AddressStatus
 import co.nilin.opex.bcgateway.ports.postgres.model.AssignedAddressModel
 import kotlinx.coroutines.flow.Flow
@@ -33,6 +34,22 @@ interface AssignedAddressRepository : ReactiveCrudRepository<AssignedAddressMode
         @Param("memo") memo: String?,
         @Param("status") status: AddressStatus? = null
     ): Mono<AssignedAddressModel>
+
+    @Query("""
+        WITH types AS (SELECT addr_type_id FROM chain_address_types WHERE chain_name = :chain),
+        assignments AS (
+            SELECT * FROM assigned_addresses
+            WHERE address = :address AND addr_type_id IN (SELECT addr_type_id FROM types)
+        )
+        SELECT (EXISTS (SELECT 1 FROM assignments) OR EXISTS (
+                    SELECT 1 FROM reserved_addresses
+                    WHERE address = :address AND address_type IN (SELECT addr_type_id FROM types)
+                )) AS internal,
+               (SELECT DISTINCT uuid FROM assignments
+                WHERE status = 'Assigned' AND (exp_time IS NULL OR exp_time > :now)
+                  AND (memo IS NULL OR memo = '' OR memo = :memo)) AS uuid
+    """)
+    fun findInternalHolder(address: String, chain: String, memo: String?, now: LocalDateTime): Mono<InternalAddress>
 
     @Query("select * from assigned_addresses where (:windowPoint is null or assigned_date > :windowPoint ) and (:now is null or exp_time< :now ) and (:status is null or status =:status) ")
     fun findPotentialExpAddress(

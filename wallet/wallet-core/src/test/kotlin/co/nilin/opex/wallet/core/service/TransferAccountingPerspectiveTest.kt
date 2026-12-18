@@ -1,6 +1,7 @@
 package co.nilin.opex.wallet.core.service
 
 import co.nilin.opex.wallet.core.model.*
+import java.math.BigDecimal
 import co.nilin.opex.wallet.core.service.sample.VALID
 import co.nilin.opex.wallet.core.spi.*
 import io.mockk.*
@@ -21,12 +22,12 @@ class TransferAccountingPerspectiveTest {
         coEvery { wallets.isWithdrawAllowed(any(), any()) } returns true
         coEvery { wallets.isDepositAllowed(any(), any()) } returns true
         coEvery { wallets.findWalletById(any()) } returns VALID.SOURCE_WALLET
-        coEvery { wallets.findWallet(any(), any(), any()) } returns null
+        coEvery { wallets.findWallet(any(), any(), any()) } returns BriefWallet(1, 1, BigDecimal.TEN, "BTC", WalletType.MAIN)
         coEvery { transactions.findTransactionByTransferRef(any()) } returns null
         coEvery { transactions.save(any()) } returns 42L
         coEvery { submitter.send(capture(events)) } returns Unit
-        val manager = TransferManagerImpl(wallets, mockk(relaxed = true), owners, transactions,
-            mockk(relaxed = true), submitter)
+        val history = mockk<UserTransactionManager>(relaxed = true)
+        val manager = TransferManagerImpl(wallets, mockk(relaxed = true), owners, transactions, history, submitter)
         val scenarios = listOf(
             TransferCategory.TRADE to "TRADE",
             TransferCategory.FEE to "FEE",
@@ -41,6 +42,7 @@ class TransferAccountingPerspectiveTest {
             TransferCategory.WITHDRAW_ACCEPT to "WITHDRAW",
             TransferCategory.WITHDRAW_MANUALLY to "WITHDRAW",
             TransferCategory.IMPERSONATED_WITHDRAW to "WITHDRAW",
+            TransferCategory.INTERNAL_TRANSFER to "WITHDRAW",
             TransferCategory.WITHDRAW_REQUEST to "WITHDRAW_HOLD",
             TransferCategory.WITHDRAW_CANCEL to "WITHDRAW_HOLD",
             TransferCategory.WITHDRAW_REJECT to "WITHDRAW_HOLD",
@@ -66,6 +68,19 @@ class TransferAccountingPerspectiveTest {
                 assertThat(events.single().transferCategory).isEqualTo(category.name)
                 assertThat(events.single().financialActionId).isEqualTo("${category.name}-action")
                 assertThat(events.single().walletTransactionRef).isEqualTo("42")
+                if (category == TransferCategory.INTERNAL_TRANSFER) {
+                    val amount = VALID.TRANSFER_COMMAND.amount.amount
+                    coVerify {
+                        history.save(match {
+                            it.ownerId == VALID.SOURCE_WALLET_OWNER.id && it.balanceChange == -amount &&
+                                it.category == UserTransactionCategory.WITHDRAW && it.txId == 42L
+                        })
+                        history.save(match {
+                            it.ownerId == VALID.DEST_WALLET_OWNER.id && it.balanceChange == amount &&
+                                it.category == UserTransactionCategory.DEPOSIT && it.txId == 42L
+                        })
+                    }
+                }
                 if (category == TransferCategory.IMPERSONATED_WITHDRAW) {
                     assertThat(events.single().withdrawStatus).isEqualTo("DONE")
                     assertThat(events.single().recordRole).isEqualTo("INTERNAL_MOVEMENT")
@@ -121,8 +136,8 @@ class TransferAccountingPerspectiveTest {
         coEvery { transactions.findTransactionByTransferRef(any()) } returns null
         coEvery { transactions.save(any()) } returns 42L
         coEvery { submitter.send(capture(emitted)) } returns Unit
-        val manager = TransferManagerImpl(wallets, mockk(relaxed = true), owners, transactions,
-            mockk(relaxed = true), submitter)
+        val history = mockk<UserTransactionManager>(relaxed = true)
+        val manager = TransferManagerImpl(wallets, mockk(relaxed = true), owners, transactions, history, submitter)
         val command = VALID.TRANSFER_COMMAND.copy(
             transferCategory = TransferCategory.PURCHASE_FINALIZED,
             transferRef = "reservation-1-deposit", operationId = "swap:reservation-1",
