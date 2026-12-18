@@ -5,6 +5,7 @@ import co.nilin.opex.auth.data.UserRole
 import co.nilin.opex.auth.model.*
 import co.nilin.opex.auth.utils.generateRandomID
 import co.nilin.opex.common.OpexError
+import co.nilin.opex.common.utils.isValidInternalId
 import co.nilin.opex.common.utils.LoggerDelegate
 import jakarta.ws.rs.NotFoundException
 import kotlinx.coroutines.reactive.awaitFirstOrElse
@@ -182,6 +183,16 @@ class KeycloakProxy(
         } catch (e: Exception) {
             null
         }
+    }
+
+    suspend fun findByInternalId(username: String): KeycloakUser? {
+        if (!isValidInternalId(username)) throw OpexError.BadRequest.exception()
+        return keycloakClient.get()
+            .uri("${keycloakConfig.url}/admin/realms/${keycloakConfig.realm}/users?username=$username&exact=true")
+            .withAdminToken()
+            .retrieve()
+            .awaitBody<List<KeycloakUser>>()
+            .singleOrNull { it.username == username && it.enabled }
     }
 
     suspend fun findUserByUsername(username: Username): KeycloakUser? {

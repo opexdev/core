@@ -34,7 +34,7 @@ class DepositService(
     private val userAccessProxy: UserAccessProxy,
     @Value("\${app.deposit.snapshot.enabled:true}")
     private val depositSnapshotEnabled: Boolean
-) {
+) : InternalDeposit {
 
     private val logger = LoggerFactory.getLogger(DepositService::class.java)
 
@@ -175,6 +175,43 @@ class DepositService(
         return DepositWebhookResponse(request.referenceNumber, DepositStatus.DONE.name, false)
     }
 
+
+    @Transactional
+    override suspend fun creditInternal(withdraw: Withdraw, receiverUuid: String): TransferResultDetailed {
+        val sender = walletManager.findWalletById(withdraw.wallet) ?: throw OpexError.WalletNotFound.exception()
+        val receiver = getOrCreateWalletOwner(receiverUuid)
+        val destination = getOrCreateMainWallet(receiver, sender.currency)
+        val reference = "wallet:withdraw:${withdraw.withdrawUuid}:DONE"
+        val deposit = depositPersister.persist(
+            Deposit(
+                ownerUuid = receiver.uuid,
+                depositUuid = UUID.randomUUID().toString(),
+                currency = withdraw.currency,
+                amount = withdraw.amount,
+                acceptedFee = BigDecimal.ZERO,
+                appliedFee = BigDecimal.ZERO,
+                sourceSymbol = withdraw.currency,
+                network = withdraw.destNetwork,
+                transactionRef = reference,
+                status = DepositStatus.DONE,
+                depositType = DepositType.OFF_CHAIN,
+                attachment = null,
+                transferMethod = TransferMethod.INTERNAL,
+                gatewayUuid = withdraw.gatewayUuid
+            )
+        )
+        val movement = transferManager.transfer(
+            TransferCommand(
+                sender, destination, Amount(sender.currency, withdraw.amount),
+                TransferCategory.INTERNAL_TRANSFER.name, reference, TransferCategory.INTERNAL_TRANSFER,
+                operationId = withdraw.withdrawUuid, transferMethod = TransferMethod.INTERNAL
+            )
+        )
+        publishDepositEvent(
+            deposit, movement.tx, TransferCategory.INTERNAL_TRANSFER, LocalDateTime.now(), movement.transferResult
+        )
+        return movement
+    }
 
     // -------------------------------------------------------------------------
     // Core Deposit
