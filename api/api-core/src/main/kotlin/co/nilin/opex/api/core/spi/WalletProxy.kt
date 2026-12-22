@@ -106,7 +106,6 @@ interface WalletProxy {
     ): List<TransactionSummary>
 
 
-    suspend fun findRecipient(token: String, username: String): RecipientName
 
     suspend fun isInternalAddress(token: String, request: InternalAddressRequest): Boolean
 

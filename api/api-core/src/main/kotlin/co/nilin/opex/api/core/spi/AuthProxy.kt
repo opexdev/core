@@ -1,6 +1,7 @@
 package co.nilin.opex.api.core.spi
 
 import co.nilin.opex.api.core.inout.ConfirmTwoFactorRequest
+import co.nilin.opex.api.core.inout.RecipientName
 import co.nilin.opex.api.core.inout.SetupTOTPResponse
 import co.nilin.opex.api.core.inout.TOTPCode
 import co.nilin.opex.api.core.inout.TwoFactorConfigResponse
@@ -9,6 +10,8 @@ import co.nilin.opex.api.core.inout.TwoFactorResponse
 import co.nilin.opex.api.core.inout.auth.*
 
 interface AuthProxy {
+
+    suspend fun findRecipient(token: String, sender: String, username: String): RecipientName
 
     suspend fun requestGetToken(request: PasswordFlowTokenRequest): TokenResponse
     suspend fun confirmGetToken(request: ConfirmPasswordFlowTokenRequest): TokenResponse

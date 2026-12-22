@@ -2,6 +2,7 @@ package co.nilin.opex.api.ports.opex.controller
 
 import co.nilin.opex.api.core.inout.*
 import co.nilin.opex.api.core.inout.auth.TempOtpResponse
+import co.nilin.opex.api.core.spi.AuthProxy
 import co.nilin.opex.api.core.spi.WalletProxy
 import co.nilin.opex.api.ports.opex.util.jwtAuthentication
 import co.nilin.opex.api.ports.opex.util.tokenValue
@@ -20,7 +21,8 @@ import org.springframework.web.bind.annotation.*
 @RequestMapping("/opex/v1/withdraw")
 @Tag(name = "Withdraw", description = "Authenticated user withdraw and OTP operations.")
 class WithdrawController(
-    private val walletProxy: WalletProxy
+    private val walletProxy: WalletProxy,
+    private val authProxy: AuthProxy
 ) {
 
     @GetMapping("/recipient/{username}")
@@ -28,7 +30,9 @@ class WithdrawController(
     suspend fun findRecipient(
         @Parameter(hidden = true) @CurrentSecurityContext securityContext: SecurityContext,
         @PathVariable username: String
-    ): RecipientName = walletProxy.findRecipient(securityContext.jwtAuthentication().tokenValue(), username)
+    ): RecipientName = authProxy.findRecipient(
+        securityContext.jwtAuthentication().tokenValue(), securityContext.authentication.name, username
+    )
 
     @PostMapping("/internal-address")
     @Operation(summary = "Check if a destination address belongs to the platform, including unassigned addresses", security = [SecurityRequirement(name = "bearerAuth")])

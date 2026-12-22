@@ -159,10 +159,9 @@ class FundingPublicationTest {
     }
 
     @Test
-    fun `invalid username checksum blocks preview and transfer before user lookup`() = runBlocking<Unit> {
+    fun `invalid username checksum blocks transfer before user lookup`() = runBlocking<Unit> {
         val f = internalFixture()
         for (username in listOf("01234516", "11111160", "99999955", "12345a15")) {
-            assertThrows<OpexException> { f.withdrawService.findRecipient("token", "customer", username) }
             assertThrows<OpexException> { f.withdrawService.requestWithdraw(request(address = username), "token") }
         }
         coVerify(exactly = 0) { f.users.findRecipient(any(), any()) }
@@ -174,14 +173,14 @@ class FundingPublicationTest {
         val f = internalFixture()
         for (username in listOf("00000000", "00000101", "99999954")) {
             coEvery { f.users.findRecipient("token", username) } returns TransferRecipient("receiver", "A", "B")
-            assertThat(f.withdrawService.findRecipient("token", "customer", username)).isEqualTo(RecipientName("A", "B"))
+            assertThat(f.withdrawService.requestWithdraw(request(address = username), "token").status)
+                .isEqualTo(WithdrawStatus.REQUESTED)
         }
     }
 
     @Test
-    fun `recipient preview keeps leading zeroes and reserved addresses are internal`() = runBlocking<Unit> {
+    fun `reserved addresses are internal`() = runBlocking<Unit> {
         val f = internalFixture()
-        assertThat(f.withdrawService.findRecipient("token", "customer", "01234515")).isEqualTo(RecipientName("A", "B"))
         coEvery { f.addresses.findHolder("token", "shared", "ETH", "unknown") } returns InternalAddress(true, null)
         assertThat(f.withdrawService.isInternalAddress(
             "token", "customer", InternalAddressRequest("shared", "ETH", "unknown")

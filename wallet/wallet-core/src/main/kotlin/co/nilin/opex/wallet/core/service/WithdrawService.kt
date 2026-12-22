@@ -43,11 +43,6 @@ class WithdrawService(
 ) {
     private val logger = LoggerFactory.getLogger(WithdrawService::class.java)
 
-    suspend fun findRecipient(token: String, sender: String, username: String): RecipientName {
-        val user = internalTransfers.recipient(token, sender, username)
-        return RecipientName(user.firstName, user.lastName)
-    }
-
     suspend fun isInternalAddress(token: String, sender: String, request: InternalAddressRequest): Boolean =
         internalTransfers.addressOwner(token, sender, request.address, request.network, request.memo) != null
 
