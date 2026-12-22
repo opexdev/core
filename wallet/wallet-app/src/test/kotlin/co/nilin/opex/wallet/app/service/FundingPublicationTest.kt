@@ -43,6 +43,7 @@ class FundingPublicationTest {
         val deposits = mockk<DepositPersister>()
         val withdrawals = mockk<WithdrawPersister>()
         val transactions = mockk<TransactionManager>()
+        val eventOrder = mutableListOf<String>()
         val depositEvents = mutableListOf<DepositEvent>()
         val withdrawEvents = mutableListOf<WithdrawRequestEvent>()
         val commands = mutableListOf<TransferCommand>()
@@ -79,18 +80,24 @@ class FundingPublicationTest {
             coEvery { transactions.findTransactionByTransferRef(any()) } returns null
             coEvery { withdrawals.persist(any()) } answers { firstArg<Withdraw>().copy(withdrawId = 42) }
             every { depositKafka.send(any<String>(), any<String>(), capture(depositEvents)) } answers {
+                eventOrder.add("deposit")
                 SettableListenableFuture<SendResult<String, DepositEvent>>().apply { set(mockk()) }
             }
             every { withdrawKafka.send(any<String>(), any<String>(), capture(withdrawEvents)) } answers {
+                eventOrder.add(thirdArg<WithdrawRequestEvent>().status.name)
                 SettableListenableFuture<SendResult<String?, WithdrawRequestEvent>>().apply { set(mockk()) }
             }
             depositService = DepositService(owners, wallets, deposits, transferService, TraceDepositService(deposits),
                 gateway, DepositSubmitter(depositKafka), transfers, currencies, mockk(),
                 mockk { coEvery { getPermissions(any()) } returns Permissions.User.all }, true)
+            val internalTransfers = InternalTransferService(
+                owners, wallets, deposits, withdrawals, transfers, DepositSubmitter(depositKafka),
+                WithdrawRequestSubmitter(withdrawKafka), true, users, addresses, "system", setOf("IRT")
+            )
             withdrawService = WithdrawService(withdrawals, wallets, owners, currencies, transfers, mockk(relaxed = true),
                 gateways, mockk(relaxed = true), mockk(), WithdrawRequestSubmitter(withdrawKafka), null, otp, profile, codes,
                 mockk { coEvery { getAddressRegex(any()) } returns null }, "system", false, false,
-                InternalTransferService(users, addresses, "system", setOf("IRT")), depositService)
+                internalTransfers)
         }
     }
 
@@ -151,6 +158,7 @@ class FundingPublicationTest {
             assertThat(movement.destWallet.type).isEqualTo(WalletType.MAIN)
             assertThat(movement.destWallet.owner.uuid).isEqualTo(recipient)
             assertThat(movement.amount.amount).isEqualByComparingTo(BigDecimal.TEN)
+            assertThat(f.eventOrder).containsExactly("REQUESTED", "deposit", "CREATED", "DONE")
             assertThat(f.depositEvents.single().uuid).isEqualTo(recipient)
             assertThat(f.depositEvents.single().transferMethod).isEqualTo("INTERNAL")
             assertThat(f.withdrawEvents.last().transferCategory).isEqualTo("INTERNAL_TRANSFER")

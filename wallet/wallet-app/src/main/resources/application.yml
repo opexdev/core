@@ -168,6 +168,7 @@ app:
   zone-offset: +03:30
   snapshot-currency: ${TOTAL_ASSET_CALCULATION_CURRENCY:USDT}
   withdraw:
+    internal-transfer-fiat-currencies: ${INTERNAL_TRANSFER_FIAT_CURRENCIES:IRT}
     limit:
       enabled: ${WITHDRAW_LIMIT_ENABLED:false}
     bank-account-validation: ${WITHDRAW_BANK_ACCOUNT_VALIDATION:false}

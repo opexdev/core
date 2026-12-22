@@ -96,6 +96,7 @@ JIBIT_API_KEY=x
 JIBIT_SECRET_KEY=x
 JIBIT_URL=x
 WITHDRAW_LIMIT_ENABLED=true
+INTERNAL_TRANSFER_FIAT_CURRENCIES=IRT
 MIGRATE_KEYCLOAK_OTP=false
 WITHDRAW_OTP_DEFAULT_METHODS=SMS,EMAIL
 WITHDRAW_OTP_MIN_METHODS=1
@@ -167,6 +168,7 @@ SWAGGER_AUTH_AUTHORITY="ROLE_admin"
 | `JIBIT_SECRET_KEY`                          | Secret key used together with the Jibit API key for Jibit authentication.                                                         |
 | `JIBIT_URL`                                 | Base URL of the Jibit API.                                                                                                        |
 | `WITHDRAW_LIMIT_ENABLED`                    | Enables or disables withdrawal limits.                                                                                            |
+| `INTERNAL_TRANSFER_FIAT_CURRENCIES` | Comma-separated currency symbols treated as fiat for internal-transfer permissions. Defaults to `IRT`. |
 | `MIGRATE_KEYCLOAK_OTP` | Import login settings into Profile and remove the legacy Keycloak `otpConfig` attribute on Auth Gateway startup. |
 | `WITHDRAW_BANK_ACCOUNT_VALIDATION`          | Enables or disables bank account validation during withdrawals.                                                                   |
 | `TRADE_VOLUME_CALCULATION_CURRENCY`         | Currency used to calculate trading volume.                                                                                        |

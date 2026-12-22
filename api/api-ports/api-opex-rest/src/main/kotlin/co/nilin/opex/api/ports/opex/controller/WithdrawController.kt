@@ -8,6 +8,7 @@ import co.nilin.opex.api.ports.opex.util.jwtAuthentication
 import co.nilin.opex.api.ports.opex.util.tokenValue
 import io.swagger.v3.oas.annotations.Operation
 import io.swagger.v3.oas.annotations.Parameter
+import io.swagger.v3.oas.annotations.enums.ParameterIn
 import io.swagger.v3.oas.annotations.media.Content
 import io.swagger.v3.oas.annotations.media.Schema
 import io.swagger.v3.oas.annotations.responses.ApiResponse
@@ -26,10 +27,23 @@ class WithdrawController(
 ) {
 
     @GetMapping("/recipient/{username}")
-    @Operation(summary = "Look up a transfer recipient by eight-digit username", security = [SecurityRequirement(name = "bearerAuth")])
+    @Operation(
+        summary = "Look up a transfer recipient by eight-digit username",
+        security = [SecurityRequirement(name = "bearerAuth")],
+        parameters = [
+            Parameter(
+                name = "username",
+                `in` = ParameterIn.PATH,
+                required = true,
+                description = "Eight-digit username, including any leading zeros.",
+                example = "01234515",
+                schema = Schema(type = "string")
+            )
+        ]
+    )
     suspend fun findRecipient(
         @Parameter(hidden = true) @CurrentSecurityContext securityContext: SecurityContext,
-        @PathVariable username: String
+        @PathVariable("username") username: String
     ): RecipientName = authProxy.findRecipient(
         securityContext.jwtAuthentication().tokenValue(), securityContext.authentication.name, username
     )
