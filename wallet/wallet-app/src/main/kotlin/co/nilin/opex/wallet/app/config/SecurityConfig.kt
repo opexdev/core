@@ -49,6 +49,7 @@ class SecurityConfig {
             .pathMatchers("/manually/**").hasAnyAuthority(*perms(Admin.MANUAL_DEPOSIT_WRITE, Admin.MANUAL_WITHDRAW_WRITE))
             // the exact withdraw permission (crypto/fiat) is checked in WithdrawService
             .pathMatchers("/withdraw/history/**").authenticated()
+            .pathMatchers(HttpMethod.POST, "/withdraw/internal-address").hasAuthority(perm(User.WITHDRAW_CRYPTO))
             .pathMatchers("/withdraw").authenticated()
             .pathMatchers("/withdraw/**").authenticated()
             .pathMatchers("/transaction/**").authenticated()

@@ -41,6 +41,7 @@ class WithdrawServiceTest {
     private val otpProxy = mockk<OtpProxy>()
     private val profileProxy = mockk<ProfileProxy>()
     private val withdrawOtpPersister = mockk<WithdrawOtpPersister>()
+    private val internalTransfers = mockk<InternalTransferService>()
     private val gatewayPersister = mockk<GatewayPersister>()
 
     private lateinit var withdrawService: WithdrawService
@@ -125,6 +126,7 @@ class WithdrawServiceTest {
     @BeforeEach
     fun setup() {
         clearAllMocks()
+        coEvery { internalTransfers.resolve(any(), any(), any(), any(), any(), any(), any()) } returns null
         coEvery { profileProxy.withdrawMethods(TOKEN) } returns setOf(OTPType.SMS, OTPType.EMAIL)
         coEvery { withdrawPersister.findByWithdrawUuid(WITHDRAW_UUID) } returns createWithdraw()
         coEvery { withdrawPersister.lockByWithdrawUuid(WITHDRAW_UUID) } returns createWithdraw()
@@ -147,7 +149,8 @@ class WithdrawServiceTest {
                 bcGatewayProxy = gatewayPersister,
                 systemUuid = SYSTEM_UUID,
                 withdrawLimitEnabled = false,
-                bankAccountValidation = false
+                bankAccountValidation = false,
+                internalTransfers = internalTransfers
             )
         )
     }
@@ -477,7 +480,8 @@ class WithdrawServiceTest {
                 transferManager, meterRegistry, gatewayService, precisionService,
                 accountantProxy, withdrawRequestEventSubmitter, null, otpProxy, profileProxy,
                 withdrawOtpPersister, gatewayPersister, SYSTEM_UUID,
-                withdrawLimitEnabled = false, bankAccountValidation = false
+                withdrawLimitEnabled = false, bankAccountValidation = false,
+                internalTransfers = internalTransfers
             )
 
             val command = createWithdrawCommand()
@@ -729,7 +733,8 @@ class WithdrawServiceTest {
                 transferManager, meterRegistry, gatewayService, precisionService,
                 accountantProxy, withdrawRequestEventSubmitter, null, otpProxy, profileProxy,
                 withdrawOtpPersister, gatewayPersister, SYSTEM_UUID,
-                withdrawLimitEnabled = false, bankAccountValidation = false
+                withdrawLimitEnabled = false, bankAccountValidation = false,
+                internalTransfers = internalTransfers
             )
 
             val profile = createProfile()
@@ -750,7 +755,8 @@ class WithdrawServiceTest {
                 transferManager, meterRegistry, gatewayService, precisionService,
                 accountantProxy, withdrawRequestEventSubmitter, null, otpProxy, profileProxy,
                 withdrawOtpPersister, gatewayPersister, SYSTEM_UUID,
-                withdrawLimitEnabled = false, bankAccountValidation = false
+                withdrawLimitEnabled = false, bankAccountValidation = false,
+                internalTransfers = internalTransfers
             )
 
             val profile = createProfile()
@@ -776,7 +782,8 @@ class WithdrawServiceTest {
                 transferManager, meterRegistry, gatewayService, precisionService,
                 accountantProxy, withdrawRequestEventSubmitter, null, otpProxy, profileProxy,
                 withdrawOtpPersister, gatewayPersister, SYSTEM_UUID,
-                withdrawLimitEnabled = false, bankAccountValidation = false
+                withdrawLimitEnabled = false, bankAccountValidation = false,
+                internalTransfers = internalTransfers
             )
 
             val profile = createProfile()
@@ -814,7 +821,8 @@ class WithdrawServiceTest {
                 transferManager, meterRegistry, gatewayService, precisionService,
                 accountantProxy, withdrawRequestEventSubmitter, null, otpProxy, profileProxy,
                 withdrawOtpPersister, gatewayPersister, SYSTEM_UUID,
-                withdrawLimitEnabled = false, bankAccountValidation = false
+                withdrawLimitEnabled = false, bankAccountValidation = false,
+                internalTransfers = internalTransfers
             )
 
             val profile = createProfile()
@@ -1441,7 +1449,8 @@ class WithdrawServiceTest {
                 gatewayPersister,
                 SYSTEM_UUID,
                 withdrawLimitEnabled = true,
-                bankAccountValidation = true
+                bankAccountValidation = true,
+                internalTransfers = internalTransfers
             )
             val owner = createOwner().copy(level = "1")
             val currency = createCurrency()
@@ -1601,7 +1610,8 @@ class WithdrawServiceTest {
                 transferManager, meterRegistry, gatewayService, precisionService,
                 accountantProxy, withdrawRequestEventSubmitter, null, otpProxy, profileProxy,
                 withdrawOtpPersister, gatewayPersister, SYSTEM_UUID,
-                withdrawLimitEnabled = true, bankAccountValidation = false
+                withdrawLimitEnabled = true, bankAccountValidation = false,
+                internalTransfers = internalTransfers
             )
 
             val command = createWithdrawCommand()
@@ -1643,7 +1653,8 @@ class WithdrawServiceTest {
                 transferManager, meterRegistry, gatewayService, precisionService,
                 accountantProxy, withdrawRequestEventSubmitter, null, otpProxy, profileProxy,
                 withdrawOtpPersister, gatewayPersister, SYSTEM_UUID,
-                withdrawLimitEnabled = true, bankAccountValidation = false
+                withdrawLimitEnabled = true, bankAccountValidation = false,
+                internalTransfers = internalTransfers
             )
 
             val command = createWithdrawCommand()

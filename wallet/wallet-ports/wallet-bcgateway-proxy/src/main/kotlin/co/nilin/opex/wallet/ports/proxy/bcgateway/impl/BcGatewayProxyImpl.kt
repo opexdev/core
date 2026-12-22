@@ -4,7 +4,10 @@ import co.nilin.opex.wallet.core.inout.ChainRegexResponse
 import co.nilin.opex.wallet.core.inout.CurrencyGatewayCommand
 import co.nilin.opex.wallet.core.inout.GatewayData
 import co.nilin.opex.wallet.core.inout.OnChainGatewayCommand
+import co.nilin.opex.wallet.core.spi.InternalAddress
+import co.nilin.opex.wallet.core.spi.AddressHolderProxy
 import co.nilin.opex.wallet.core.spi.GatewayPersister
+import org.springframework.web.util.UriComponentsBuilder
 import kotlinx.coroutines.reactive.awaitFirst
 import kotlinx.coroutines.reactive.awaitFirstOrNull
 import org.slf4j.LoggerFactory
@@ -21,7 +24,7 @@ import java.net.URI
 inline fun <reified T : Any> typeRef(): ParameterizedTypeReference<T> = object : ParameterizedTypeReference<T>() {}
 
 @Component("onChainGateway")
-class OnChainGatewayProxyGateway(@Qualifier("nlbWebClient") private val webClient: WebClient) : GatewayPersister {
+class OnChainGatewayProxyGateway(@Qualifier("nlbWebClient") private val webClient: WebClient) : GatewayPersister, AddressHolderProxy {
 
     @Value("\${app.bc-gateway.url}")
     private lateinit var baseUrl: String
@@ -151,6 +154,18 @@ class OnChainGatewayProxyGateway(@Qualifier("nlbWebClient") private val webClien
             .awaitFirst()
     }
 
+
+    override suspend fun findHolder(token: String, address: String, chain: String, memo: String?): InternalAddress {
+        val uri = UriComponentsBuilder.fromUriString("$baseUrl/v1/address/{address}/internal-holder")
+            .queryParam("chain", "{chain}")
+            .apply { if (!memo.isNullOrBlank()) queryParam("memo", "{memo}") }
+            .encode().buildAndExpand(address, chain, memo).toUri()
+        return webClient.get().uri(uri)
+            .headers { it.setBearerAuth(token) }
+            .retrieve()
+            .bodyToMono<InternalAddress>()
+            .awaitFirst()
+    }
 
     override suspend fun getAddressRegex(network: String): String? {
         return try {

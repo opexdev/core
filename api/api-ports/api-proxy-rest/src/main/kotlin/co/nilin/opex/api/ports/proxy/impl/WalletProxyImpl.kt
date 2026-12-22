@@ -356,6 +356,14 @@ class WalletProxyImpl(@Qualifier("nlbWebClient") private val webClient: WebClien
         }
     }
 
+    override suspend fun isInternalAddress(token: String, request: InternalAddressRequest): Boolean =
+        webClient.post()
+            .uri("$baseUrl/withdraw/internal-address")
+            .headers { it.setBearerAuth(token) }
+            .bodyValue(request)
+            .retrieve()
+            .awaitBody()
+
     override suspend fun requestWithdraw(
         token: String,
         request: RequestWithdrawBody

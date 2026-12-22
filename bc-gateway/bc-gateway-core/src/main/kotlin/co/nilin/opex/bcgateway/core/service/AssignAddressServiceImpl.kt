@@ -1,6 +1,7 @@
 package co.nilin.opex.bcgateway.core.service
 
 import co.nilin.opex.bcgateway.core.api.AssignAddressService
+import co.nilin.opex.bcgateway.core.model.InternalAddress
 import co.nilin.opex.bcgateway.core.model.AddressStatus
 import co.nilin.opex.bcgateway.core.model.AssignedAddress
 import co.nilin.opex.bcgateway.core.spi.AssignedAddressHandler
@@ -75,6 +76,9 @@ open class AssignAddressServiceImpl(
         }
         return result.toMutableList()
     }
+
+    override suspend fun findInternalHolder(address: String, chain: String, memo: String?): InternalAddress =
+        assignedAddressHandler.findInternalHolder(address, chain, memo)
 
     override suspend fun findHolder(address: String, memo: String?, time: Long?): Pair<String?, AddressStatus?> {
         val at: LocalDateTime? = time?.let { ts ->

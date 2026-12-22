@@ -8,6 +8,7 @@ import co.nilin.opex.wallet.app.dto.PaymentDepositRequest
 import co.nilin.opex.wallet.app.dto.PaymentDepositResponse
 import co.nilin.opex.wallet.core.inout.*
 import co.nilin.opex.wallet.core.model.*
+import co.nilin.opex.wallet.core.service.publishDeposit
 import co.nilin.opex.wallet.core.spi.*
 import co.nilin.opex.wallet.ports.kafka.listener.model.PersonType
 import org.slf4j.LoggerFactory
@@ -16,7 +17,6 @@ import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.math.BigDecimal
 import java.time.LocalDateTime
-import java.time.ZoneId
 import java.util.*
 
 @Service
@@ -511,48 +511,8 @@ class DepositService(
         transferCategory: TransferCategory? = null,
         lifecycleTransitionDate: LocalDateTime? = null,
         movement: TransferResult? = null
-    ) {
-        if (depositSnapshotEnabled) {
-            val creationDate = LocalDateTime.ofInstant(deposit.createDate.toInstant(), ZoneId.systemDefault())
-            val operationId = deposit.depositUuid
-            val status = deposit.status.name
-            val transition = lifecycleTransitionDate
-            val completionDate = if (deposit.status == DepositStatus.DONE) transition else null
-            depositEventSubmitter.send(
-                uuid = deposit.ownerUuid,
-                depositRef = deposit.transactionRef,
-                depositUuid = operationId,
-                lifecycleEventId = "deposit-lifecycle:$operationId:$status",
-                walletTransactionRef = walletTransactionRef,
-                businessReference = deposit.transactionRef,
-                currency = deposit.currency,
-                amount = deposit.amount,
-                principalAmount = deposit.amount,
-                appliedCustomerFee = deposit.appliedFee,
-                feeAsset = deposit.currency,
-                transferCategory = transferCategory?.name,
-                status = status,
-                createDate = creationDate,
-                lifecycleTransitionDate = transition,
-                completionDate = completionDate,
-                depositId = deposit.id,
-                transferMethod = deposit.transferMethod?.name,
-                operationType = deposit.depositType.name,
-                applicator = deposit.applicator,
-                gatewayId = deposit.gatewayUuid,
-                network = deposit.network,
-                sourceAddress = deposit.sourceAddress,
-                sourceSymbol = deposit.sourceSymbol,
-                acceptedFee = deposit.acceptedFee,
-                note = deposit.note,
-                attachment = deposit.attachment,
-                senderPartyId = movement?.sourceUuid,
-                receiverPartyId = movement?.destUuid ?: deposit.ownerUuid,
-                senderWalletId = movement?.sourceWallet?.toString(),
-                receiverWalletId = movement?.destWallet?.toString(),
-                senderWalletType = movement?.sourceWalletType?.name,
-                receiverWalletType = movement?.destWalletType?.name
-            )
-        }
-    }
+    ) =
+        depositEventSubmitter.publishDeposit(
+            depositSnapshotEnabled, deposit, walletTransactionRef, transferCategory, lifecycleTransitionDate, movement
+        )
 }

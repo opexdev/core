@@ -5,14 +5,17 @@ import co.nilin.opex.api.core.inout.auth.*
 import co.nilin.opex.api.core.spi.AuthProxy
 import co.nilin.opex.common.OpexError
 import co.nilin.opex.common.utils.LoggerDelegate
+import co.nilin.opex.common.utils.isValidInternalId
 import kotlinx.coroutines.reactive.awaitFirstOrElse
 import org.springframework.beans.factory.annotation.Qualifier
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.http.HttpHeaders
+import org.springframework.http.HttpStatus
 import org.springframework.http.MediaType
 import org.springframework.stereotype.Component
 import org.springframework.web.reactive.function.client.WebClient
 import org.springframework.web.reactive.function.client.awaitBodilessEntity
+import org.springframework.web.reactive.function.client.awaitBody
 import org.springframework.web.reactive.function.client.body
 import org.springframework.web.reactive.function.client.bodyToMono
 import reactor.core.publisher.Mono
@@ -24,6 +27,24 @@ class AuthProxyImpl(@Qualifier("nlbWebClient") private val webClient: WebClient)
 
     @Value("\${app.auth-gateway.url}")
     private lateinit var baseUrl: String
+
+    @Value("\${app.system.uuid:1}")
+    private lateinit var systemUuid: String
+
+    private data class TransferRecipient(val uuid: String, val firstName: String?, val lastName: String?)
+
+    override suspend fun findRecipient(token: String, sender: String, username: String): RecipientName {
+        if (!isValidInternalId(username)) throw OpexError.BadRequest.exception("Invalid username")
+        val recipient = webClient.get()
+            .uri("$baseUrl/internal/user/recipient/{username}", username)
+            .headers { it.setBearerAuth(token) }
+            .retrieve()
+            .onStatus({ it == HttpStatus.NOT_FOUND }) { Mono.error(OpexError.UserNotFound.exception()) }
+            .awaitBody<TransferRecipient>()
+        if (recipient.uuid == systemUuid) throw OpexError.UserNotFound.exception()
+        if (recipient.uuid == sender) throw OpexError.BadRequest.exception("Cannot transfer to yourself")
+        return RecipientName(recipient.firstName, recipient.lastName)
+    }
 
     override suspend fun requestGetToken(request: PasswordFlowTokenRequest): TokenResponse {
         return webClient.post()

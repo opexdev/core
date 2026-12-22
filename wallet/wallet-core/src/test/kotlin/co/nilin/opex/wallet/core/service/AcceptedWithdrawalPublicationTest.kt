@@ -30,7 +30,7 @@ class AcceptedWithdrawalPublicationTest {
             otpProxy = mockk(relaxed = true), profileProxy = mockk(relaxed = true),
             withdrawOtpPersister = mockk(relaxed = true), bcGatewayProxy = mockk(relaxed = true),
             systemUuid = "system", withdrawLimitEnabled = false,
-            bankAccountValidation = false
+            bankAccountValidation = false, internalTransfers = mockk()
         )
         assertThat(service.acceptWithdraw("withdraw-1", "admin").status).isEqualTo(WithdrawStatus.ACCEPTED)
         assertThat(withdraw.lastUpdateDate).isAfter(withdraw.createDate)

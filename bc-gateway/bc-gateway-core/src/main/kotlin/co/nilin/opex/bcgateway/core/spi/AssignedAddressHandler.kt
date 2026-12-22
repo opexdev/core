@@ -2,6 +2,7 @@ package co.nilin.opex.bcgateway.core.spi
 
 import co.nilin.opex.bcgateway.core.model.AddressAssignmentFilter
 import co.nilin.opex.bcgateway.core.model.AddressAssignmentRecord
+import co.nilin.opex.bcgateway.core.model.InternalAddress
 import co.nilin.opex.bcgateway.core.model.AddressStatus
 import co.nilin.opex.bcgateway.core.model.AddressType
 import co.nilin.opex.bcgateway.core.model.AssignedAddress
@@ -16,6 +17,8 @@ interface AssignedAddressHandler {
     suspend fun findUuid(address: String, memo: String?): String?
 
     suspend fun fetchExpiredAssignedAddresses(): List<AssignedAddress>?
+
+    suspend fun findInternalHolder(address: String, chain: String, memo: String?): InternalAddress
 
     /**
      * Find the holder (uuid) and status of an address at a given time.

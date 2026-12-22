@@ -216,6 +216,7 @@ class TransferManagerImpl(
             TransferCategory.KYC_ACCEPTED_REWARD -> "REWARD"
             TransferCategory.DEPOSIT,
             TransferCategory.DEPOSIT_MANUALLY -> "DEPOSIT"
+            TransferCategory.INTERNAL_TRANSFER,
             TransferCategory.WITHDRAW_ACCEPT,
             TransferCategory.WITHDRAW_MANUALLY -> "WITHDRAW"
             // One category for every step of a withdrawal made by an admin for a user. Only the last step leaves the
@@ -312,6 +313,7 @@ class TransferManagerImpl(
 
     private fun withdrawStatusForCategory(category: TransferCategory, ownWallets: Boolean): String? {
         return when (category) {
+            TransferCategory.INTERNAL_TRANSFER,
             TransferCategory.WITHDRAW_ACCEPT,
             TransferCategory.WITHDRAW_MANUALLY -> WithdrawStatus.DONE.name
             TransferCategory.IMPERSONATED_WITHDRAW -> WithdrawStatus.DONE.name.takeUnless { ownWallets }
@@ -330,6 +332,7 @@ class TransferManagerImpl(
         if (eventType != "WITHDRAW") return null
         return when (category) {
             TransferCategory.WITHDRAW_MANUALLY -> "WITHDRAW_COMPLETION"
+            TransferCategory.INTERNAL_TRANSFER,
             TransferCategory.WITHDRAW_ACCEPT,
             TransferCategory.IMPERSONATED_WITHDRAW -> "INTERNAL_MOVEMENT"
             else -> null
@@ -454,6 +457,20 @@ class TransferManagerImpl(
                     UserTransactionCategory.WITHDRAW_FROM
                 )
                 saveHistory(adminTx)
+            }
+
+            TransferCategory.INTERNAL_TRANSFER -> {
+                val sender = command.sourceWallet.owner.id!!
+                val main = walletManager.findWallet(sender, currency, WalletType.MAIN)
+                    ?: throw OpexError.WalletNotFound.exception()
+                saveHistory(UserTransaction(
+                    sender, txId, currency, main.balance, -amount,
+                    UserTransactionCategory.WITHDRAW, command.description
+                ))
+                saveHistory(UserTransaction(
+                    command.destWallet.owner.id!!, txId, currency, command.destWallet.balance.amount + amount, amount,
+                    UserTransactionCategory.DEPOSIT, command.description
+                ))
             }
 
             TransferCategory.WITHDRAW_ACCEPT, TransferCategory.IMPERSONATED_WITHDRAW -> {

@@ -106,6 +106,9 @@ interface WalletProxy {
     ): List<TransactionSummary>
 
 
+
+    suspend fun isInternalAddress(token: String, request: InternalAddressRequest): Boolean
+
     suspend fun requestWithdraw(
         token: String,
         request: RequestWithdrawBody

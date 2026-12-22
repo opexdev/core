@@ -56,7 +56,7 @@ class TransferService(
         transferMethod: TransferMethod? = null,
         applicator: String? = null,
     ): TransferResultDetailed {
-        if (transferCategory.isLimitExempt)
+        if (transferCategory.isLimitExempt || transferCategory == TransferCategory.INTERNAL_TRANSFER)
             throw OpexError.BadRequest.exception("Transfer category $transferCategory is not allowed")
         return _transfer(
             symbol,
