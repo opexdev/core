@@ -4,5 +4,6 @@ enum class SMSProviderType {
         KAVENEGAR,
         TWILIO,
         SMSTO,
-        SMSIR
+        SMSIR,
+        FARAZSMS
 }

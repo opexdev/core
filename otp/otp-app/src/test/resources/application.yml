@@ -25,6 +25,8 @@ otp:
   sms:
     provider:
       default: ${DEFAULT_SMS_PROVIDER}
+    farazsms:
+      base-url: ${FARAZSMS_BASE_URL:https://api.iranpayamak.com}
   email:
     host: ${SMTP_HOST}
     port: ${SMTP_PORT}
