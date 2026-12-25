@@ -79,3 +79,17 @@ CREATE TABLE if not exists sms_provider (
     sender VARCHAR(64),
     extra_config TEXT
 );
+
+INSERT INTO sms_provider (id, enabled, base_url, api_key, template, username, password, sender, extra_config)
+VALUES (
+    'FARAZSMS',
+    FALSE,
+    'https://api.iranpayamak.com',
+    NULL,
+    NULL,
+    NULL,
+    NULL,
+    NULL,
+    '{"variable":"code","number_format":"english"}'
+)
+ON CONFLICT (id) DO NOTHING;

@@ -18,6 +18,7 @@ class SMSProviderRouterTest {
     private val twilioProvider: SMSProvider = mock()
     private val kavenegarProvider: SMSProvider = mock()
     private val smsToProvider: SMSProvider = mock()
+    private val farazSmsProvider: SMSProvider = mock()
 
     private lateinit var router: SMSProviderRouter
 
@@ -26,12 +27,14 @@ class SMSProviderRouterTest {
         Mockito.`when`(twilioProvider.type).thenReturn(SMSProviderType.TWILIO)
         Mockito.`when`(kavenegarProvider.type).thenReturn(SMSProviderType.KAVENEGAR)
         Mockito.`when`(smsToProvider.type).thenReturn(SMSProviderType.SMSTO)
+        Mockito.`when`(farazSmsProvider.type).thenReturn(SMSProviderType.FARAZSMS)
 
         router = SMSProviderRouter(
             listOf(
                 twilioProvider,
                 kavenegarProvider,
-                smsToProvider
+                smsToProvider,
+                farazSmsProvider
             ),
             repository,
             SMSProviderType.KAVENEGAR
@@ -77,5 +80,21 @@ class SMSProviderRouterTest {
             )
         val provider = router.getProvider("+44555777999")
         assertEquals(twilioProvider, provider)
+    }
+
+    @Test
+    fun givenFarazSmsRoute_whenGetProvider_thenFarazSmsProviderReturned(): Unit = runBlocking {
+        Mockito.`when`(repository.findAllByEnabledTrue())
+            .thenReturn(
+                Flux.just(
+                    SMSProviderRoute(1, "+98", SMSProviderType.FARAZSMS.name),
+                    SMSProviderRoute(2, "+989", SMSProviderType.KAVENEGAR.name),
+                )
+            )
+        val kavenegarMatch = router.getProvider("+989121234567")
+        assertEquals(kavenegarProvider, kavenegarMatch)
+
+        val farazProvider = router.getProvider("+982112345678")
+        assertEquals(farazSmsProvider, farazProvider)
     }
 }
