@@ -34,6 +34,7 @@ class SecurityConfig {
             .pathMatchers("/swagger-resources/**").permitAll()
             .pathMatchers("/v2/api-docs").permitAll()
             .pathMatchers(HttpMethod.GET, "/pair-setting/**").permitAll()
+            .pathMatchers(HttpMethod.POST, "/pair-setting/newest").permitAll()
             .pathMatchers(HttpMethod.PUT, "/pair-setting/**").hasAuthority(perm(Admin.PAIR_WRITE))
             .anyExchange().authenticated()
             .and()

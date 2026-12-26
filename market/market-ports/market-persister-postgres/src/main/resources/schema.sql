@@ -96,6 +96,7 @@ WHERE t.id = d.id;
 CREATE UNIQUE INDEX IF NOT EXISTS uq_trades_symbol_trade_id on trades (symbol, trade_id);
 
 CREATE INDEX IF NOT EXISTS idx_trades_trade_date_id ON trades (trade_date, id);
+CREATE INDEX IF NOT EXISTS idx_trades_symbol_trade_date_id ON trades (symbol, trade_date, id);
 CREATE INDEX IF NOT EXISTS idx_trades_maker_uuid_date ON trades (maker_uuid, trade_date, id);
 CREATE INDEX IF NOT EXISTS idx_trades_taker_uuid_date ON trades (taker_uuid, trade_date, id);
 

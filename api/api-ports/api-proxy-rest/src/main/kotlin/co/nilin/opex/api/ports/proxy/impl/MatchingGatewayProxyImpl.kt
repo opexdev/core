@@ -99,6 +99,22 @@ class MatchingGatewayProxyImpl(@Qualifier("nlbWebClient") private val client: We
         }
     }
 
+    override suspend fun getNewestPairs(pairs: Set<String>, quote: String?, limit: Int): List<NewestPair> {
+        return withContext(ProxyDispatchers.wallet) {
+            client.post()
+                .uri("$baseUrl/pair-setting/newest") {
+                    if (quote != null) it.queryParam("quote", quote)
+                    it.queryParam("limit", limit).build()
+                }
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(pairs)
+                .retrieve()
+                .bodyToFlux<NewestPair>()
+                .collectList()
+                .awaitFirstOrElse { emptyList() }
+        }
+    }
+
     override suspend fun getPairSettings(): List<PairSetting> {
         return withContext(ProxyDispatchers.wallet) {
             client.get()
