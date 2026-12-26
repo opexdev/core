@@ -15,7 +15,8 @@ fun PairSettingModel.toPairSetting(): PairSetting {
         internalChart,
         globalChart,
         categories,
-        applicator
+        applicator,
+        createDate,
     )
 }
 

@@ -2,6 +2,8 @@ package co.nilin.opex.market.core.spi
 
 import co.nilin.opex.common.utils.Interval
 import co.nilin.opex.market.core.inout.*
+import java.math.BigDecimal
+import java.time.Instant
 import java.time.LocalDateTime
 
 interface MarketQueryHandler {
@@ -86,6 +88,16 @@ interface MarketQueryHandler {
     suspend fun mostVolume(interval: Interval): TradeVolumeStat?
 
     suspend fun mostTrades(interval: Interval): TradeVolumeStat?
+
+    suspend fun getPairRankings(
+        days: Int,
+        categories: Set<String>,
+        pairs: Set<String>,
+        quote: String?,
+        limit: Int,
+    ): List<RankedPairTradeStats>
+
+    suspend fun getLastTradePrices(symbols: Set<String>, asOf: Instant): Map<String, BigDecimal>
 
     suspend fun getWeeklyPriceData(symbol: String): List<PriceTime>
 

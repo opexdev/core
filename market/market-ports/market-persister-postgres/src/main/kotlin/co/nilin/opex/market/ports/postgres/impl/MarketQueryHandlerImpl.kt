@@ -3,7 +3,6 @@ package co.nilin.opex.market.ports.postgres.impl
 import co.nilin.opex.common.utils.Interval
 import co.nilin.opex.common.utils.hours
 import co.nilin.opex.common.utils.minutes
-import co.nilin.opex.common.utils.seconds
 import co.nilin.opex.market.core.inout.*
 import co.nilin.opex.market.core.spi.MarketQueryHandler
 import co.nilin.opex.market.ports.postgres.dao.OrderRepository
@@ -22,6 +21,7 @@ import java.math.BigDecimal
 import java.time.Instant
 import java.time.LocalDateTime
 import java.time.ZoneId
+import java.time.temporal.ChronoUnit
 import java.util.*
 
 
@@ -339,6 +339,35 @@ class MarketQueryHandlerImpl(
         return redisCacheHelper.getOrElse("mostTrades:${interval.label}", 1.minutes()) {
             tradeRepository.findByMostTrades(interval.getLocalDateTime()).awaitSingleOrNull()
         }
+    }
+
+    override suspend fun getPairRankings(
+        days: Int,
+        categories: Set<String>,
+        pairs: Set<String>,
+        quote: String?,
+        limit: Int,
+    ): List<RankedPairTradeStats> {
+        if (pairs.isEmpty() || categories.isEmpty()) return emptyList()
+        val now = Instant.now()
+        val zone = ZoneId.systemDefault()
+        return tradeRepository.pairRankings(
+            LocalDateTime.ofInstant(now.minus(days.toLong(), ChronoUnit.DAYS), zone),
+            LocalDateTime.ofInstant(now, zone),
+            pairs.toTypedArray(),
+            categories.toTypedArray(),
+            quote?.uppercase(),
+            limit,
+        ).collectList().awaitSingle()
+    }
+
+
+    override suspend fun getLastTradePrices(symbols: Set<String>, asOf: Instant): Map<String, BigDecimal> {
+        if (symbols.isEmpty()) return emptyMap()
+        val cutoff = LocalDateTime.ofInstant(asOf.truncatedTo(ChronoUnit.MICROS), ZoneId.systemDefault())
+        return tradeRepository.lastTradePrices(symbols.toTypedArray(), cutoff)
+            .collectMap({ it.symbol }, { it.matchedPrice })
+            .awaitSingle()
     }
 
     override suspend fun getWeeklyPriceData(symbol: String): List<PriceTime> {
