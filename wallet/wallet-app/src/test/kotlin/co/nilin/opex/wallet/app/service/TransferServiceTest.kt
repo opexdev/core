@@ -16,6 +16,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Test
+import io.mockk.mockk
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.`when`
 import java.math.BigDecimal
@@ -35,7 +36,7 @@ class TransferServiceTest {
         reservedTransferManager,
         mock(PrecisionService::class.java),
         mock(SwapEventSubmitter::class.java),
-        mock(ActionLimitService::class.java)
+        mockk<ActionLimitService>(relaxed = true)
     )
 
     private fun givenReserve(type: ReservedTransferType): Unit = runBlocking {
