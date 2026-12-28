@@ -7,6 +7,10 @@ import co.nilin.opex.api.ports.opex.data.MarketStatResponse
 import co.nilin.opex.api.ports.opex.data.OrderBookResponse
 import co.nilin.opex.api.ports.opex.data.RecentTradeResponse
 import co.nilin.opex.common.OpexError
+import org.springframework.security.core.annotation.AuthenticationPrincipal
+import org.springframework.security.oauth2.jwt.Jwt
+import org.springframework.http.server.reactive.ServerHttpResponse
+import org.springframework.http.HttpHeaders
 import co.nilin.opex.common.utils.Interval
 import io.swagger.v3.oas.annotations.Operation
 import io.swagger.v3.oas.annotations.Parameter
@@ -32,6 +36,7 @@ class MarketController(
     private val walletProxy: WalletProxy,
     private val matchingGatewayProxy: MatchingGatewayProxy,
     private val blockChainGatewayProxy: BlockchainGatewayProxy,
+    private val profileProxy: ProfileProxy,
     @Value("\${app.user-activity-reference-currency}")
     private val userActivityReferenceCurrency: String
 ) {
@@ -812,7 +817,8 @@ Security:
 - Public endpoint. No Bearer token is required.
 
 Response body:
-- Array of withdraw limit configs.
+- Array of daily, weekly and monthly withdrawal caps by role.
+- With a bearer token, the caller's role entry contains the caller's effective caps.
         """,
         responses = [
             ApiResponse(
@@ -827,8 +833,28 @@ Response body:
             )
         ]
     )
-    suspend fun getWithdrawLimits(): List<WithdrawLimitConfig> {
-        return accountantProxy.getWithdrawLimitConfigs()
+    suspend fun getWithdrawLimits(
+        @Parameter(hidden = true) @AuthenticationPrincipal token: Jwt?,
+        @Parameter(hidden = true) response: ServerHttpResponse
+    ): List<WithdrawLimitConfig> {
+        setLimitCatalogCacheHeaders(token, response)
+        return profileProxy.getWithdrawLimitConfigs(token?.tokenValue)
+    }
+
+    @GetMapping("/deposit-limits")
+    @Operation(summary = "Get daily, weekly and monthly deposit limits",
+        description = "Returns default caps by role. With a bearer token, the caller's role entry contains the caller's effective caps.")
+    suspend fun getDepositLimits(
+        @Parameter(hidden = true) @AuthenticationPrincipal token: Jwt?,
+        @Parameter(hidden = true) response: ServerHttpResponse
+    ): List<DepositLimitConfig> {
+        setLimitCatalogCacheHeaders(token, response)
+        return profileProxy.getDepositLimitConfigs(token?.tokenValue)
+    }
+
+    private fun setLimitCatalogCacheHeaders(token: Jwt?, response: ServerHttpResponse) {
+        response.headers.add(HttpHeaders.VARY, HttpHeaders.AUTHORIZATION)
+        if (token != null) response.headers.cacheControl = "private, no-store"
     }
 
     @GetMapping("/gateway/{gatewayUuid}/terminal")

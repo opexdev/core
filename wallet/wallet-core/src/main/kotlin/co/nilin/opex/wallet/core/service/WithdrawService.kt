@@ -28,7 +28,6 @@ class WithdrawService(
     private val meterRegistry: MeterRegistry,
     private val gatewayService: GatewayService,
     private val precisionService: PrecisionService,
-    private val accountantProxy: AccountantProxy,
     private val withdrawRequestEventSubmitter: WithdrawRequestEventSubmitter,
     private val accountingTransactionEventSubmitter: AccountingTransactionEventSubmitter? = null,
     private val otpProxy: OtpProxy,
@@ -36,8 +35,8 @@ class WithdrawService(
     private val withdrawOtpPersister: WithdrawOtpPersister,
     @Qualifier("onChainGateway") private val bcGatewayProxy: GatewayPersister,
     @Value("\${app.system.uuid}") private val systemUuid: String,
-    @Value("\${app.withdraw.limit.enabled}") private val withdrawLimitEnabled: Boolean,
     @Value("\${app.withdraw.bank-account-validation}") private val bankAccountValidation: Boolean,
+    private val actionLimitService: ActionLimitService,
 ) {
     private val logger = LoggerFactory.getLogger(WithdrawService::class.java)
 
@@ -64,17 +63,8 @@ class WithdrawService(
         val owner = walletOwnerManager.findWalletOwner(withdrawCommand.uuid)
             ?: throw OpexError.WalletOwnerNotFound.exception()
 
-        if (withdrawLimitEnabled && !owner.isLegal) {
-            val userRole =
-                UserRole.getHighestRoleKeycloakName(JwtUtils.extractRoles(token)) ?: UserRole.USER_1.keycloakName
-            val canWithdraw = accountantProxy.canRequestWithdraw(
-                withdrawCommand.uuid,
-                userRole,
-                withdrawCommand.currency,
-                withdrawCommand.amount
-            )
-            if (!canWithdraw) throw OpexError.WithdrawAmountExceeds.exception()
-        }
+        actionLimitService.validateActionLimit(ActionLimitCommand(owner.uuid, LimitAction.WITHDRAW, withdrawCommand.amount,
+            withdrawCommand.currency, getWithdrawUserLevel(token)))
 
         val sourceWallet = walletManager.findWalletByOwnerAndCurrencyAndType(owner, WalletType.MAIN, currency)
             ?: throw OpexError.WalletNotFound.exception()
@@ -85,16 +75,9 @@ class WithdrawService(
         val withdrawFee = withdrawData.fee
         val realAmount = withdrawCommand.amount - withdrawFee
 
-        when {
-            withdrawCommand.amount > sourceWallet.balance.amount + withdrawFee ->
-                throw OpexError.WithdrawAmountExceedsWalletBalance.exception()
-
-            withdrawCommand.amount < withdrawData.minimum ->
-                throw OpexError.WithdrawAmountLessThanMinimum.exception()
-
-            !owner.isLegal && withdrawCommand.amount > withdrawData.maximum ->
-                throw OpexError.WithdrawAmountGreaterThanMaximum.exception()
-        }
+        if (withdrawCommand.amount > sourceWallet.balance.amount + withdrawFee)
+            throw OpexError.WithdrawAmountExceedsWalletBalance.exception()
+        validateWithdrawalAmount(withdrawCommand.amount, withdrawData)
 
         val methods = profileProxy.withdrawMethods(token)
         if (methods.isEmpty()) throw OpexError.OTPRequired.exception("Configure withdrawal OTP methods first")
@@ -125,7 +108,7 @@ class WithdrawService(
     }
 
     @Transactional
-    suspend fun impersonateWithdraw(command: ImpersonateWithdrawCommand): WithdrawActionResult {
+    suspend fun impersonateWithdraw(command: ImpersonateWithdrawCommand, userLevel: String? = null): WithdrawActionResult {
         if (command.amount <= BigDecimal.ZERO)
             throw OpexError.InvalidAmount.exception("Amount must be greater than zero")
         if (command.fee < BigDecimal.ZERO || command.fee >= command.amount)
@@ -176,7 +159,7 @@ class WithdrawService(
                 gatewayUuid = withdrawCommand.gatewayUuid
             )
         )
-        createWithdraw(null, withdraw.withdrawUuid!!)
+        createWithdraw(withdraw.withdrawUuid!!, userLevel)
         logger.info(
             "Withdraw {} created by admin {} on behalf of user {}",
             withdraw.withdrawUuid, command.applicator, owner.uuid
@@ -230,7 +213,7 @@ class WithdrawService(
         withdrawOtpPersister.save(WithdrawOtp(withdrawId, trace, otpType))
         if (remaining.isNotEmpty()) return WithdrawActionResult.pending(withdrawId, remaining)
 
-        createWithdraw(token, withdrawId)
+        createWithdraw(withdrawId, getWithdrawUserLevel(token))
         return WithdrawActionResult(withdrawId, WithdrawStatus.CREATED, WithdrawNextAction.WAITING_FOR_ADMIN)
     }
 
@@ -259,15 +242,27 @@ class WithdrawService(
         return OTPReceiver(address?.takeIf { it.isNotBlank() } ?: throw OpexError.InvalidOTPType.exception(), type)
     }
 
-    /** @param token token of the withdraw owner, needed for the limit check; null only for an impersonated withdraw */
-    private suspend fun createWithdraw(token: String?, withdrawUuid: String) {
+    private suspend fun createWithdraw(withdrawUuid: String, userLevel: String?) {
         val withdraw =
             withdrawPersister.findByWithdrawUuid(withdrawUuid) ?: throw OpexError.WithdrawNotFound.exception()
         val currency = currencyService.fetchCurrency(FetchCurrency(symbol = withdraw.currency))
             ?: throw OpexError.CurrencyNotFound.exception()
         val owner =
             walletOwnerManager.findWalletOwner(withdraw.ownerUuid) ?: throw OpexError.WalletOwnerNotFound.exception()
-        if (!withdraw.impersonated) validateUserWithdrawLimit(token!!, owner, withdraw.currency, withdraw.amount)
+        val gross = withdraw.amount + withdraw.appliedFee
+        val request = if (withdraw.impersonated)
+            ActionLimitCommand(requireNotNull(withdraw.applicator), LimitAction.ADMIN_IMPERSONATED_WITHDRAW,
+                gross, withdraw.currency, userLevel)
+        else ActionLimitCommand(owner.uuid, LimitAction.WITHDRAW, gross, withdraw.currency, userLevel)
+        actionLimitService.consumeActionLimit(request, withdrawUuid)
+        if (!withdraw.impersonated) {
+            val gateway = fetchWithdrawData(WithdrawCommand(owner.uuid, withdraw.currency, gross,
+                withdraw.destSymbol, withdraw.destAddress.orEmpty(), withdraw.destNetwork, withdraw.destNote,
+                withdraw.gatewayUuid, withdraw.withdrawType, withdraw.transferMethod))
+                ?: throw OpexError.GatewayNotFount.exception()
+            if (!gateway.isEnabled) throw OpexError.WithdrawNotAllowed.exception()
+            validateWithdrawalAmount(gross, gateway)
+        }
         val sourceWallet = walletManager.findWalletByOwnerAndCurrencyAndType(owner, WalletType.MAIN, currency)
             ?: throw OpexError.WalletNotFound.exception()
         val receiverWallet = walletManager.findWalletByOwnerAndCurrencyAndType(
@@ -279,7 +274,7 @@ class WithdrawService(
             TransferCommand(
                 sourceWallet,
                 receiverWallet,
-                Amount(currency, withdraw.amount + withdraw.appliedFee),
+                Amount(currency, gross),
                 null,
                 withdrawBusinessReference(withdraw.withdrawUuid!!, WithdrawStatus.CREATED),
                 if (withdraw.impersonated) TransferCategory.IMPERSONATED_WITHDRAW else TransferCategory.WITHDRAW_REQUEST,
@@ -435,7 +430,7 @@ class WithdrawService(
     @Transactional
     suspend fun acceptWithdraw(withdrawUuid: String, applicator: String): WithdrawActionResult {
         val withdraw =
-            withdrawPersister.findByWithdrawUuid(withdrawUuid) ?: throw OpexError.WithdrawNotFound.exception()
+            withdrawPersister.lockByWithdrawUuid(withdrawUuid) ?: throw OpexError.WithdrawNotFound.exception()
 
         if (!withdraw.canBeAccepted()) throw OpexError.WithdrawCannotBeAccepted.exception()
 
@@ -451,10 +446,11 @@ class WithdrawService(
 
     @Transactional
     suspend fun cancelWithdraw(uuid: String, withdrawId: String, permissions: Set<String>? = null) {
-        val withdraw = withdrawPersister.findByWithdrawUuid(withdrawId) ?: throw OpexError.WithdrawNotFound.exception()
+        val withdraw = withdrawPersister.lockByWithdrawUuid(withdrawId) ?: throw OpexError.WithdrawNotFound.exception()
         if (withdraw.ownerUuid != uuid) throw OpexError.Forbidden.exception()
         permissions?.let { ensureWithdrawPermission(withdraw.withdrawType, it) }
         if (!withdraw.canBeCanceled()) throw OpexError.WithdrawCannotBeCanceled.exception()
+        actionLimitService.releaseWithdrawalLimitUsage(withdrawId)
 
         val currency = currencyService.fetchCurrency(FetchCurrency(symbol = withdraw.currency))
             ?: throw OpexError.CurrencyNotFound.exception()
@@ -514,10 +510,11 @@ class WithdrawService(
     @Transactional
     suspend fun rejectWithdraw(rejectCommand: WithdrawRejectCommand): WithdrawActionResult {
         val withdraw =
-            withdrawPersister.findByWithdrawUuid(rejectCommand.withdrawId)
+            withdrawPersister.lockByWithdrawUuid(rejectCommand.withdrawId)
                 ?: throw OpexError.WithdrawNotFound.exception()
 
         if (!withdraw.canBeRejected()) throw OpexError.WithdrawCannotBeRejected.exception()
+        actionLimitService.releaseWithdrawalLimitUsage(rejectCommand.withdrawId)
 
         val sourceWallet = walletManager.findWalletById(withdraw.wallet) ?: throw OpexError.WalletNotFound.exception()
         val receiverWallet = walletManager.findWalletByOwnerAndCurrencyAndType(
@@ -576,7 +573,7 @@ class WithdrawService(
     @Transactional
     suspend fun doneWithdraw(doneCommand: WithdrawDoneCommand): WithdrawActionResult {
         val withdraw =
-            withdrawPersister.findByWithdrawUuid(doneCommand.withdrawId) ?: throw OpexError.WithdrawNotFound.exception()
+            withdrawPersister.lockByWithdrawUuid(doneCommand.withdrawId) ?: throw OpexError.WithdrawNotFound.exception()
         if (!withdraw.canBeDone()) throw OpexError.WithdrawCannotBeDone.exception()
 
         val system = walletOwnerManager.findWalletOwner(systemUuid) ?: throw OpexError.WalletOwnerNotFound.exception()
@@ -743,20 +740,15 @@ class WithdrawService(
         }
     }
 
-    private suspend fun validateUserWithdrawLimit(
-        token: String,
-        owner: WalletOwner,
-        currency: String,
-        amount: BigDecimal
-    ) {
-        if (!withdrawLimitEnabled) return
-        if (owner.isLegal) return
+    private fun validateWithdrawalAmount(amount: BigDecimal, gateway: GatewayData) {
+        if (amount < gateway.minimum) throw OpexError.WithdrawAmountLessThanMinimum.exception()
+        if (gateway.maximum != null && amount > gateway.maximum)
+            throw OpexError.WithdrawAmountGreaterThanMaximum.exception()
+    }
 
+    private fun getWithdrawUserLevel(token: String): String {
         val roles = JwtUtils.extractRoles(token)
-        val userRole = UserRole.getHighestRoleKeycloakName(roles) ?: UserRole.USER_1.keycloakName
-
-        val canWithdraw = accountantProxy.canRequestWithdraw(owner.uuid, userRole, currency, amount)
-        if (!canWithdraw) throw OpexError.WithdrawAmountExceeds.exception()
+        return UserRole.getHighestRoleKeycloakName(roles) ?: UserRole.USER_1.keycloakName
     }
 
     private suspend fun validateDestAddress(withdrawCommand: WithdrawCommand) {

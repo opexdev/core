@@ -1,5 +1,6 @@
 package co.nilin.opex.wallet.app.service
 
+import co.nilin.opex.wallet.core.service.ActionLimitService
 import co.nilin.opex.common.OpexError
 import co.nilin.opex.utility.error.data.OpexException
 import co.nilin.opex.wallet.app.service.otc.GraphService
@@ -33,7 +34,8 @@ class TransferServiceTest {
         GraphService(mock(RateService::class.java), mock(CurrencyServiceManager::class.java)),
         reservedTransferManager,
         mock(PrecisionService::class.java),
-        mock(SwapEventSubmitter::class.java)
+        mock(SwapEventSubmitter::class.java),
+        mock(ActionLimitService::class.java)
     )
 
     private fun givenReserve(type: ReservedTransferType): Unit = runBlocking {

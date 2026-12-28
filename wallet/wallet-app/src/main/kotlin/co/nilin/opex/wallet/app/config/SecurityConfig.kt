@@ -39,6 +39,8 @@ class SecurityConfig {
         http.csrf().disable()
             .authorizeExchange()
             .pathMatchers("/v1/deposit/webhook").permitAll()
+            .pathMatchers(HttpMethod.POST, "/internal/action-limits/*/usage").permitAll() // block in nginx
+            .pathMatchers(HttpMethod.POST, "/internal/action-limits/*/usage/reset/*").permitAll() // block in nginx
             .pathMatchers("/balanceOf/**").authenticated()
             .pathMatchers("/owner/**").authenticated()
             .pathMatchers("/currency/localization/**").hasAuthority(perm(Admin.CURRENCY_WRITE))
@@ -106,6 +108,8 @@ class SecurityConfig {
             .authorizeExchange()
 //                .pathMatchers("/transaction/**").hasAuthority("SCOPE_trust")
             .pathMatchers("/v1/deposit/webhook").permitAll()
+            .pathMatchers(HttpMethod.POST, "/internal/action-limits/*/usage").permitAll() // block in nginx
+            .pathMatchers(HttpMethod.POST, "/internal/action-limits/*/usage/reset/*").permitAll() // block in nginx
             .pathMatchers("/admin/**").hasRoleAndLevel("Admin")
             .pathMatchers(HttpMethod.PUT, "/otc/**").hasRoleAndLevel("Admin")
             .pathMatchers(HttpMethod.POST, "/otc/**").hasRoleAndLevel("Admin")

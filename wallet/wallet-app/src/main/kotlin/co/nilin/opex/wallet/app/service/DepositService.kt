@@ -9,6 +9,7 @@ import co.nilin.opex.wallet.app.dto.PaymentDepositResponse
 import co.nilin.opex.wallet.core.inout.*
 import co.nilin.opex.wallet.core.model.*
 import co.nilin.opex.wallet.core.spi.*
+import co.nilin.opex.wallet.core.service.ActionLimitService
 import co.nilin.opex.wallet.ports.kafka.listener.model.PersonType
 import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.annotation.Value
@@ -33,7 +34,8 @@ class DepositService(
     private val profileProxy: ProfileProxy,
     private val userAccessProxy: UserAccessProxy,
     @Value("\${app.deposit.snapshot.enabled:true}")
-    private val depositSnapshotEnabled: Boolean
+    private val depositSnapshotEnabled: Boolean,
+    private val actionLimitService: ActionLimitService
 ) {
 
     private val logger = LoggerFactory.getLogger(DepositService::class.java)
@@ -74,6 +76,7 @@ class DepositService(
         senderUuid: String,
         amount: BigDecimal,
         request: ManualTransferRequest,
+        userLevel: String? = null,
     ): TransferResult? {
 
         logger.info(
@@ -112,7 +115,8 @@ class DepositService(
             depositType = DepositType.OFF_CHAIN,
             gatewayUuid = request.gatewayUuid,
             transferMethod = TransferMethod.MANUALLY,
-            applicator = senderUuid
+            applicator = senderUuid,
+            userLevel = userLevel
         )
     }
     // -------------------------------------------------------------------------
@@ -196,6 +200,7 @@ class DepositService(
         transferMethod: TransferMethod?,
         applicator: String?,
         sourceAddress: String? = null,
+        userLevel: String? = null,
     ): TransferResult? {
 
         logger.info(
@@ -231,15 +236,21 @@ class DepositService(
             throw OpexError.GatewayNotFount.exception()
         }
 
-        val isValid = isValidDeposit(depositCommand, gatewayData) && hasDepositPermission(depositCommand)
-        if (!isValid) {
-            logger.info(
-                "An invalid deposit command : $symbol-$chain-$receiverUuid-$amount"
-            )
-            depositCommand.status = DepositStatus.INVALID
+        depositCommand.status = when {
+            !hasDepositPermission(depositCommand) -> DepositStatus.INVALID
+            transferMethod == TransferMethod.MANUALLY && senderUuid != null -> {
+                actionLimitService.consumeActionLimit(ActionLimitCommand(senderUuid, LimitAction.ADMIN_MANUAL_DEPOSIT,
+                    amount, depositCommand.currency, userLevel), depositCommand.depositUuid)
+                DepositStatus.DONE
+            }
+            !isValidDeposit(depositCommand, gatewayData) -> DepositStatus.INVALID
+            transferMethod == TransferMethod.VOUCHER || transferMethod == TransferMethod.REWARD -> DepositStatus.DONE
+            else -> actionLimitService.validateIncomingDeposit(ActionLimitCommand(receiverUuid, LimitAction.DEPOSIT, amount,
+                depositCommand.currency), transferRef ?: depositCommand.depositUuid)
         }
 
-        if (!isValid) {
+        if (depositCommand.status != DepositStatus.DONE) {
+            logger.info("An invalid deposit command : $symbol-$chain-$receiverUuid-$amount")
             val invalidDeposit = traceDepositService.saveDepositInNewTransaction(depositCommand)
             publishDepositEvent(invalidDeposit, lifecycleTransitionDate = LocalDateTime.now())
             return null
@@ -292,9 +303,9 @@ class DepositService(
     // -------------------------------------------------------------------------
 
     fun isValidDeposit(deposit: Deposit, gatewayData: GatewayData): Boolean {
-        return deposit.transferMethod == TransferMethod.MANUALLY || (gatewayData.isEnabled &&
-                deposit.amount >= gatewayData.minimum &&
-                deposit.amount <= gatewayData.maximum)
+        val maximum = gatewayData.maximum
+        return gatewayData.isEnabled && deposit.amount >= gatewayData.minimum &&
+            (maximum == null || deposit.amount <= maximum)
     }
 
     suspend fun hasDepositPermission(deposit: Deposit): Boolean {
@@ -476,6 +487,15 @@ class DepositService(
             return PaymentDepositResponse(false)
         }
 
+
+        if (request.transferMethod !in setOf(TransferMethod.REWARD, TransferMethod.VOUCHER)) {
+            deposit.status = actionLimitService.validateIncomingDeposit(ActionLimitCommand(receiverOwner.uuid, LimitAction.DEPOSIT,
+                request.amount, request.currency), request.reference)
+        }
+        if (deposit.status != DepositStatus.DONE) {
+            depositPersister.persist(deposit)
+            return PaymentDepositResponse(false)
+        }
 
         val transferResultDetailed = transferManager.transfer(
             TransferCommand(

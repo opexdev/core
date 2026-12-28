@@ -60,6 +60,8 @@ class AdminUserAccessService(
             revokedPermissions = revoked
         )
     }
+    suspend fun getRoles(uuid: String): List<String> = keycloakProxy.getEffectiveRoleNames(uuid)
+
     suspend fun getPermissions(uuid: String): List<String> {
         val overrides = keycloakProxy.getAttributeValuesOrNull(uuid, listOf(EXTRA_ATTRIBUTE, REVOKED_ATTRIBUTE))
             ?: throw OpexError.UserNotFound.exception()

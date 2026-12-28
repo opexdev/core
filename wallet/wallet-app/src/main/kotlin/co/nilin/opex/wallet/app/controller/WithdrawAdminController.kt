@@ -5,6 +5,7 @@ import co.nilin.opex.wallet.app.dto.AdminSearchWithdrawRequest
 import co.nilin.opex.wallet.app.dto.ImpersonateWithdrawRequest
 import co.nilin.opex.wallet.app.dto.ManualTransferRequest
 import co.nilin.opex.wallet.app.service.ManualWithdrawService
+import co.nilin.opex.wallet.app.utils.getActionLimitUserLevel
 import co.nilin.opex.wallet.core.inout.*
 import co.nilin.opex.wallet.core.service.WithdrawService
 import io.swagger.annotations.ApiResponse
@@ -105,7 +106,8 @@ class WithdrawAdminController(
                     gatewayUuid,
                     securityContext.authentication.name
                 )
-            }
+            },
+            securityContext.getActionLimitUserLevel()
         )
     }
 
@@ -173,7 +175,7 @@ class WithdrawAdminController(
             symbol,
             securityContext.authentication.name,
             sourceUuid,
-            amount, request
+            amount, request, securityContext.getActionLimitUserLevel()
         )
     }
 }

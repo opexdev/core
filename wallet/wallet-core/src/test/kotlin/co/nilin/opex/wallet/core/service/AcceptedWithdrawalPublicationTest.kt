@@ -19,18 +19,18 @@ class AcceptedWithdrawalPublicationTest {
             currency = "USDT", wallet = 10L, amount = BigDecimal("100"), appliedFee = BigDecimal("1"),
             requestTransaction = "request-tx", status = WithdrawStatus.CREATED,
             withdrawType = WithdrawType.ON_CHAIN, createDate = LocalDateTime.parse("2026-11-16T10:00:00"))
-        coEvery { persister.findByWithdrawUuid("withdraw-1") } returns withdraw
+        coEvery { persister.lockByWithdrawUuid("withdraw-1") } returns withdraw
         coEvery { persister.persist(any()) } answers { firstArg() }
         val service = WithdrawService(
             withdrawPersister = persister, walletManager = mockk(relaxed = true),
             walletOwnerManager = mockk(relaxed = true), currencyService = mockk(relaxed = true),
             transferManager = transfers, meterRegistry = mockk(relaxed = true),
             gatewayService = mockk(relaxed = true), precisionService = mockk(relaxed = true),
-            accountantProxy = mockk(relaxed = true), withdrawRequestEventSubmitter = events,
+            withdrawRequestEventSubmitter = events,
             otpProxy = mockk(relaxed = true), profileProxy = mockk(relaxed = true),
             withdrawOtpPersister = mockk(relaxed = true), bcGatewayProxy = mockk(relaxed = true),
-            systemUuid = "system", withdrawLimitEnabled = false,
-            bankAccountValidation = false
+            systemUuid = "system",
+            bankAccountValidation = false, actionLimitService = mockk(relaxed = true)
         )
         assertThat(service.acceptWithdraw("withdraw-1", "admin").status).isEqualTo(WithdrawStatus.ACCEPTED)
         assertThat(withdraw.lastUpdateDate).isAfter(withdraw.createDate)

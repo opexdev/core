@@ -1,5 +1,8 @@
 package co.nilin.opex.wallet.app.utils
 
+import co.nilin.opex.wallet.core.model.UserRole
+import org.springframework.security.core.context.SecurityContext
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken
 import com.nimbusds.jose.shaded.json.JSONArray
 import org.springframework.security.authorization.AuthorizationDecision
 import org.springframework.security.config.web.server.ServerHttpSecurity
@@ -7,6 +10,11 @@ import org.springframework.security.oauth2.jwt.Jwt
 import java.time.LocalDateTime
 import java.time.ZoneId
 import java.util.Date
+
+fun SecurityContext.getActionLimitUserLevel(): String? {
+    val jwt = (authentication as? JwtAuthenticationToken)?.token ?: return null
+    return UserRole.getHighestRoleKeycloakName(jwt.getClaimAsStringList("roles").orEmpty()) ?: UserRole.USER_1.keycloakName
+}
 
 fun ServerHttpSecurity.AuthorizeExchangeSpec.Access.hasRole(
     authority: String,

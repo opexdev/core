@@ -322,10 +322,16 @@ class KeycloakProxy(
         return role.permissions()
     }
 
+    private fun getEffectiveRoles(userId: String) =
+        opexRealm.users().get(userId).roles().realmLevel().listEffective(false)
+
+    suspend fun getEffectiveRoleNames(userId: String): List<String> =
+        getEffectiveRoles(userId).map { it.name }
+
     /** Permissions of every realm role the user holds, including those reached through composites and groups. */
     suspend fun getEffectiveRolePermissions(userId: String): Set<String> {
         // the brief representation leaves out the attributes
-        return opexRealm.users().get(userId).roles().realmLevel().listEffective(false)
+        return getEffectiveRoles(userId)
             .flatMapTo(mutableSetOf()) { it.permissions() }
     }
 

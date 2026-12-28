@@ -3,7 +3,6 @@ package co.nilin.opex.api.ports.proxy.impl
 import co.nilin.opex.api.core.inout.FeeConfig
 import co.nilin.opex.api.core.inout.PairConfigResponse
 import co.nilin.opex.api.core.inout.UserFee
-import co.nilin.opex.api.core.inout.WithdrawLimitConfig
 import co.nilin.opex.api.core.inout.analytics.DailyAmount
 import co.nilin.opex.api.core.spi.AccountantProxy
 import co.nilin.opex.api.ports.proxy.config.ProxyDispatchers
@@ -57,20 +56,6 @@ class AccountantProxyImpl(@Qualifier("nlbWebClient") private val webClient: WebC
         }
     }
 
-
-    override suspend fun getWithdrawLimitConfigs(): List<WithdrawLimitConfig> {
-        logger.info("fetching withdraw limit configs")
-        return withContext(ProxyDispatchers.general) {
-            webClient.get()
-                .uri("$baseUrl/config/withdraw-limit")
-                .accept(MediaType.APPLICATION_JSON)
-                .retrieve()
-                .onStatus({ it.isError }, { it.createException() })
-                .bodyToFlux<WithdrawLimitConfig>()
-                .collectList()
-                .awaitSingle()
-        }
-    }
 
     override suspend fun getTotalWithdrawVolumeValue(uuid: String, interval: Interval?): BigDecimal {
         logger.info("fetching total withdraw volume value")

@@ -4,6 +4,7 @@ import co.nilin.opex.wallet.app.dto.AdminSearchDepositRequest
 import co.nilin.opex.wallet.app.dto.ManualTransferRequest
 import co.nilin.opex.wallet.app.dto.TerminalLocalizationResponse
 import co.nilin.opex.wallet.app.service.DepositService
+import co.nilin.opex.wallet.app.utils.getActionLimitUserLevel
 import co.nilin.opex.wallet.core.inout.*
 import co.nilin.opex.wallet.core.spi.GatewayTerminalManager
 import co.nilin.opex.wallet.core.spi.TerminalManager
@@ -49,7 +50,7 @@ class DepositAdminController(
     ): TransferResult? {
         return depositService.depositManually(
             symbol, receiverUuid,
-            securityContext.authentication.name, amount, request
+            securityContext.authentication.name, amount, request, securityContext.getActionLimitUserLevel()
         )
     }
 

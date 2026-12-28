@@ -1,5 +1,6 @@
 package co.nilin.opex.wallet.app.service
 
+import co.nilin.opex.wallet.core.service.ActionLimitService
 import co.nilin.opex.common.security.Permissions
 import co.nilin.opex.wallet.app.service.otc.GraphService
 import co.nilin.opex.wallet.core.inout.Deposit
@@ -40,7 +41,8 @@ class DepositServiceTest {
             GraphService(mock(RateService::class.java), currencyManager),
             mock(ReservedTransferManager::class.java),
             mock(PrecisionService::class.java),
-            mock(SwapEventSubmitter::class.java)
+            mock(SwapEventSubmitter::class.java),
+            mock(ActionLimitService::class.java)
         )
         val gatewayService = GatewayService(
             mock(GatewayPersister::class.java),
@@ -59,7 +61,8 @@ class DepositServiceTest {
             currencyManager,
             mock(ProfileProxy::class.java),
             userAccessProxy,
-            depositSnapshotEnabled = false
+            depositSnapshotEnabled = false,
+            actionLimitService = mock(ActionLimitService::class.java)
         )
     }
 

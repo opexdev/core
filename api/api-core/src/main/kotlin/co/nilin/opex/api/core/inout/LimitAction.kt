@@ -1,0 +1,7 @@
+package co.nilin.opex.api.core.inout
+
+enum class LimitAction {
+    DEPOSIT, WITHDRAW,
+    ADMIN_MANUAL_DEPOSIT, ADMIN_MANUAL_WITHDRAW, ADMIN_IMPERSONATED_WITHDRAW,
+    ADMIN_IMPERSONATED_SWAP
+}

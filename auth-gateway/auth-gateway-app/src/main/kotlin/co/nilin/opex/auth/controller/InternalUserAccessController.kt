@@ -12,6 +12,9 @@ import org.springframework.web.bind.annotation.RestController
 @RequestMapping("/internal/user/{uuid}")
 class InternalUserAccessController(private val accessService: AdminUserAccessService) {
 
+    @GetMapping("/roles")
+    suspend fun getRoles(@PathVariable uuid: String): List<String> = accessService.getRoles(uuid)
+
     @GetMapping("/permissions")
     suspend fun getPermissions(@PathVariable uuid: String): List<String> {
         return accessService.getPermissions(uuid)

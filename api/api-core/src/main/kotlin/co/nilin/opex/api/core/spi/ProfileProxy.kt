@@ -113,4 +113,16 @@ interface ProfileProxy {
     suspend fun cardInfoInquiry(token: String, request: CardInfoInquiryRequest): IbanInfoInquiryResponse
 
     suspend fun ibanInfoInquiry(token: String, request: IbanInfoInquiryRequest): IbanInfoInquiryResponse
+
+    suspend fun getMyActionLimitUsage(token: String): List<ActionLimitUsageResponse>
+    suspend fun getLimitActions(token: String): List<LimitAction>
+    suspend fun getUserActionLimits(token: String, userId: String): List<ActionLimitResponse>
+    suspend fun getUserActionLimitUsage(token: String, userId: String): List<ActionLimitUsageResponse>
+    suspend fun getUserActionLimitHistory(token: String, userId: String, offset: Int, size: Int): List<ActionLimitResponse>
+    suspend fun createActionLimit(token: String, userId: String, request: ActionLimitRequest): ActionLimitResponse
+    suspend fun updateActionLimit(token: String, userId: String, id: Long, request: ActionLimitRequest): ActionLimitResponse
+    suspend fun updateActionLimitStatus(token: String, id: Long, request: UpdateActionLimitStatusRequest): ActionLimitResponse
+    suspend fun resetActionLimitUsage(token: String, userId: String, request: ResetActionLimitUsageRequest)
+    suspend fun getWithdrawLimitConfigs(token: String?): List<WithdrawLimitConfig>
+    suspend fun getDepositLimitConfigs(token: String?): List<DepositLimitConfig>
 }

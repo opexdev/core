@@ -32,6 +32,9 @@ class SecurityConfig {
         return http.csrf { it.disable() }
             .authorizeExchange() {
                 it.pathMatchers("/internal/otp-settings/**").permitAll()
+                    .pathMatchers(HttpMethod.GET, "/internal/action-limits/*/*").permitAll() // block in nginx
+                    .pathMatchers(HttpMethod.GET, "/admin/action-limits/**").hasAuthority(perm(Admin.USER_ACCESS_READ))
+                    .pathMatchers("/admin/action-limits/**").hasAuthority(perm(Admin.USER_ACCESS_WRITE))
                     .pathMatchers("/admin/profile/users/resolve").permitAll() // block in nginx
                     .pathMatchers(HttpMethod.GET,"/bank-account/owner").permitAll()// block in nginx
                     .pathMatchers(HttpMethod.POST, "/admin/profile/approval-requests").hasAuthority(perm(Admin.KYC_READ))

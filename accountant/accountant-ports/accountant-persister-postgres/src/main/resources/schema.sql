@@ -204,6 +204,8 @@ CREATE TABLE IF NOT EXISTS currency_rate
     DROP TABLE IF EXISTS user_level_mapper;
     DROP TABLE IF EXISTS user_level;
 
+DROP TABLE IF EXISTS withdraw_limit_config;
+
 CREATE TABLE IF NOT EXISTS user_withdraw_volume
 (
     id         SERIAL PRIMARY KEY,
@@ -212,13 +214,6 @@ CREATE TABLE IF NOT EXISTS user_withdraw_volume
     total_amount decimal     not null,
     quote_currency       VARCHAR(50) NOT NULL,
     unique (user_id, date,quote_currency)
-);
-
-CREATE TABLE IF NOT EXISTS withdraw_limit_config
-(
-    name VARCHAR(50) PRIMARY KEY,
-    user_level    VARCHAR(20) NOT NULL UNIQUE,
-    daily_max_amount decimal     not null
 );
 
 CREATE TABLE IF NOT EXISTS user_deposit_volume

@@ -95,7 +95,6 @@ KAFKA_CLUSTER_ID=x
 JIBIT_API_KEY=x
 JIBIT_SECRET_KEY=x
 JIBIT_URL=x
-WITHDRAW_LIMIT_ENABLED=true
 MIGRATE_KEYCLOAK_OTP=false
 WITHDRAW_OTP_DEFAULT_METHODS=SMS,EMAIL
 WITHDRAW_OTP_MIN_METHODS=1
@@ -166,7 +165,6 @@ SWAGGER_AUTH_AUTHORITY="ROLE_admin"
 | `JIBIT_API_KEY`                             | API key used to authenticate with the Jibit service.                                                                              |
 | `JIBIT_SECRET_KEY`                          | Secret key used together with the Jibit API key for Jibit authentication.                                                         |
 | `JIBIT_URL`                                 | Base URL of the Jibit API.                                                                                                        |
-| `WITHDRAW_LIMIT_ENABLED`                    | Enables or disables withdrawal limits.                                                                                            |
 | `MIGRATE_KEYCLOAK_OTP` | Import login settings into Profile and remove the legacy Keycloak `otpConfig` attribute on Auth Gateway startup. |
 | `WITHDRAW_BANK_ACCOUNT_VALIDATION`          | Enables or disables bank account validation during withdrawals.                                                                   |
 | `TRADE_VOLUME_CALCULATION_CURRENCY`         | Currency used to calculate trading volume.                                                                                        |

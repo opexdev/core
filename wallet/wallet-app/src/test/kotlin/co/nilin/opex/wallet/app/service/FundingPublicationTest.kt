@@ -1,5 +1,6 @@
 package co.nilin.opex.wallet.app.service
 
+import co.nilin.opex.wallet.core.service.ActionLimitService
 import co.nilin.opex.common.security.Permissions
 import co.nilin.opex.wallet.app.dto.*
 import co.nilin.opex.wallet.core.inout.*
@@ -40,7 +41,10 @@ class FundingPublicationTest {
         val admin = customer.copy(id = 3, uuid = "admin")
         val depositKafka = mockk<KafkaTemplate<String, DepositEvent>>()
         val withdrawKafka = mockk<KafkaTemplate<String?, WithdrawRequestEvent>>()
-        val transferService = TransferService(transfers, currencies, wallets, owners, mockk(), mockk(), mockk(), mockk())
+        val actionLimitService = mockk<ActionLimitService>(relaxed = true) {
+            coEvery { validateIncomingDeposit(any(), any()) } returns DepositStatus.DONE
+        }
+        val transferService = TransferService(transfers, currencies, wallets, owners, mockk(), mockk(), mockk(), mockk(), actionLimitService)
         val withdrawService: WithdrawService
         val depositService: DepositService
 
@@ -73,11 +77,11 @@ class FundingPublicationTest {
                 SettableListenableFuture<SendResult<String?, WithdrawRequestEvent>>().apply { set(mockk()) }
             }
             withdrawService = WithdrawService(withdrawals, wallets, owners, currencies, transfers, mockk(relaxed = true),
-                mockk(), mockk(), mockk(), WithdrawRequestSubmitter(withdrawKafka), null, mockk(), mockk(), mockk(),
-                mockk(), "system", false, false)
+                mockk(), mockk(), WithdrawRequestSubmitter(withdrawKafka), null, mockk(), mockk(), mockk(),
+                mockk(), "system", false, actionLimitService)
             depositService = DepositService(owners, wallets, deposits, transferService, TraceDepositService(deposits),
                 gateway, DepositSubmitter(depositKafka), transfers, currencies, mockk(),
-                mockk { coEvery { getPermissions(any()) } returns Permissions.User.all }, true)
+                mockk { coEvery { getPermissions(any()) } returns Permissions.User.all }, true, actionLimitService)
         }
     }
 
@@ -136,9 +140,17 @@ class FundingPublicationTest {
         val f = Fixture()
         coEvery { f.gateway.fetchCurrencyGateway("gateway", "USDT") } returns OffChainGatewayCommand(
             TransferMethod.MANUALLY, currencySymbol = "USDT", gatewayUuid = "gateway", withdrawMax = BigDecimal("1000"))
-        ManualWithdrawService(f.transferService, f.withdrawals, f.gateway, f.withdrawService, f.transactions)
+        ManualWithdrawService(f.transferService, f.withdrawals, f.gateway, f.withdrawService, f.transactions, f.actionLimitService)
             .withdrawManually("USDT", "admin", "customer", BigDecimal.TEN,
                 ManualTransferRequest("manual-withdraw", "Correction", "receipt", "gateway"))
+        coVerify(exactly = 1) {
+            f.actionLimitService.consumeActionLimit(match {
+                it.actorUuid == "admin" && it.action == LimitAction.ADMIN_MANUAL_WITHDRAW
+            }, any())
+        }
+        coVerify(exactly = 0) {
+            f.actionLimitService.consumeActionLimit(match { it.action == LimitAction.WITHDRAW }, any())
+        }
         val event = f.withdrawEvents.single()
         assertThat(event.status).isEqualTo(WithdrawStatus.DONE)
         assertThat(event.withdrawId).isEqualTo(42)
@@ -159,7 +171,7 @@ class FundingPublicationTest {
         val f = Fixture()
         coEvery { f.gateway.fetchCurrencyGateway("gateway", "USDT") } returns OffChainGatewayCommand(
             TransferMethod.MANUALLY, currencySymbol = "USDT", gatewayUuid = "gateway", withdrawMax = BigDecimal("1000"))
-        val service = ManualWithdrawService(f.transferService, f.withdrawals, f.gateway, f.withdrawService, f.transactions)
+        val service = ManualWithdrawService(f.transferService, f.withdrawals, f.gateway, f.withdrawService, f.transactions, f.actionLimitService)
         val request = ManualTransferRequest("manual-withdraw", "Correction", "receipt", "gateway")
         val first = service.withdrawManually("USDT", "admin", "customer", BigDecimal.TEN, request)
         val firstId = f.commands.single().operationId
@@ -177,7 +189,7 @@ class FundingPublicationTest {
     @Test
     fun `normal completed withdrawal retains hold payout and fee assessment references`() = runBlocking<Unit> {
         val f = Fixture()
-        coEvery { f.withdrawals.findByWithdrawUuid("withdraw-1") } returns Withdraw(withdrawId = 42,
+        coEvery { f.withdrawals.lockByWithdrawUuid("withdraw-1") } returns Withdraw(withdrawId = 42,
             withdrawUuid = "withdraw-1", ownerUuid = "customer", currency = "USDT", wallet = 11,
             amount = BigDecimal("100"), appliedFee = BigDecimal.ONE, requestTransaction = "hold-tx",
             status = WithdrawStatus.ACCEPTED, withdrawType = WithdrawType.OFF_CHAIN,
@@ -199,7 +211,7 @@ class FundingPublicationTest {
     @Test
     fun `a customer request paid by hand is not published as a manual withdrawal`() = runBlocking<Unit> {
         val f = Fixture()
-        coEvery { f.withdrawals.findByWithdrawUuid("withdraw-1") } returns Withdraw(withdrawId = 42,
+        coEvery { f.withdrawals.lockByWithdrawUuid("withdraw-1") } returns Withdraw(withdrawId = 42,
             withdrawUuid = "withdraw-1", ownerUuid = "customer", currency = "USDT", wallet = 11,
             amount = BigDecimal("100"), appliedFee = BigDecimal.ZERO, requestTransaction = "hold-tx",
             status = WithdrawStatus.ACCEPTED, withdrawType = WithdrawType.OFF_CHAIN,
