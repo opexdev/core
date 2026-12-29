@@ -16,8 +16,11 @@ class RedisCacheHelper(private val redisTemplate: RedisTemplate<String, Any>) {
     fun put(key: String, value: Any?, expireAt: DynamicInterval? = null) {
         value ?: return
         try {
-            valueOps.set(key, value)
-            expireAt?.let { redisTemplate.expireAt(key, it.dateInFuture()) }
+            if (expireAt == null) {
+                valueOps.set(key, value)
+            } else {
+                valueOps.set(key, value, expireAt.toDuration())
+            }
         } catch (e: Exception) {
             logger.warn("Unable to put cache with key '$key'")
         }
@@ -69,10 +72,7 @@ class RedisCacheHelper(private val redisTemplate: RedisTemplate<String, Any>) {
             cacheValue
         else {
             val value = action()
-            if (value != null) {
-                put(key, value)
-                expireAt?.let { setExpiration(key, it) }
-            }
+            put(key, value, expireAt)
             return value
         }
     }

@@ -335,70 +335,78 @@ interface TradeRepository : ReactiveCrudRepository<TradeModel, Long> {
     WITH p AS (
         SELECT
             :interval::INTERVAL AS step,
-            GREATEST(CAST(:limit AS int), 1) AS lim,
+            LEAST(GREATEST(CAST(:limit AS int), 1), 1000) AS lim,
             CAST(:startTime AS TIMESTAMP) AS req_start,
             CAST(:endTime AS TIMESTAMP) AS req_end,
-            CAST(:now AS TIMESTAMP) AS now_ts,
-            (SELECT MAX(create_date) FROM trades WHERE symbol = :symbol) AS latest_trade_date
+            CAST(:now AS TIMESTAMP) AS now_ts
+    ),
+    requested_range AS (
+        SELECT p.*,
+               GREATEST(p.req_start, history.first_trade) AS range_start,
+               LEAST(COALESCE(p.req_end, history.last_trade), p.now_ts) AS range_end,
+               CASE
+                   WHEN EXTRACT(YEAR FROM p.step) = 1 THEN 'year'
+                   WHEN EXTRACT(MONTH FROM p.step) = 3 THEN 'quarter'
+                   WHEN EXTRACT(MONTH FROM p.step) = 1 THEN 'month'
+               END AS calendar_unit
+        FROM p
+        CROSS JOIN LATERAL (
+            SELECT MIN(t.trade_date) AS first_trade, MAX(t.trade_date) AS last_trade
+            FROM trades t
+            WHERE t.symbol = :symbol AND t.trade_date <= p.now_ts
+        ) history
+        WHERE history.first_trade IS NOT NULL
+          AND (p.req_start IS NULL OR p.req_start <= LEAST(p.req_end, p.now_ts))
     ),
     bounds AS (
-        SELECT
-            COALESCE(
-                p.req_start,
-                COALESCE(p.req_end, p.latest_trade_date, p.now_ts) - (p.lim - 1) * p.step
-            ) AS start_time,
-            COALESCE(
-                p.req_end,
-                CASE WHEN p.req_start IS NOT NULL THEN p.req_start + (p.lim - 1) * p.step
-                     ELSE COALESCE(p.latest_trade_date, p.now_ts)
-                END
-            ) AS end_time,
-            p.step
-        FROM p
+        SELECT r.*,
+               CASE WHEN calendar_unit IS NOT NULL THEN date_trunc(calendar_unit, range_start)
+                    ELSE date_bin(step, range_start, TIMESTAMP '1970-01-05') END AS first_bucket,
+               CASE WHEN calendar_unit IS NOT NULL THEN date_trunc(calendar_unit, range_end)
+                    ELSE date_bin(step, range_end, TIMESTAMP '1970-01-05') END AS last_bucket
+        FROM requested_range r
     ),
-    limited_intervals AS (
-        SELECT ig.start_time, ig.end_time
-        FROM bounds b, interval_generator(b.start_time, b.end_time, b.step) ig
-        ORDER BY ig.start_time DESC
-        LIMIT GREATEST(CAST(:limit AS int), 1)
-    ),
-    bucketed_trades AS (
-        SELECT
-            i.start_time,
-            i.end_time,
-            t.id,
-            t.matched_price,
-            t.matched_quantity,
-            first_value(t.matched_price) OVER w AS open_price,
-            last_value(t.matched_price) OVER w AS close_price
-        FROM limited_intervals i
-        JOIN trades t
-            ON t.create_date >= i.start_time
-           AND t.create_date < i.end_time
-           AND t.symbol = :symbol
-        WINDOW w AS (PARTITION BY i.start_time ORDER BY t.create_date
-                     ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING)
-    ),
-    ohlcv AS (
-        SELECT
-            start_time,
-            end_time,
-            MAX(open_price)     AS open,
-            MAX(close_price)    AS close,
-            MAX(matched_price)  AS high,
-            MIN(matched_price)  AS low,
-            SUM(matched_quantity) AS volume,
-            COUNT(id)           AS trades
-        FROM bucketed_trades
-        GROUP BY start_time, end_time
+    limited_intervals AS MATERIALIZED (
+        SELECT bucket AS open_time, bucket + b.step AS close_time, b.now_ts
+        FROM bounds b
+        CROSS JOIN LATERAL generate_series(
+            CASE WHEN b.req_start IS NOT NULL AND b.req_end IS NULL THEN b.first_bucket
+                 ELSE GREATEST(b.first_bucket, b.last_bucket - (b.lim - 1) * b.step) END,
+            CASE WHEN b.req_start IS NOT NULL AND b.req_end IS NULL
+                 THEN LEAST(b.last_bucket, b.first_bucket + (b.lim - 1) * b.step)
+                 ELSE b.last_bucket END,
+            b.step
+        ) AS bucket
     )
     SELECT
-        i.start_time AS open_time,
-        i.end_time   AS close_time,
-        o.open, o.close, o.high, o.low, o.volume,
-        COALESCE(o.trades, 0) AS trades
+        i.open_time, i.close_time,
+        opening.matched_price AS open, closing.matched_price AS close,
+        totals.high, totals.low, totals.volume, totals.trades, totals.quote_asset_volume
     FROM limited_intervals i
-    LEFT JOIN ohlcv o ON o.start_time = i.start_time
+    CROSS JOIN LATERAL (
+        SELECT MAX(t.matched_price) AS high, MIN(t.matched_price) AS low,
+               SUM(t.matched_quantity) AS volume, COUNT(*) AS trades,
+               SUM(t.matched_price * t.matched_quantity) AS quote_asset_volume
+        FROM trades t
+        WHERE t.symbol = :symbol AND t.trade_date >= i.open_time
+          AND t.trade_date < i.close_time AND t.trade_date <= i.now_ts
+    ) totals
+    LEFT JOIN LATERAL (
+        SELECT t.matched_price
+        FROM trades t
+        WHERE t.symbol = :symbol AND t.trade_date >= i.open_time
+          AND t.trade_date < i.close_time AND t.trade_date <= i.now_ts
+        ORDER BY t.trade_date, t.trade_id
+        LIMIT 1
+    ) opening ON TRUE
+    LEFT JOIN LATERAL (
+        SELECT t.matched_price
+        FROM trades t
+        WHERE t.symbol = :symbol AND t.trade_date >= i.open_time
+          AND t.trade_date < i.close_time AND t.trade_date <= i.now_ts
+        ORDER BY t.trade_date DESC, t.trade_id DESC
+        LIMIT 1
+    ) closing ON TRUE
     ORDER BY open_time ASC
 """
     )

@@ -2,6 +2,7 @@ package co.nilin.opex.api.ports.opex.controller
 
 import co.nilin.opex.api.core.inout.*
 import co.nilin.opex.api.core.spi.*
+import co.nilin.opex.api.ports.opex.data.KlinesResponse
 import co.nilin.opex.api.ports.opex.data.MarketInfoResponse
 import co.nilin.opex.api.ports.opex.data.MarketStatResponse
 import co.nilin.opex.api.ports.opex.data.OrderBookResponse
@@ -671,10 +672,15 @@ Validation:
 Behavior:
 - `limit` defaults to `500` when omitted.
 - `startTime` and `endTime` are Unix timestamps in milliseconds.
-- Response rows are nested arrays in candlestick order.
+- Bounds select whole candles, including the candles containing the supplied timestamps.
+- Results are sorted by opening time. A start-only request returns the earliest candles in its range.
+- Without an end time, results extend through the latest stored trade, subject to the limit.
+- Empty periods after the first trade have zero prices and volume. No candles precede the first trade's candle.
+- To page backward, send `bars[0].time - 1` as `endTime`. Stop when `meta.noData` is true.
 
 Response body:
-- Nested array of kline rows.
+- `bars` contains candles with opening time in Unix milliseconds and numeric OHLC and base-asset volume.
+- `meta.noData` is true when `bars` is empty.
         """,
         responses = [
             ApiResponse(
@@ -683,7 +689,7 @@ Response body:
                 content = [
                     Content(
                         mediaType = "application/json",
-                        array = ArraySchema(schema = Schema(type = "array"))
+                        schema = Schema(implementation = KlinesResponse::class)
                     )
                 ]
             )
@@ -694,7 +700,7 @@ Response body:
             name = "symbol",
             description = "Market symbol.",
             required = true,
-            example = "BTCUSDT"
+            example = "ETH_USDT"
         )
         @RequestParam(name = "symbol")
         symbol: String,
@@ -742,34 +748,25 @@ Response body:
         )
         @RequestParam(name = "limit", required = false)
         limit: Int?
-    ): List<List<Any>> {
+    ): KlinesResponse {
         val validLimit = limit ?: 500
         if (validLimit !in 1..1000)
             throw OpexError.InvalidLimitForRecentTrades.exception()
 
         val i = Interval.findByLabel(interval) ?: throw OpexError.InvalidInterval.exception()
 
-        val list = ArrayList<ArrayList<Any>>()
-        marketDataProxy.getCandleInfo(symbol, "${i.duration} ${i.unit}", startTime, endTime, validLimit)
-            .forEach {
-                list.add(
-                    arrayListOf(
-                        it.openTime.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli(),
-                        it.open.toString(),
-                        it.high.toString(),
-                        it.low.toString(),
-                        it.close.toString(),
-                        it.volume.toString(),
-                        it.closeTime.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli(),
-                        it.quoteAssetVolume.toString(),
-                        it.trades,
-                        it.takerBuyBaseAssetVolume.toString(),
-                        it.takerBuyQuoteAssetVolume.toString(),
-                        "0.0"
-                    )
+        val bars = marketDataProxy.getCandleInfo(symbol, i.candleStep, startTime, endTime, validLimit)
+            .map { candle ->
+                KlinesResponse.Bar(
+                    time = candle.openTime.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli(),
+                    open = candle.open,
+                    high = candle.high,
+                    low = candle.low,
+                    close = candle.close,
+                    volume = candle.volume
                 )
             }
-        return list
+        return KlinesResponse(bars, KlinesResponse.Meta(noData = bars.isEmpty()))
     }
 
     @GetMapping("/basic-data")

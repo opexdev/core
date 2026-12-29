@@ -249,8 +249,8 @@ class MarketQueryHandlerImpl(
         endTime: Long?,
         limit: Int,
     ): List<CandleData> {
-        val cacheKey = "candleInfo:${symbol.lowercase()}:$interval:${startTime ?: "-"}:${endTime ?: "-"}:$limit"
-        return redisCacheHelper.getOrElse(cacheKey, 5.minutes()) {
+        val cacheKey = "candleInfo:v2:$symbol:$interval:${startTime ?: "-"}:${endTime ?: "-"}:$limit"
+        return redisCacheHelper.getOrElse(cacheKey, 2.minutes()) {
             tradeRepository.candleData(
                 symbol,
                 interval,
@@ -270,7 +270,7 @@ class MarketQueryHandlerImpl(
                         it.high ?: BigDecimal.ZERO,
                         it.low ?: BigDecimal.ZERO,
                         it.volume ?: BigDecimal.ZERO,
-                        BigDecimal.ZERO,
+                        it.quoteAssetVolume ?: BigDecimal.ZERO,
                         it.trades,
                         BigDecimal.ZERO,
                         BigDecimal.ZERO

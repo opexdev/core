@@ -237,7 +237,7 @@ class MarketController(
         val i = Interval.findByLabel(interval) ?: throw OpexError.InvalidInterval.exception()
 
         val list = ArrayList<ArrayList<Any>>()
-        marketDataProxy.getCandleInfo(localSymbol, "${i.duration} ${i.unit}", startTime, endTime, validLimit)
+        marketDataProxy.getCandleInfo(localSymbol, i.candleStep, startTime, endTime, validLimit)
             .forEach {
                 list.add(
                     arrayListOf(
