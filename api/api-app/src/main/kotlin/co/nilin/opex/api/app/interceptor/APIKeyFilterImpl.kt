@@ -37,23 +37,23 @@ class APIKeyFilterImpl(
             return mono {
                 val entry = apiKeyService.getApiKeyForVerification(apiKeyId)
                 if (entry == null || !entry.enabled) {
-                    logger.warn("Unknown or disabled API key: {}", apiKeyId)
+                    logger.warn("Unknown or disabled API key")
                     null
                 } else {
                     // Optional IP allowlist
                     val sourceIp = request.remoteAddress?.address?.hostAddress
                     if (!entry.allowedIps.isNullOrEmpty() && (sourceIp == null || !entry.allowedIps!!.contains(sourceIp))) {
-                        logger.warn("API key {} request from disallowed IP {}", apiKeyId, sourceIp)
+                        logger.warn("API key request from disallowed IP {}", sourceIp)
                         throw OpexError.Forbidden.exception()
                     }
                     if (!entry.allowedEndpoints.isNullOrEmpty() && ( !entry.allowedEndpoints!!.contains(path))) {
-                        logger.warn("API key {} request to unauthorized resource {}", apiKeyId, path)
+                        logger.warn("API key request to unauthorized resource")
                         throw OpexError.Forbidden.exception()
                     } else {
                         val ts = tsHeader.toLongOrNull()
                         val bodyHash = request.headers["X-API-BODY-SHA256"]?.firstOrNull()
                         if (ts == null) {
-                            logger.warn("Invalid timestamp header for bot {}", apiKeyId)
+                            logger.warn("Invalid timestamp header for API key request")
                             throw OpexError.InvalidTime.exception()
                         } else {
                             val ok = hmacVerifier.verify(
@@ -68,12 +68,12 @@ class APIKeyFilterImpl(
                                 )
                             )
                             if (!ok) {
-                                logger.warn("Invalid signature for apiKey {}", apiKeyId)
+                                logger.warn("Invalid signature for API key request")
                                 throw OpexError.InvalidSignature.exception()
                             } else {
                                 val userId = entry.keycloakUserId
                                 if (userId.isNullOrBlank()) {
-                                    logger.warn("API key {} has no mapped Keycloak userId; rejecting", apiKeyId)
+                                    logger.warn("API key has no mapped Keycloak user")
                                     throw OpexError.UnAuthorized.exception()
                                 } else {
                                     val bearer = clientTokenService.exchangeToUserToken(userId)
@@ -100,21 +100,21 @@ class APIKeyFilterImpl(
         return mono {
             val entry = apiKeyService.getApiKeyForVerification(apiKeyId)
             if (entry == null || !entry.enabled) {
-                logger.warn("Unknown or disabled API key on secret path: {}", apiKeyId)
+                logger.warn("Unknown or disabled API key on secret path")
                 null
             } else {
                 // Optional IP allowlist
                 val sourceIp = request.remoteAddress?.address?.hostAddress
                 if (!entry.allowedIps.isNullOrEmpty() && (sourceIp == null || !entry.allowedIps!!.contains(sourceIp))) {
-                    logger.warn("API key {} request from disallowed IP {} (secret path)", apiKeyId, sourceIp)
+                    logger.warn("API key request from disallowed IP {} (secret path)", sourceIp)
                     null
                 } else if (legacySecret != entry.secret) {
-                    logger.warn("Invalid X-API-SECRET for apiKey {}", apiKeyId)
+                    logger.warn("Invalid X-API-SECRET header")
                     null
                 } else {
                     val userId = entry.keycloakUserId
                     if (userId.isNullOrBlank()) {
-                        logger.warn("API key {} has no mapped Keycloak userId; rejecting (secret path)", apiKeyId)
+                        logger.warn("API key has no mapped Keycloak user (secret path)")
                         null
                     } else {
                         val bearer = clientTokenService.exchangeToUserToken(userId)

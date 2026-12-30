@@ -419,15 +419,16 @@ class UserManagementResource(private val session: KeycloakSession) : RealmResour
             //val provider = session.getProvider(CustomEmailTemplateProvider::class.java)
             sendAction(provider.setRealm(opexRealm).setUser(user))
         } catch (e: Exception) {
-            logger.error("Unable to send verification email")
-            e.printStackTrace()
+            val recipient = user.email.orEmpty()
+            val detail = if (recipient.isBlank()) e.message else e.message?.replace(recipient, "[recipient]", ignoreCase = true)
+            logger.error("Unable to send verification email ({}): {}", e.javaClass.simpleName, detail)
         }
     }
 
     private fun sendUserEvent(user: UserModel) {
         val kafkaEvent = UserCreatedEvent(user.id, user.firstName, user.lastName, user.email!!)
         kafkaTemplate.send("auth_user_created", kafkaEvent)
-        logger.info("$kafkaEvent produced in kafka topic")
+        logger.info("User creation event sent for user {}", user.id)
     }
 
     private fun is2FAEnabled(user: UserModel): Boolean {

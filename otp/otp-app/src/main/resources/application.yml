@@ -55,6 +55,7 @@ management:
 logging:
   level:
     co.nilin: INFO
+    reactor.netty.http.client: INFO
     # org.zalando.logbook: TRACE
 app:
   auth:

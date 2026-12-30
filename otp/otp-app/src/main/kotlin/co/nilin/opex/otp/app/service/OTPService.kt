@@ -82,7 +82,7 @@ class OTPService(
             expireTime,
         )
 
-        logger.debug("${newOtp.tracingCode} -> $code")
+        logger.debug("OTP generated. tracingCode={}", newOtp.tracingCode)
         return repository.save(newOtp).tracingCode
     }
 

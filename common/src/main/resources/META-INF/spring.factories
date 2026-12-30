@@ -1,0 +1,1 @@
+org.springframework.boot.env.EnvironmentPostProcessor=co.nilin.opex.common.config.SensitiveLoggingDefaults

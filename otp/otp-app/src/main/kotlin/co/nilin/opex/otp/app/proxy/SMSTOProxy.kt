@@ -9,6 +9,7 @@ import org.springframework.http.HttpHeaders
 import org.springframework.http.MediaType
 import org.springframework.stereotype.Component
 import org.springframework.web.reactive.function.client.WebClient
+import org.springframework.web.reactive.function.client.WebClientResponseException
 import org.springframework.web.reactive.function.client.bodyToMono
 
 @Component
@@ -36,7 +37,7 @@ class SMSTOProxy(
         )
 
         return try {
-            val response = webClient.post()
+            webClient.post()
                 .uri("${config.baseUrl}/sms/send")
                 .header(HttpHeaders.AUTHORIZATION, "Bearer ${config.apiKey}")
                 .contentType(MediaType.APPLICATION_JSON)
@@ -46,10 +47,13 @@ class SMSTOProxy(
                 .bodyToMono<String>()
                 .awaitSingleOrNull()
 
-            logger.debug("Message sent to receiver $receiver.\n$response")
+            logger.debug("SMS sent via {}", type)
             true
+        } catch (e: WebClientResponseException) {
+            logger.error("SMS rejected by {} with HTTP status {}", type, e.statusCode.value())
+            false
         } catch (e: Exception) {
-            logger.error("Failed to send SMS", e)
+            logger.error("Failed to send SMS via {} ({})", type, e.javaClass.simpleName)
             false
         }
     }

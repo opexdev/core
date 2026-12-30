@@ -58,7 +58,7 @@ class TempTokenService(
                 .payload
             return TokenData(true, claims["userId"] as String, OTPAction.valueOf(claims["action"] as String))
         } catch (e: JwtException) {
-            logger.error("Could not verify token", e)
+            logger.warn("Could not verify token ({})", e.javaClass.simpleName)
             return TokenData(false, "", OTPAction.REGISTER)
         }
     }
@@ -95,7 +95,7 @@ class TempTokenService(
                 claims["newPassword"] as String
             )
         } catch (e: Exception) {
-            logger.error("Could not verify change password token", e)
+            logger.warn("Could not verify change password token ({})", e.javaClass.simpleName)
             return ChangePasswordTokenData(false, "", OTPType.NONE, "")
         }
     }
