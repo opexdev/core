@@ -17,7 +17,8 @@ data class PairSettingModel(
     var updateDate: LocalDateTime? = null,
     var internalChart: Boolean,
     var globalChart: Boolean,
-    var applicator: String? = null
+    var applicator: String? = null,
+    val createDate: LocalDateTime,
 ) {
     @Transient
     var categories: List<PairCategory> = emptyList()

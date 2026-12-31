@@ -1,6 +1,7 @@
 package co.nilin.opex.api.core.inout
 
 import java.math.BigDecimal
+import java.time.LocalDateTime
 
 data class PairInfoResponse(
     val pair: String,
@@ -14,5 +15,6 @@ data class PairInfoResponse(
     val orderTypes : String,
     val internalChart: Boolean,
     val globalChart: Boolean,
-    val categories: List<PairCategory> = emptyList()
+    val categories: List<PairCategory> = emptyList(),
+    val createDate: LocalDateTime? = null,
 )

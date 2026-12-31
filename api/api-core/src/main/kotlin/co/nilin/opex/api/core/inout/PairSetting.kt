@@ -13,6 +13,7 @@ class PairSetting(
     val internalChart: Boolean,
     val globalChart: Boolean,
     val categories: List<PairCategory> = emptyList(),
-    val applicator: String? = null
+    val applicator: String? = null,
+    val createDate: LocalDateTime? = null,
 
 )

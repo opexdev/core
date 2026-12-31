@@ -1,11 +1,6 @@
 package co.nilin.opex.api.core.spi
 
-import co.nilin.opex.api.core.inout.MatchConstraint
-import co.nilin.opex.api.core.inout.MatchingOrderType
-import co.nilin.opex.api.core.inout.OrderDirection
-import co.nilin.opex.api.core.inout.OrderSubmitResult
-import co.nilin.opex.api.core.inout.PairConfigResponse
-import co.nilin.opex.api.core.inout.PairSetting
+import co.nilin.opex.api.core.inout.*
 import java.math.BigDecimal
 
 interface MatchingGatewayProxy {
@@ -31,4 +26,5 @@ interface MatchingGatewayProxy {
     ): OrderSubmitResult?
 
     suspend fun getPairSettings(): List<PairSetting>
+    suspend fun getNewestPairs(pairs: Set<String>, quote: String?, limit: Int): List<NewestPair>
 }

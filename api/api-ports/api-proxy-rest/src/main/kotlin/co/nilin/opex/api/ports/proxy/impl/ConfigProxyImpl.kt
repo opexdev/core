@@ -135,6 +135,21 @@ class ConfigProxyImpl(@Qualifier("nlbWebClient") private val webClient: WebClien
             .awaitFirstOrElse { throw OpexError.BadRequest.exception("Failed to get user favorite pair") }
     }
 
+    override suspend fun getPopularPairs(
+        pairs: Set<String>, quote: String?, limit: Int,
+    ): List<FavoritePairRank> {
+        return webClient.post()
+            .uri("$baseUrl/v1/market/favorite-pair-counts") {
+                if (quote != null) it.queryParam("quote", quote)
+                it.queryParam("limit", limit).build()
+            }
+            .contentType(MediaType.APPLICATION_JSON)
+            .bodyValue(pairs)
+            .retrieve()
+            .bodyToMono<List<FavoritePairRank>>()
+            .awaitSingle()
+    }
+
     override suspend fun addUserFavoritePair(
         token: String,
         pair: String

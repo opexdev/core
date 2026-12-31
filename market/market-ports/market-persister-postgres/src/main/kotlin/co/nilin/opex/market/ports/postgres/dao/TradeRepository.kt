@@ -518,6 +518,111 @@ interface TradeRepository : ReactiveCrudRepository<TradeModel, Long> {
     )
     fun findByMostTrades(since: LocalDateTime): Mono<TradeVolumeStat>
 
+    @Query(
+        """
+        WITH eligible AS (
+            SELECT pair FROM unnest(CAST(:pairs AS varchar[])) AS catalog(pair)
+            WHERE CAST(:quote AS varchar) IS NULL OR upper(split_part(pair, '_', 2)) = :quote
+        ),
+        prices AS (
+            SELECT symbol, matched_quantity,
+                   FIRST_VALUE(matched_price) OVER pair_trades AS first_price,
+                   LAST_VALUE(matched_price) OVER pair_trades AS last_price
+            FROM trades
+            WHERE trade_date >= :since AND trade_date < :until
+              AND upper(symbol) IN (SELECT upper(pair) FROM eligible)
+            WINDOW pair_trades AS (
+                PARTITION BY symbol ORDER BY trade_date, id
+                ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
+            )
+        ),
+        period_stats AS (
+            SELECT symbol,
+                   MAX(first_price) AS first_price,
+                   MAX(last_price) AS last_price,
+                   SUM(matched_quantity) AS volume,
+                   COUNT(*) AS trade_count
+            FROM prices
+            GROUP BY symbol
+        ),
+        period_prices AS (
+            SELECT stats.*, COALESCE(previous_trade.matched_price, stats.first_price) AS opening_price
+            FROM period_stats stats
+            LEFT JOIN LATERAL (
+                SELECT matched_price
+                FROM trades
+                WHERE symbol = stats.symbol AND trade_date < :since
+                ORDER BY trade_date DESC, id DESC
+                LIMIT 1
+            ) previous_trade ON true
+        ),
+        changes AS (
+            SELECT DISTINCT ON (upper(symbol)) upper(symbol) AS pair_key, volume, trade_count,
+                   last_price - opening_price AS price_change,
+                   (last_price - opening_price) * 100 / NULLIF(opening_price, 0) AS price_change_percent
+            FROM period_prices
+            ORDER BY upper(symbol), symbol
+        ),
+        pair_stats AS (
+            SELECT eligible.pair AS symbol, changes.price_change, changes.price_change_percent,
+                   COALESCE(changes.volume, 0) AS volume, COALESCE(changes.trade_count, 0) AS trade_count
+            FROM eligible
+            LEFT JOIN changes ON changes.pair_key = upper(eligible.pair)
+        ),
+        ranked AS (
+            (SELECT 'GAINERS' AS category, pair_stats.*, price_change_percent AS sort_value
+             FROM pair_stats
+             WHERE 'GAINERS' = ANY(CAST(:categories AS varchar[])) AND price_change_percent > 0
+             ORDER BY sort_value DESC, symbol COLLATE "C"
+             LIMIT :limit)
+            UNION ALL
+            (SELECT 'LOSERS' AS category, pair_stats.*, -price_change_percent AS sort_value
+             FROM pair_stats
+             WHERE 'LOSERS' = ANY(CAST(:categories AS varchar[])) AND price_change_percent < 0
+             ORDER BY sort_value DESC, symbol COLLATE "C"
+             LIMIT :limit)
+            UNION ALL
+            (SELECT 'TOP_VOLUME' AS category, pair_stats.*, volume AS sort_value
+             FROM pair_stats
+             WHERE 'TOP_VOLUME' = ANY(CAST(:categories AS varchar[]))
+             ORDER BY sort_value DESC, symbol COLLATE "C"
+             LIMIT :limit)
+            UNION ALL
+            (SELECT 'MOST_TRADES' AS category, pair_stats.*, trade_count AS sort_value
+             FROM pair_stats
+             WHERE 'MOST_TRADES' = ANY(CAST(:categories AS varchar[]))
+             ORDER BY sort_value DESC, symbol COLLATE "C"
+             LIMIT :limit)
+        )
+        SELECT category, symbol, price_change, price_change_percent, volume, trade_count
+        FROM ranked
+        ORDER BY category, sort_value DESC, symbol COLLATE "C"
+        """
+    )
+    fun pairRankings(
+        since: LocalDateTime,
+        until: LocalDateTime,
+        pairs: Array<String>,
+        categories: Array<String>,
+        quote: String?,
+        limit: Int,
+    ): Flux<RankedPairTradeStats>
+
+    @Query(
+        """
+        SELECT requested.symbol, latest.matched_price
+        FROM unnest(CAST(:symbols AS varchar[])) AS requested(symbol)
+        CROSS JOIN LATERAL (
+            SELECT matched_price
+            FROM trades
+            WHERE symbol = requested.symbol AND trade_date <= :asOf
+            ORDER BY trade_date DESC, id DESC
+            LIMIT 1
+        ) latest
+        """
+    )
+    fun lastTradePrices(symbols: Array<String>, asOf: LocalDateTime): Flux<LastPrice>
+
 
     @Query(
         """ select t.trade_date As create_date,

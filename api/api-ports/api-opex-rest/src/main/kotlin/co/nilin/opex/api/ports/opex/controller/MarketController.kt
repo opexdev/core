@@ -2,25 +2,23 @@ package co.nilin.opex.api.ports.opex.controller
 
 import co.nilin.opex.api.core.inout.*
 import co.nilin.opex.api.core.spi.*
-import co.nilin.opex.api.ports.opex.data.MarketInfoResponse
-import co.nilin.opex.api.ports.opex.data.MarketStatResponse
-import co.nilin.opex.api.ports.opex.data.OrderBookResponse
-import co.nilin.opex.api.ports.opex.data.RecentTradeResponse
+import co.nilin.opex.api.ports.opex.data.*
+import co.nilin.opex.api.ports.opex.service.MarketRankingService
 import co.nilin.opex.common.OpexError
 import co.nilin.opex.common.utils.Interval
 import io.swagger.v3.oas.annotations.Operation
 import io.swagger.v3.oas.annotations.Parameter
-import io.swagger.v3.oas.annotations.media.ArraySchema
-import io.swagger.v3.oas.annotations.media.Content
-import io.swagger.v3.oas.annotations.media.Schema
+import io.swagger.v3.oas.annotations.media.*
 import io.swagger.v3.oas.annotations.responses.ApiResponse
 import io.swagger.v3.oas.annotations.tags.Tag
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import org.springframework.beans.factory.annotation.Value
+import org.springframework.http.MediaType
 import org.springframework.web.bind.annotation.*
 import java.math.BigDecimal
 import java.time.ZoneId
+import java.util.*
 
 @RestController("opexMarketController")
 @RequestMapping("/opex/v1/market")
@@ -32,6 +30,7 @@ class MarketController(
     private val walletProxy: WalletProxy,
     private val matchingGatewayProxy: MatchingGatewayProxy,
     private val blockChainGatewayProxy: BlockchainGatewayProxy,
+    private val marketRankingService: MarketRankingService,
     @Value("\${app.user-activity-reference-currency}")
     private val userActivityReferenceCurrency: String
 ) {
@@ -105,11 +104,118 @@ Response body:
                     orderTypes = orderTypes,
                     internalChart = internalChart,
                     globalChart = globalChart,
-                    categories = categories
-
+                    categories = categories,
+                    createDate = createDate,
                 )
             }
         }
+    }
+
+    @GetMapping("/rankings", produces = [MediaType.APPLICATION_JSON_VALUE])
+    @Operation(
+        summary = "Get market pair rankings",
+        description = """
+The response is keyed by category. Omit category to return all rankings or pass one category
+to retrieve a single ranking. The quote filter is case-insensitive and limit applies to each list.
+Gainers and losers compare the last trade in the interval with the last price before it began.
+The first trade in the interval is used if no earlier price exists. Rankings use percentage change and return both percentage and amount.
+Each category returns pair identifiers, its own metrics, and the latest executed price cached for up to 30 seconds.
+The latest price is independent of the selected interval and is null for a pair that has never traded.
+TOP_VOLUME returns base-asset volume, and MOST_TRADES returns trade count.
+POPULAR returns favorite count. NEWEST returns registration date.
+        """,
+        responses = [
+            ApiResponse(
+                responseCode = "200",
+                description = "Ranked trading pairs keyed by category.",
+                content = [
+                    Content(
+                        mediaType = MediaType.APPLICATION_JSON_VALUE,
+                        schema = Schema(type = "object"),
+                        schemaProperties = [
+                            SchemaProperty(
+                                name = "GAINERS",
+                                array = ArraySchema(schema = Schema(implementation = MarketRankingResponse::class))
+                            ),
+                            SchemaProperty(
+                                name = "LOSERS",
+                                array = ArraySchema(schema = Schema(implementation = MarketRankingResponse::class))
+                            ),
+                            SchemaProperty(
+                                name = "TOP_VOLUME",
+                                array = ArraySchema(schema = Schema(implementation = MarketRankingResponse::class))
+                            ),
+                            SchemaProperty(
+                                name = "MOST_TRADES",
+                                array = ArraySchema(schema = Schema(implementation = MarketRankingResponse::class))
+                            ),
+                            SchemaProperty(
+                                name = "POPULAR",
+                                array = ArraySchema(schema = Schema(implementation = MarketRankingResponse::class))
+                            ),
+                            SchemaProperty(
+                                name = "NEWEST",
+                                array = ArraySchema(schema = Schema(implementation = MarketRankingResponse::class))
+                            )
+                        ],
+                        examples = [
+                            ExampleObject(
+                                name = "Gainers",
+                                summary = "Response with category=GAINERS",
+                                value = """
+{
+  "GAINERS": [
+    {
+      "pair": "BTC_USDT",
+      "baseAsset": "BTC",
+      "quoteAsset": "USDT",
+      "lastPrice": 67500,
+      "priceChange": 1500,
+      "priceChangePercent": 2.2727
+    }
+  ]
+}
+                                """
+                            )
+                        ]
+                    )
+                ]
+            ),
+            ApiResponse(responseCode = "400", description = "Invalid query parameter.", content = [Content()])
+        ]
+    )
+    suspend fun getMarketRankings(
+        @Parameter(
+            name = "interval",
+            description = "Rolling window for trades and price changes.",
+            schema = Schema(type = "string", allowableValues = ["24h", "7d", "30d"], defaultValue = "24h")
+        )
+        @RequestParam(name = "interval", defaultValue = "24h") interval: String,
+
+        @Parameter(name = "quote", description = "Quote currency, such as USDT or IRT. Omit to include all currencies.")
+        @RequestParam(name = "quote", required = false) quote: String?,
+
+        @Parameter(
+            name = "limit",
+            description = "Maximum number of pairs returned per category.",
+            schema = Schema(type = "integer", format = "int32", minimum = "1", maximum = "100", defaultValue = "10")
+        )
+        @RequestParam(name = "limit", defaultValue = "10") limit: Int,
+
+        @Parameter(name = "category", description = "Ranking to retrieve. Omit to include all six categories.")
+        @RequestParam(name = "category", required = false) category: MarketRankingCategory?,
+    ): Map<MarketRankingCategory, List<MarketRankingResponse>> {
+        val days = when (interval) {
+            "24h" -> 1
+            "7d" -> 7
+            "30d" -> 30
+            else -> throw OpexError.BadRequest.exception("interval must be 24h, 7d or 30d")
+        }
+        if (limit !in 1..100)
+            throw OpexError.BadRequest.exception("limit must be between 1 and 100")
+
+        val quoteAsset = quote?.trim()?.uppercase()?.takeIf { it.isNotEmpty() }
+        return marketRankingService.getRankings(days, quoteAsset, limit, category)
     }
 
     @GetMapping("/chain")

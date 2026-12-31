@@ -5,6 +5,7 @@ import co.nilin.opex.common.utils.CacheManager
 import co.nilin.opex.matching.gateway.ports.postgres.dao.PairCategoryRepository
 import co.nilin.opex.matching.gateway.ports.postgres.dao.PairSettingRepository
 import co.nilin.opex.matching.gateway.ports.postgres.dto.PairSetting
+import co.nilin.opex.matching.gateway.ports.postgres.dto.NewestPair
 import co.nilin.opex.matching.gateway.ports.postgres.model.PairCategoryModel
 import co.nilin.opex.matching.gateway.ports.postgres.service.PairSettingService
 import co.nilin.opex.matching.gateway.ports.postgres.util.toPairSetting
@@ -63,6 +64,12 @@ class PairSettingServiceImpl(
             ps.categories = categoriesByPair[ps.pair] ?: emptyList()
             ps.toPairSetting()
         }
+    }
+
+    override suspend fun loadNewest(pairs: Set<String>, quote: String?, limit: Int): List<NewestPair> {
+        if (pairs.isEmpty()) return emptyList()
+        return pairSettingRepository.findNewest(pairs.toTypedArray(), quote, limit)
+            .collectList().awaitFirst()
     }
 
     override suspend fun update(pairSetting: PairSetting, applicator: String): PairSetting {
