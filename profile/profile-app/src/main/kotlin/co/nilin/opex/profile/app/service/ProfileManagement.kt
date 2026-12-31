@@ -260,6 +260,7 @@ class ProfileManagement(
         val anyInquiryRequested = shahkarRequested || comparativeRequested
 
         return when {
+            !isIranian -> requestAdminApproval(userId)
             !isAdminApprovalRequired -> approveProfileAutomatically(userId, completedProfile)
             !anyInquiryRequested -> requestAdminApproval(userId)
             allRequestedInquiriesOk -> approveProfileAutomatically(userId, completedProfile)
