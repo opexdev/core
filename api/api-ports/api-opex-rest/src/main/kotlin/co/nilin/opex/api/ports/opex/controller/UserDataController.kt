@@ -2,6 +2,11 @@ package co.nilin.opex.api.ports.opex.controller
 
 import co.nilin.opex.api.core.inout.UserFee
 import co.nilin.opex.api.core.spi.AccountantProxy
+import co.nilin.opex.api.core.spi.WalletProxy
+import co.nilin.opex.api.core.inout.LimitPeriod
+import co.nilin.opex.api.ports.opex.util.jwtAuthentication
+import co.nilin.opex.api.ports.opex.util.tokenValue
+import co.nilin.opex.common.OpexError
 import co.nilin.opex.common.utils.Interval
 import co.nilin.opex.common.utils.LimitedInterval
 import io.swagger.v3.oas.annotations.Operation
@@ -26,7 +31,8 @@ import java.math.BigDecimal
     description = "Authenticated user fee, volume, and activity data."
 )
 class UserDataController(
-    private val accountantProxy: AccountantProxy
+    private val accountantProxy: AccountantProxy,
+    private val walletProxy: WalletProxy
 ) {
 
     @GetMapping("/trade/volume")
@@ -139,13 +145,14 @@ Security: Bearer user-token required. Requires authenticated user JWT.
     @Operation(
         summary = "Get total withdraw volume value",
         description = """GET /opex/v1/user/data/withdraw/volume/total.
-Behavior: `interval` is optional. Accepted labels map to Day, Week, Month, Year where supported.
+Day, Week and Month return withdrawal usage in the current limit period, including manual resets.
+The default is Day. Year continues to return historical withdrawal volume.
 Security: Bearer user-token required. Requires authenticated user JWT.
 Allowed values:
 - interval: Day, Week, Month, Year.""",
         security = [SecurityRequirement(name = "bearerAuth")],
         responses = [
-            ApiResponse(responseCode = "200", description = "No response body.", content = [Content()]),
+            ApiResponse(responseCode = "200", description = "Withdrawal volume.", content = [Content(schema = Schema(implementation = BigDecimal::class))]),
             ApiResponse(
                 responseCode = "401",
                 description = "Unauthorized. Bearer token is missing, invalid, or expired. Error body: code 1003, or 5025 when the token is outdated.",
@@ -162,10 +169,29 @@ Allowed values:
             required = false
         )
         @RequestParam(required = false) interval: LimitedInterval?
-    ): BigDecimal =
-        accountantProxy.getTotalWithdrawVolumeValue(
-            securityContext.authentication.name,
-            interval?.let { Interval.valueOf(interval.name) }
-        )
+    ): BigDecimal {
+        if (interval == LimitedInterval.Year) {
+            return accountantProxy.getTotalWithdrawVolumeValue(securityContext.authentication.name, Interval.Year)
+        }
+        return walletProxy.getWithdrawVolume(securityContext.jwtAuthentication().tokenValue(), interval.toVolumeLimitPeriod())
+    }
+
+    @GetMapping("/deposit/volume/total")
+    @Operation(
+        summary = "Get deposit volume in the current limit period",
+        description = "Use Day, Week or Month. The default is Day. The result includes any manual reset.",
+        security = [SecurityRequirement(name = "bearerAuth")]
+    )
+    suspend fun getTotalDepositVolumeValue(
+        @Parameter(hidden = true) @CurrentSecurityContext securityContext: SecurityContext,
+        @RequestParam(required = false) interval: LimitedInterval?
+    ): BigDecimal = walletProxy.getDepositVolume(securityContext.jwtAuthentication().tokenValue(), interval.toVolumeLimitPeriod())
+
+    private fun LimitedInterval?.toVolumeLimitPeriod(): LimitPeriod = when (this) {
+        null, LimitedInterval.Day -> LimitPeriod.DAY
+        LimitedInterval.Week -> LimitPeriod.WEEK
+        LimitedInterval.Month -> LimitPeriod.MONTH
+        LimitedInterval.Year -> throw OpexError.InvalidRequestBody.exception()
+    }
 
 }

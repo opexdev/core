@@ -31,6 +31,15 @@ class WalletProxyImpl(@Qualifier("nlbWebClient") private val webClient: WebClien
     @Value("\${app.wallet.url}")
     private lateinit var baseUrl: String
 
+    override suspend fun getWithdrawVolume(token: String, period: LimitPeriod): BigDecimal =
+        webClient.get().uri("$baseUrl/internal/action-limits/withdraw/volume?period={period}", period.name)
+            .headers { it.setBearerAuth(token) }.retrieve().awaitBody()
+
+    override suspend fun getDepositVolume(token: String, period: LimitPeriod): BigDecimal =
+        webClient.get().uri("$baseUrl/internal/action-limits/deposit/volume?period={period}", period.name)
+            .headers { it.setBearerAuth(token) }.retrieve().awaitBody()
+
+
     override suspend fun getWallets(uuid: String?, token: String?): List<Wallet> {
         logger.info("fetching wallets for $uuid")
         return withContext(ProxyDispatchers.wallet) {

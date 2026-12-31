@@ -24,7 +24,6 @@
         <module>wallet-ports/wallet-profile-proxy</module>
         <module>wallet-ports/wallet-storage-proxy</module>
         <module>wallet-ports/wallet-auth-proxy</module>
-        <module>wallet-ports/wallet-accountant-proxy</module>
         <module>wallet-ports/wallet-otp-proxy</module>
     </modules>
 
@@ -69,11 +68,6 @@
             <dependency>
                 <groupId>co.nilin.opex.wallet.ports.auth</groupId>
                 <artifactId>wallet-auth-proxy</artifactId>
-                <version>${project.version}</version>
-            </dependency>
-            <dependency>
-                <groupId>co.nilin.opex.wallet.ports.accountant</groupId>
-                <artifactId>wallet-accountant-proxy</artifactId>
                 <version>${project.version}</version>
             </dependency>
             <dependency>

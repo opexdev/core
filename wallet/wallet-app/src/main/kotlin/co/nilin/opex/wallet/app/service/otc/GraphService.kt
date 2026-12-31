@@ -1,12 +1,14 @@
 package co.nilin.opex.wallet.app.service.otc
 
 import co.nilin.opex.common.OpexError
+import co.nilin.opex.utility.error.data.OpexException
 import co.nilin.opex.wallet.app.dto.CurrencyExchangeRate
 import co.nilin.opex.wallet.core.inout.CurrencyCommand
 import co.nilin.opex.wallet.core.inout.CurrencyPrice
 import co.nilin.opex.wallet.core.model.otc.Rate
 import co.nilin.opex.wallet.core.service.otc.RateService
 import co.nilin.opex.wallet.core.spi.CurrencyServiceManager
+import co.nilin.opex.wallet.core.spi.ActionLimitPriceProvider
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import java.math.BigDecimal
@@ -15,8 +17,14 @@ import java.math.RoundingMode
 @Service
 class GraphService(
     private val rateService: RateService, private val currencyService: CurrencyServiceManager
-) {
+) : ActionLimitPriceProvider {
     private val logger = LoggerFactory.getLogger(GraphService::class.java)
+
+    override suspend fun getConversionRate(currency: String, quoteCurrency: String) = try {
+        findRoute(currency, quoteCurrency)?.rate
+    } catch (e: OpexException) {
+        if (e.error == OpexError.NoRecordFound) null else throw e
+    }
 
 
     data class Route(val rates: List<Rate>) {

@@ -3,6 +3,8 @@ package co.nilin.opex.wallet.ports.proxy.profile.impl
 import co.nilin.opex.wallet.core.inout.profile.Profile
 import co.nilin.opex.wallet.core.inout.otp.OTPType
 import co.nilin.opex.wallet.core.spi.ProfileProxy
+import co.nilin.opex.wallet.core.model.ActionLimitRule
+import co.nilin.opex.wallet.core.model.LimitAction
 import kotlinx.coroutines.reactive.awaitFirst
 import kotlinx.coroutines.reactive.awaitFirstOrNull
 import org.springframework.beans.factory.annotation.Qualifier
@@ -20,6 +22,13 @@ class ProfileProxyImpl(@Qualifier("nlbWebClient") private val webClient: WebClie
 
     @Value("\${app.profile.url}")
     private lateinit var baseUrl: String
+
+    override suspend fun getEffectiveActionLimits(userUuid: String, action: LimitAction, userLevel: String?): List<ActionLimitRule> =
+        webClient.get().uri("$baseUrl/internal/action-limits/{userUuid}/{action}") { builder ->
+            if (userLevel != null) builder.queryParam("userLevel", userLevel)
+            builder.build(userUuid, action.name)
+        }
+            .retrieve().awaitBody()
 
     private data class Settings(val withdraw: Set<OTPType>)
 

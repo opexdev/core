@@ -649,4 +649,54 @@ class ProfileProxyImpl(@Qualifier("nlbWebClient") private val webClient: WebClie
             .bodyToMono<List<CompanyAdminResponse>>()
             .awaitFirstOrElse { throw OpexError.BadRequest.exception("Failed to search companies") }
     }
+
+    override suspend fun getMyActionLimitUsage(token: String): List<ActionLimitUsageResponse> =
+        webClient.get().uri("$baseUrl/action-limits")
+            .headers { it.setBearerAuth(token) }.retrieve().awaitBody()
+
+    override suspend fun getLimitActions(token: String): List<LimitAction> =
+        webClient.get().uri("$baseUrl/admin/action-limits/actions")
+            .headers { it.setBearerAuth(token) }.retrieve().awaitBody()
+
+    override suspend fun getUserActionLimits(token: String, userId: String): List<ActionLimitResponse> =
+        webClient.get().uri("$baseUrl/admin/action-limits/user/{userId}", userId)
+            .headers { it.setBearerAuth(token) }.retrieve().awaitBody()
+
+    override suspend fun getUserActionLimitUsage(token: String, userId: String): List<ActionLimitUsageResponse> =
+        webClient.get().uri("$baseUrl/admin/action-limits/user/{userId}/usage", userId)
+            .headers { it.setBearerAuth(token) }.retrieve().awaitBody()
+
+    override suspend fun getUserActionLimitHistory(token: String, userId: String, offset: Int, size: Int): List<ActionLimitResponse> =
+        webClient.get().uri("$baseUrl/admin/action-limits/user/{userId}/history?offset={offset}&size={size}", userId, offset, size)
+            .headers { it.setBearerAuth(token) }.retrieve().awaitBody()
+
+    override suspend fun createActionLimit(token: String, userId: String, request: ActionLimitRequest): ActionLimitResponse =
+        webClient.post().uri("$baseUrl/admin/action-limits/user/{userId}", userId)
+            .headers { it.setBearerAuth(token) }.bodyValue(request).retrieve().awaitBody()
+
+    override suspend fun updateActionLimit(
+        token: String,
+        userId: String,
+        id: Long,
+        request: ActionLimitRequest
+    ): ActionLimitResponse =
+        webClient.put().uri("$baseUrl/admin/action-limits/user/{userId}/{id}", userId, id)
+            .headers { it.setBearerAuth(token) }.bodyValue(request).retrieve().awaitBody()
+
+    override suspend fun updateActionLimitStatus(token: String, id: Long, request: UpdateActionLimitStatusRequest): ActionLimitResponse =
+        webClient.patch().uri("$baseUrl/admin/action-limits/{id}/status", id)
+            .headers { it.setBearerAuth(token) }.bodyValue(request).retrieve().awaitBody()
+
+    override suspend fun resetActionLimitUsage(token: String, userId: String, request: ResetActionLimitUsageRequest) {
+        webClient.post().uri("$baseUrl/admin/action-limits/user/{userId}/usage/reset", userId)
+            .headers { it.setBearerAuth(token) }.bodyValue(request).retrieve().awaitBodilessEntity()
+    }
+
+    override suspend fun getWithdrawLimitConfigs(token: String?): List<WithdrawLimitConfig> =
+        webClient.get().uri("$baseUrl/internal/action-limits/withdraw/defaults")
+            .headers { if (token != null) it.setBearerAuth(token) }.retrieve().awaitBody()
+
+    override suspend fun getDepositLimitConfigs(token: String?): List<DepositLimitConfig> =
+        webClient.get().uri("$baseUrl/internal/action-limits/deposit/defaults")
+            .headers { if (token != null) it.setBearerAuth(token) }.retrieve().awaitBody()
 }

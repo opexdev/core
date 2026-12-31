@@ -1,5 +1,6 @@
 package co.nilin.opex.wallet.app.service
 
+import co.nilin.opex.wallet.core.service.ActionLimitService
 import co.nilin.opex.common.security.Permissions
 import co.nilin.opex.wallet.app.service.otc.GraphService
 import co.nilin.opex.wallet.core.inout.Deposit
@@ -15,6 +16,7 @@ import co.nilin.opex.wallet.core.spi.*
 import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Test
+import io.mockk.mockk
 import org.mockito.ArgumentCaptor
 import org.mockito.Mockito.*
 import org.springframework.core.env.Environment
@@ -40,7 +42,8 @@ class DepositServiceTest {
             GraphService(mock(RateService::class.java), currencyManager),
             mock(ReservedTransferManager::class.java),
             mock(PrecisionService::class.java),
-            mock(SwapEventSubmitter::class.java)
+            mock(SwapEventSubmitter::class.java),
+            mockk<ActionLimitService>(relaxed = true)
         )
         val gatewayService = GatewayService(
             mock(GatewayPersister::class.java),
@@ -59,7 +62,8 @@ class DepositServiceTest {
             currencyManager,
             mock(ProfileProxy::class.java),
             userAccessProxy,
-            depositSnapshotEnabled = false
+            depositSnapshotEnabled = false,
+            actionLimitService = mockk(relaxed = true)
         )
     }
 

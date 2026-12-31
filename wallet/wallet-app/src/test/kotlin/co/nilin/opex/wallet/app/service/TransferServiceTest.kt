@@ -1,5 +1,6 @@
 package co.nilin.opex.wallet.app.service
 
+import co.nilin.opex.wallet.core.service.ActionLimitService
 import co.nilin.opex.common.OpexError
 import co.nilin.opex.utility.error.data.OpexException
 import co.nilin.opex.wallet.app.service.otc.GraphService
@@ -15,6 +16,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Test
+import io.mockk.mockk
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.`when`
 import java.math.BigDecimal
@@ -33,7 +35,8 @@ class TransferServiceTest {
         GraphService(mock(RateService::class.java), mock(CurrencyServiceManager::class.java)),
         reservedTransferManager,
         mock(PrecisionService::class.java),
-        mock(SwapEventSubmitter::class.java)
+        mock(SwapEventSubmitter::class.java),
+        mockk<ActionLimitService>(relaxed = true)
     )
 
     private fun givenReserve(type: ReservedTransferType): Unit = runBlocking {

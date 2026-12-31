@@ -48,6 +48,9 @@ spring:
         prefer-ip-address: true
 swagger.authUrl: ${SWAGGER_AUTH_URL:https://api.opex.dev/auth}/realms/opex/protocol/openid-connect/token
 app:
+  withdraw-volume-calculation-currency: ${WITHDRAW_VOLUME_CALCULATION_CURRENCY:USDT}
+  wallet:
+    url: ${WALLET_URL:http://wallet:8080}
   admin-approval:
     profile-completion-request: ${ADMIN_APPROVAL_PROFILE_COMPLETION_REQUEST:false}
     bank-account: ${ADMIN_APPROVAL_BANK_ACCOUNT:false}

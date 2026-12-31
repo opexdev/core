@@ -154,10 +154,6 @@
             <artifactId>wallet-auth-proxy</artifactId>
         </dependency>
         <dependency>
-            <groupId>co.nilin.opex.wallet.ports.accountant</groupId>
-            <artifactId>wallet-accountant-proxy</artifactId>
-        </dependency>
-        <dependency>
             <groupId>co.nilin.opex.wallet.ports.otp</groupId>
             <artifactId>wallet-otp-proxy</artifactId>
         </dependency>

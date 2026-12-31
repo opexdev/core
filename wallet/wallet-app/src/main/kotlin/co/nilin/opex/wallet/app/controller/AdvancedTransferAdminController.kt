@@ -4,6 +4,7 @@ import co.nilin.opex.wallet.app.dto.AdminTransferReserveRequest
 import co.nilin.opex.wallet.app.dto.ReservedTransferResponse
 import co.nilin.opex.wallet.app.dto.UserSwapTransactionRequest
 import co.nilin.opex.wallet.app.service.TransferService
+import co.nilin.opex.wallet.app.utils.getActionLimitUserLevel
 import co.nilin.opex.wallet.core.inout.AdminSwapResponse
 import co.nilin.opex.wallet.core.inout.TransferResult
 import co.nilin.opex.wallet.core.model.TransferCategory
@@ -84,7 +85,8 @@ class AdvancedTransferAdminController {
             request.sourceAmount,
             request.destAmount,
             request.rate,
-            securityContext.authentication.name
+            securityContext.authentication.name,
+            securityContext.getActionLimitUserLevel()
         )
     }
 
@@ -100,7 +102,8 @@ class AdvancedTransferAdminController {
             description,
             transferRef,
             TransferCategory.IMPERSONATED_PURCHASE_FINALIZED,
-            securityContext.authentication.name
+            securityContext.authentication.name,
+            securityContext.getActionLimitUserLevel()
         ).transferResult
     }
 }

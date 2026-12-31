@@ -158,6 +158,8 @@ class SecurityConfig(
                     .pathMatchers("/opex/v1/admin/transactions/**").hasAuthority(perm(Admin.TRANSACTION_READ))
                     .pathMatchers("/opex/v1/admin/wallet/**").hasAuthority(perm(Admin.WALLET_READ))
                     .pathMatchers("/opex/v1/admin/stats/**").hasAuthority(perm(Admin.STATS_READ))
+                    .pathMatchers(HttpMethod.GET, "/opex/v1/admin/action-limits/**").hasAuthority(perm(Admin.USER_ACCESS_READ))
+                    .pathMatchers("/opex/v1/admin/action-limits/**").hasAuthority(perm(Admin.USER_ACCESS_WRITE))
                     .pathMatchers(HttpMethod.GET, "/opex/v1/admin/access").hasAuthority(perm(Admin.USER_ACCESS_READ))
                     .pathMatchers(HttpMethod.POST, "/opex/v1/admin/access/invalidate-tokens").hasAuthority(perm(Admin.ROLE_WRITE))
                     .pathMatchers(HttpMethod.GET, "/opex/v1/admin/user/*/access").hasAuthority(perm(Admin.USER_ACCESS_READ))

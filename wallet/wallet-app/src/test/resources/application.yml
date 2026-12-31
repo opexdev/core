@@ -45,6 +45,9 @@ spring:
     vault:
       enabled: false
 app:
+  action-limit:
+    month-calendar: gregory
+  withdraw-volume-calculation-currency: ${WITHDRAW_VOLUME_CALCULATION_CURRENCY:USDT}
   symbols: BTC_USDT,ETH_USDT,BTC_IRT,ETH_IRT,USDT_IRT,ETH_BUSD,BTC_BUSD,BNB_BUSD
   auth:
     url: none
@@ -72,8 +75,6 @@ app:
   zone-offset: +03:30
   snapshot-currency: USDT
   withdraw:
-    limit:
-      enabled: false
     bank-account-validation : false
   deposit:
     snapshot:

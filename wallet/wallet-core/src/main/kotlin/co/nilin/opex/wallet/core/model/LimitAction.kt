@@ -1,0 +1,7 @@
+package co.nilin.opex.wallet.core.model
+
+enum class LimitAction {
+    DEPOSIT, WITHDRAW,
+    ADMIN_MANUAL_DEPOSIT, ADMIN_MANUAL_WITHDRAW, ADMIN_IMPERSONATED_WITHDRAW,
+    ADMIN_IMPERSONATED_SWAP
+}

@@ -1,5 +1,6 @@
 package co.nilin.opex.wallet.app.service
 
+import co.nilin.opex.wallet.core.inout.ActionLimitCommand
 import co.nilin.opex.common.OpexError
 import co.nilin.opex.wallet.app.dto.ManualTransferRequest
 import co.nilin.opex.wallet.core.inout.GatewayData
@@ -8,6 +9,7 @@ import co.nilin.opex.wallet.core.inout.TransferMethod
 import co.nilin.opex.wallet.core.inout.TransferResult
 import co.nilin.opex.wallet.core.model.*
 import co.nilin.opex.wallet.core.service.WithdrawService
+import co.nilin.opex.wallet.core.service.ActionLimitService
 import co.nilin.opex.wallet.core.spi.TransactionManager
 import co.nilin.opex.wallet.core.spi.WithdrawPersister
 import org.slf4j.LoggerFactory
@@ -24,6 +26,7 @@ class ManualWithdrawService(
     private val currencyServiceV2: CurrencyServiceV2,
     private val withdrawService: WithdrawService,
     private val transactionManager: TransactionManager,
+    private val actionLimitService: ActionLimitService,
 ) {
     private val logger = LoggerFactory.getLogger(ManualWithdrawService::class.java)
 
@@ -34,9 +37,12 @@ class ManualWithdrawService(
         sourceUuid: String,
         amount: BigDecimal,
         request: ManualTransferRequest,
+        userLevel: String? = null,
     ): TransferResult {
         logger.info("withdraw manually: $sourceUuid to $receiverUuid on $symbol at ${LocalDateTime.now()}")
 
+        val earlier = transactionManager.findTransactionByTransferRef(request.ref)
+        val operationId = if (earlier == null) UUID.randomUUID().toString() else earlier.transaction.operationId
         currencyServiceV2.fetchCurrencyGateway(request.gatewayUuid, symbol)
             ?.takeIf { it is OffChainGatewayCommand && it.transferMethod == TransferMethod.MANUALLY }
             ?.let {
@@ -49,18 +55,16 @@ class ManualWithdrawService(
                 if (!gatewayData.isEnabled)
                     throw OpexError.WithdrawNotAllowed.exception()
 
-                if (amount < gatewayData.minimum)
-                    throw OpexError.WithdrawAmountLessThanMinimum.exception()
-
-                if (amount > gatewayData.maximum)
-                    throw OpexError.WithdrawAmountGreaterThanMaximum.exception()
-
+                if (earlier != null) return@let Unit
+                actionLimitService.consumeActionLimit(ActionLimitCommand(receiverUuid, LimitAction.ADMIN_MANUAL_WITHDRAW,
+                    amount, symbol, userLevel), requireNotNull(operationId))
+                if (amount < gatewayData.minimum) throw OpexError.WithdrawAmountLessThanMinimum.exception()
+                gatewayData.maximum?.let { maximum ->
+                    if (amount > maximum) throw OpexError.WithdrawAmountGreaterThanMaximum.exception()
+                }
             }
             ?: throw OpexError.GatewayNotFount.exception()
 
-        // A retry must carry the operation id of the first attempt, or the transfer sees it as another request with the same ref.
-        val earlier = transactionManager.findTransactionByTransferRef(request.ref)
-        val operationId = if (earlier == null) UUID.randomUUID().toString() else earlier.transaction.operationId
         val tx = transferService.transfer(
             symbol,
             WalletType.MAIN,

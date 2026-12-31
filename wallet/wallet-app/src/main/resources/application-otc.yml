@@ -77,6 +77,7 @@ spring:
   #        prefer-ip-address: true
 
 app:
+  withdraw-volume-calculation-currency: ${WITHDRAW_VOLUME_CALCULATION_CURRENCY:USDT}
   auth:
     url: ${AUTH_URL}
     cert-url: ${AUTH_JWK_ENDPOINT}
@@ -96,8 +97,10 @@ app:
     url: ${BC_GATEWAY_URL:http://bc-gateway:8080}
   market:
     url: ${MARKET_URL:http://market:8080}
-  accountant:
-    url: ${ACCOUNTANT_URL:http://accountant:8080}
+  action-limit:
+    time-zone: ${ACTION_LIMIT_TIME_ZONE:Asia/Tehran}
+    week-start: ${ACTION_LIMIT_WEEK_START:SATURDAY}
+    month-calendar: ${ACTION_LIMIT_MONTH_CALENDAR}
   otp:
     url: ${OTP_URL:http://opex-otp:8080/v1}
   profile:
@@ -111,8 +114,6 @@ app:
   zone-offset: +03:30
   snapshot-currency: ${TOTAL_ASSET_CALCULATION_CURRENCY:USDT}
   withdraw:
-    limit:
-      enabled: ${WITHDRAW_LIMIT_ENABLED:false}
     bank-account-validation: ${WITHDRAW_BANK_ACCOUNT_VALIDATION:false}
   deposit:
     snapshot:

@@ -9,6 +9,9 @@ import co.nilin.opex.wallet.core.inout.TransferCommand
 import co.nilin.opex.wallet.core.inout.TransferResult
 import co.nilin.opex.wallet.core.inout.TransferResultDetailed
 import co.nilin.opex.wallet.core.model.Amount
+import co.nilin.opex.wallet.core.inout.ActionLimitCommand
+import co.nilin.opex.wallet.core.model.LimitAction
+import co.nilin.opex.wallet.core.service.ActionLimitService
 import co.nilin.opex.wallet.core.model.FetchCurrency
 import co.nilin.opex.wallet.core.model.TransferCategory
 import co.nilin.opex.wallet.core.model.isLimitExempt
@@ -36,8 +39,8 @@ class TransferService(
     private val reservedTransferManager: ReservedTransferManager,
     private val precisionService: PrecisionService,
     private val swapEventSubmitter: SwapEventSubmitter,
-
-    ) {
+    private val actionLimitService: ActionLimitService
+) {
 
     private val logger = LoggerFactory.getLogger(TransferService::class.java)
 
@@ -159,6 +162,7 @@ class TransferService(
         destAmount: BigDecimal? = null,
         rate: BigDecimal? = null,
         applicator: String,
+        userLevel: String? = null,
     ): ReservedTransferResponse {
 
         if ((rate != null && destAmount != null) || (rate == null && destAmount == null)) {
@@ -185,6 +189,9 @@ class TransferService(
         val scaledDestAmount = precisionService.calculatePrecision(rawDestAmount, destSymbol)
 
         validateMinimumAmount(sourceSymbol, sourceAmount, scaledDestAmount, destSymbol, finalRate)
+        actionLimitService.validateActionLimit(
+            ActionLimitCommand(applicator, LimitAction.ADMIN_IMPERSONATED_SWAP, sourceAmount, sourceSymbol, userLevel)
+        )
         precisionService.validatePrecision(scaledDestAmount, destSymbol)
         checkIfSystemHasEnoughBalance(destSymbol, receiverWalletType, scaledDestAmount)
         val reserveNumber = UUID.randomUUID().toString()
@@ -235,7 +242,8 @@ class TransferService(
             transferCategory = transferCategory,
             issuer = issuer,
             validateIssuer = true,
-            applicator = null
+            applicator = null,
+            userLevel = null
         )
     }
 
@@ -246,6 +254,7 @@ class TransferService(
         transferRef: String?,
         transferCategory: TransferCategory = TransferCategory.IMPERSONATED_PURCHASE_FINALIZED,
         applicator: String,
+        userLevel: String? = null,
     ): TransferResultDetailed {
         return executeAdvanceTransfer(
             reserveNumber = reserveNumber,
@@ -254,7 +263,8 @@ class TransferService(
             transferCategory = transferCategory,
             issuer = null,
             validateIssuer = false,
-            applicator = applicator
+            applicator = applicator,
+            userLevel = userLevel
         )
     }
 
@@ -265,7 +275,8 @@ class TransferService(
         transferCategory: TransferCategory,
         issuer: String?,
         validateIssuer: Boolean,
-        applicator: String?
+        applicator: String?,
+        userLevel: String?
     ): TransferResultDetailed {
 
         val reservations = reservedTransferManager.fetchValidReserve(reserveNumber)
@@ -283,6 +294,12 @@ class TransferService(
         val depositRef = "${refPrefix}${reserveNumber}-deposit"
 
         val operationId = "swap:$reserveNumber"
+        if (applicator != null) {
+            actionLimitService.consumeActionLimit(
+                ActionLimitCommand(applicator, LimitAction.ADMIN_IMPERSONATED_SWAP, reservations.sourceAmount,
+                    reservations.sourceSymbol, userLevel), operationId
+            )
+        }
         val senderResult = _transfer(
             symbol = reservations.sourceSymbol,
             senderWalletType = reservations.senderWalletType,

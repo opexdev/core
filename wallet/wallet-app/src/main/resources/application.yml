@@ -123,6 +123,7 @@ logbook:
           - DELETE
 
 app:
+  withdraw-volume-calculation-currency: ${WITHDRAW_VOLUME_CALCULATION_CURRENCY:USDT}
   auth:
     url: lb://opex-auth
     cert-url: ${KEYCLOAK_BASE_URL:http://keycloak:8080}/realms/opex/protocol/openid-connect/certs
@@ -142,8 +143,10 @@ app:
     url: ${BC_GATEWAY_URL:lb://opex-bc-gateway}
   market:
     url: ${MARKET_URL:lb://opex-market}
-  accountant:
-    url: ${ACCOUNTANT_URL:lb://opex-accountant}
+  action-limit:
+    time-zone: ${ACTION_LIMIT_TIME_ZONE:Asia/Tehran}
+    week-start: ${ACTION_LIMIT_WEEK_START:SATURDAY}
+    month-calendar: ${ACTION_LIMIT_MONTH_CALENDAR:persian}
   otp:
     url: ${OTP_URL:lb://opex-otp/v1}
   profile:
@@ -168,8 +171,6 @@ app:
   zone-offset: +03:30
   snapshot-currency: ${TOTAL_ASSET_CALCULATION_CURRENCY:USDT}
   withdraw:
-    limit:
-      enabled: ${WITHDRAW_LIMIT_ENABLED:false}
     bank-account-validation: ${WITHDRAW_BANK_ACCOUNT_VALIDATION:false}
   deposit:
     snapshot:

@@ -26,6 +26,7 @@ import java.time.LocalDateTime
 import java.util.*
 
 class WithdrawServiceTest {
+    private val actionLimitService = mockk<ActionLimitService>(relaxed = true)
     private val withdrawPersister = mockk<WithdrawPersister>()
     private val walletManager = mockk<WalletManager>()
     private val walletOwnerManager = mockk<WalletOwnerManager>()
@@ -34,7 +35,6 @@ class WithdrawServiceTest {
     private val meterRegistry = mockk<MeterRegistry>()
     private val gatewayService = mockk<GatewayService>()
     private val precisionService = mockk<PrecisionService>()
-    private val accountantProxy = mockk<AccountantProxy>()
     private val withdrawRequestEventSubmitter = mockk<WithdrawRequestEventSubmitter>(relaxed = true)
     private val accountingTransactionEventSubmitter = mockk<AccountingTransactionEventSubmitter>(relaxed = true)
 
@@ -125,9 +125,14 @@ class WithdrawServiceTest {
     @BeforeEach
     fun setup() {
         clearAllMocks()
+        coEvery { actionLimitService.validateActionLimit(any()) } returns Unit
+        coEvery { actionLimitService.consumeActionLimit(any(), any()) } returns Unit
         coEvery { profileProxy.withdrawMethods(TOKEN) } returns setOf(OTPType.SMS, OTPType.EMAIL)
         coEvery { withdrawPersister.findByWithdrawUuid(WITHDRAW_UUID) } returns createWithdraw()
-        coEvery { withdrawPersister.lockByWithdrawUuid(WITHDRAW_UUID) } returns createWithdraw()
+        coEvery { withdrawPersister.lockByWithdrawUuid(any()) } coAnswers {
+            withdrawPersister.findByWithdrawUuid(firstArg())
+        }
+        coEvery { gatewayPersister.getWithdrawData(any(), any()) } returns createGatewayData()
         coEvery { withdrawOtpPersister.findByWithdrawUuid(WITHDRAW_UUID) } returns emptyList()
         withdrawService = spyk(
             WithdrawService(
@@ -139,15 +144,13 @@ class WithdrawServiceTest {
                 meterRegistry = meterRegistry,
                 gatewayService = gatewayService,
                 precisionService = precisionService,
-                accountantProxy = accountantProxy,
                 withdrawRequestEventSubmitter = withdrawRequestEventSubmitter,
                 otpProxy = otpProxy,
                 profileProxy = profileProxy,
                 withdrawOtpPersister = withdrawOtpPersister,
                 bcGatewayProxy = gatewayPersister,
                 systemUuid = SYSTEM_UUID,
-                withdrawLimitEnabled = false,
-                bankAccountValidation = false
+                bankAccountValidation = false, actionLimitService = actionLimitService
             )
         )
     }
@@ -475,9 +478,9 @@ class WithdrawServiceTest {
             withdrawService = WithdrawService(
                 withdrawPersister, walletManager, walletOwnerManager, currencyService,
                 transferManager, meterRegistry, gatewayService, precisionService,
-                accountantProxy, withdrawRequestEventSubmitter, null, otpProxy, profileProxy,
+                withdrawRequestEventSubmitter, null, otpProxy, profileProxy,
                 withdrawOtpPersister, gatewayPersister, SYSTEM_UUID,
-                withdrawLimitEnabled = false, bankAccountValidation = false
+                bankAccountValidation = false, actionLimitService = actionLimitService
             )
 
             val command = createWithdrawCommand()
@@ -727,9 +730,9 @@ class WithdrawServiceTest {
             withdrawService = WithdrawService(
                 withdrawPersister, walletManager, walletOwnerManager, currencyService,
                 transferManager, meterRegistry, gatewayService, precisionService,
-                accountantProxy, withdrawRequestEventSubmitter, null, otpProxy, profileProxy,
+                withdrawRequestEventSubmitter, null, otpProxy, profileProxy,
                 withdrawOtpPersister, gatewayPersister, SYSTEM_UUID,
-                withdrawLimitEnabled = false, bankAccountValidation = false
+                bankAccountValidation = false, actionLimitService = actionLimitService
             )
 
             val profile = createProfile()
@@ -748,9 +751,9 @@ class WithdrawServiceTest {
             withdrawService = WithdrawService(
                 withdrawPersister, walletManager, walletOwnerManager, currencyService,
                 transferManager, meterRegistry, gatewayService, precisionService,
-                accountantProxy, withdrawRequestEventSubmitter, null, otpProxy, profileProxy,
+                withdrawRequestEventSubmitter, null, otpProxy, profileProxy,
                 withdrawOtpPersister, gatewayPersister, SYSTEM_UUID,
-                withdrawLimitEnabled = false, bankAccountValidation = false
+                bankAccountValidation = false, actionLimitService = actionLimitService
             )
 
             val profile = createProfile()
@@ -774,9 +777,9 @@ class WithdrawServiceTest {
             withdrawService = WithdrawService(
                 withdrawPersister, walletManager, walletOwnerManager, currencyService,
                 transferManager, meterRegistry, gatewayService, precisionService,
-                accountantProxy, withdrawRequestEventSubmitter, null, otpProxy, profileProxy,
+                withdrawRequestEventSubmitter, null, otpProxy, profileProxy,
                 withdrawOtpPersister, gatewayPersister, SYSTEM_UUID,
-                withdrawLimitEnabled = false, bankAccountValidation = false
+                bankAccountValidation = false, actionLimitService = actionLimitService
             )
 
             val profile = createProfile()
@@ -794,6 +797,9 @@ class WithdrawServiceTest {
         @Test
         fun `should create withdraw when all OTPs verified`() = runBlocking {
             verifyFinalCode(createWithdraw(), listOf(WithdrawOtp(WITHDRAW_UUID, "prev", OTPType.EMAIL)))
+            coVerify {
+                actionLimitService.consumeActionLimit(match { it.amount == WITHDRAW_AMOUNT + WITHDRAW_FEE }, WITHDRAW_UUID)
+            }
         }
 
         @Test
@@ -812,9 +818,9 @@ class WithdrawServiceTest {
             withdrawService = WithdrawService(
                 withdrawPersister, walletManager, walletOwnerManager, currencyService,
                 transferManager, meterRegistry, gatewayService, precisionService,
-                accountantProxy, withdrawRequestEventSubmitter, null, otpProxy, profileProxy,
+                withdrawRequestEventSubmitter, null, otpProxy, profileProxy,
                 withdrawOtpPersister, gatewayPersister, SYSTEM_UUID,
-                withdrawLimitEnabled = false, bankAccountValidation = false
+                bankAccountValidation = false, actionLimitService = actionLimitService
             )
 
             val profile = createProfile()
@@ -950,6 +956,7 @@ class WithdrawServiceTest {
             coEvery { transferManager.transfer(any()) } returns TransferResultDetailed(mockk(relaxed = true), "tx-test")
 
             withdrawService.cancelWithdraw(USER_UUID, WITHDRAW_UUID)
+            coVerify(exactly = 1) { actionLimitService.releaseWithdrawalLimitUsage(WITHDRAW_UUID) }
 
             coVerify { withdrawPersister.persist(match { it.status == WithdrawStatus.CANCELED }) }
             coVerify { transferManager.transfer(match { it.transferCategory == TransferCategory.WITHDRAW_CANCEL }) }
@@ -1019,6 +1026,7 @@ class WithdrawServiceTest {
             coEvery { withdrawPersister.persist(any()) } returns withdraw.copy(status = WithdrawStatus.REJECTED)
 
             val result = withdrawService.rejectWithdraw(command)
+            coVerify(exactly = 1) { actionLimitService.releaseWithdrawalLimitUsage(WITHDRAW_UUID) }
 
             Assertions.assertEquals(WITHDRAW_UUID, result.withdrawId)
             Assertions.assertEquals(WithdrawStatus.REJECTED, result.status)
@@ -1190,6 +1198,7 @@ class WithdrawServiceTest {
             coEvery { withdrawPersister.persist(any()) } returns withdraw.copy(status = WithdrawStatus.DONE)
 
             val result = withdrawService.doneWithdraw(command)
+            coVerify(exactly = 0) { actionLimitService.releaseWithdrawalLimitUsage(WITHDRAW_UUID) }
 
             Assertions.assertEquals(WITHDRAW_UUID, result.withdrawId)
             Assertions.assertEquals(WithdrawStatus.DONE, result.status)
@@ -1432,7 +1441,6 @@ class WithdrawServiceTest {
                 meterRegistry,
                 gatewayService,
                 precisionService,
-                accountantProxy,
                 withdrawRequestEventSubmitter,
                 accountingTransactionEventSubmitter,
                 otpProxy,
@@ -1440,14 +1448,12 @@ class WithdrawServiceTest {
                 withdrawOtpPersister,
                 gatewayPersister,
                 SYSTEM_UUID,
-                withdrawLimitEnabled = true,
-                bankAccountValidation = true
+                bankAccountValidation = true, actionLimitService = actionLimitService
             )
             val owner = createOwner().copy(level = "1")
             val currency = createCurrency()
             coEvery { precisionService.validatePrecision(any(), any()) } returns Unit
             coEvery { currencyService.fetchCurrency(any()) } returns currency
-            coEvery { accountantProxy.canRequestWithdraw(any(), any(), any(), any()) } returns false
             coEvery { walletOwnerManager.findWalletOwner(USER_UUID) } returns owner
             coEvery {
                 walletManager.findWalletByOwnerAndCurrencyAndType(owner, WalletType.MAIN, currency)
@@ -1504,7 +1510,18 @@ class WithdrawServiceTest {
         fun `should create withdraw with admin fee and without otp`(): Unit = runBlocking {
             prepare()
 
-            val result = withdrawService.impersonateWithdraw(command())
+            val request = command()
+            val result = withdrawService.impersonateWithdraw(request)
+
+            coVerify(exactly = 1) {
+                actionLimitService.consumeActionLimit(match {
+                    it.actorUuid == adminUuid && it.action == LimitAction.ADMIN_IMPERSONATED_WITHDRAW &&
+                        it.amount.compareTo(request.amount) == 0
+                }, any())
+            }
+            coVerify(exactly = 0) {
+                actionLimitService.consumeActionLimit(match { it.action == LimitAction.WITHDRAW }, any())
+            }
 
             Assertions.assertEquals(WithdrawStatus.CREATED, result.status)
             Assertions.assertEquals(WithdrawNextAction.WAITING_FOR_ADMIN, result.nextAction)
@@ -1567,7 +1584,7 @@ class WithdrawServiceTest {
             withdrawService.impersonateWithdraw(command(amount = "0.001", fee = "0"))
 
             coVerify(exactly = 2) { transferManager.transfer(any()) }
-            coVerify(exactly = 0) { accountantProxy.canRequestWithdraw(any(), any(), any(), any()) }
+            coVerify(exactly = 0) { actionLimitService.validateActionLimit(any()) }
         }
 
         @Test
@@ -1599,9 +1616,9 @@ class WithdrawServiceTest {
             withdrawService = WithdrawService(
                 withdrawPersister, walletManager, walletOwnerManager, currencyService,
                 transferManager, meterRegistry, gatewayService, precisionService,
-                accountantProxy, withdrawRequestEventSubmitter, null, otpProxy, profileProxy,
+                withdrawRequestEventSubmitter, null, otpProxy, profileProxy,
                 withdrawOtpPersister, gatewayPersister, SYSTEM_UUID,
-                withdrawLimitEnabled = true, bankAccountValidation = false
+                bankAccountValidation = false, actionLimitService = actionLimitService
             )
 
             val command = createWithdrawCommand()
@@ -1623,7 +1640,7 @@ class WithdrawServiceTest {
                 withdrawMax = MAX_AMOUNT
             )
             coEvery { currencyService.fetchCurrency(any()) } returns currency
-            coEvery { accountantProxy.canRequestWithdraw(any(), any(), any(), any()) } returns false
+            coEvery { actionLimitService.validateActionLimit(any()) } throws OpexError.WithdrawAmountExceeds.exception()
             coEvery {
                 gatewayPersister.getAddressRegex(DEST_NETWORK)
             } returns ".*"
@@ -1633,7 +1650,7 @@ class WithdrawServiceTest {
             }
 
             Assertions.assertEquals(OpexError.WithdrawAmountExceeds, ex.error)
-            coVerify { accountantProxy.canRequestWithdraw(USER_UUID, any(), CURRENCY, WITHDRAW_AMOUNT) }
+            coVerify { actionLimitService.validateActionLimit(match { it.actorUuid == USER_UUID && it.userLevel == "user-1" }) }
         }
 
         @Test
@@ -1641,9 +1658,9 @@ class WithdrawServiceTest {
             withdrawService = WithdrawService(
                 withdrawPersister, walletManager, walletOwnerManager, currencyService,
                 transferManager, meterRegistry, gatewayService, precisionService,
-                accountantProxy, withdrawRequestEventSubmitter, null, otpProxy, profileProxy,
+                withdrawRequestEventSubmitter, null, otpProxy, profileProxy,
                 withdrawOtpPersister, gatewayPersister, SYSTEM_UUID,
-                withdrawLimitEnabled = true, bankAccountValidation = false
+                bankAccountValidation = false, actionLimitService = actionLimitService
             )
 
             val command = createWithdrawCommand()
@@ -1653,7 +1670,6 @@ class WithdrawServiceTest {
 
             coEvery { precisionService.validatePrecision(any(), any()) } returns Unit
             coEvery { currencyService.fetchCurrency(any()) } returns currency
-            coEvery { accountantProxy.canRequestWithdraw(any(), any(), any(), any()) } returns true
             coEvery { walletOwnerManager.findWalletOwner(USER_UUID) } returns owner
             coEvery {
                 walletManager.findWalletByOwnerAndCurrencyAndType(
@@ -1690,7 +1706,14 @@ class WithdrawServiceTest {
             val result = withdrawService.requestWithdraw(command, TOKEN)
 
             Assertions.assertEquals(WITHDRAW_UUID, result.withdrawId)
-            coVerify { accountantProxy.canRequestWithdraw(USER_UUID, any(), CURRENCY, WITHDRAW_AMOUNT) }
+            coVerify { actionLimitService.validateActionLimit(match { it.actorUuid == USER_UUID && it.userLevel == "user-1" }) }
+
+            val company = owner.copy(level = PersonType.LEGAL.name)
+            coEvery { walletOwnerManager.findWalletOwner(USER_UUID) } returns company
+            coEvery { walletManager.findWalletByOwnerAndCurrencyAndType(company, any(), currency) } returns
+                createWallet(company, WalletType.MAIN)
+            Assertions.assertEquals(WITHDRAW_UUID, withdrawService.requestWithdraw(command, TOKEN).withdrawId)
+            coVerify(exactly = 2) { actionLimitService.validateActionLimit(any()) }
         }
     }
 }

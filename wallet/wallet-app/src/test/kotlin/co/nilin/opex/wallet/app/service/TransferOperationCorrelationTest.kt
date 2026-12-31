@@ -31,7 +31,7 @@ class TransferOperationCorrelationTest {
         }
         val commands = mutableListOf<TransferCommand>()
         coEvery { manager.transfer(capture(commands)) } returns mockk(relaxed = true)
-        val service = TransferService(manager, currencies, wallets, owners, mockk(), mockk(), mockk(), mockk())
+        val service = TransferService(manager, currencies, wallets, owners, mockk(), mockk(), mockk(), mockk(), mockk())
         val controller = TransferController(service)
         listOf(TransferCategory.TRADE, TransferCategory.FEE).forEach { category ->
             controller.transfer("ETH", WalletType.EXCHANGE, "payer", WalletType.MAIN, "recipient",

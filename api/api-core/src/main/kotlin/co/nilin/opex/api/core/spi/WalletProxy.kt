@@ -6,6 +6,8 @@ import co.nilin.opex.api.core.inout.auth.TempOtpResponse
 import java.math.BigDecimal
 
 interface WalletProxy {
+    suspend fun getWithdrawVolume(token: String, period: LimitPeriod): BigDecimal
+    suspend fun getDepositVolume(token: String, period: LimitPeriod): BigDecimal
 
     suspend fun getWallets(uuid: String?, token: String?): List<Wallet>
 

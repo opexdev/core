@@ -3,6 +3,7 @@ package co.nilin.opex.wallet.app.service
 import co.nilin.opex.wallet.core.inout.*
 import co.nilin.opex.wallet.core.model.*
 import co.nilin.opex.wallet.core.model.otc.ReservedTransfer
+import co.nilin.opex.wallet.core.service.ActionLimitService
 import co.nilin.opex.wallet.core.spi.*
 import io.mockk.*
 import kotlinx.coroutines.runBlocking
@@ -63,8 +64,9 @@ class SwapPublicationTest {
                 command.amount, command.destWallet.owner.uuid, command.destWallet.type, command.destAmount,
                 command.sourceWallet.id, command.destWallet.id), if (commands.size == 1) "101" else "102")
         }
+        val limits = mockk<ActionLimitService>(relaxed = true)
         val service = TransferService(transfers, currencies, wallets, owners,
-            mockk(relaxed = true), reservations, mockk(relaxed = true), publisher)
+            mockk(relaxed = true), reservations, mockk(relaxed = true), publisher, limits)
         if (failDestination) {
             var failed = false
             try { service.advanceTransfer("r-1", null, "business-ref", customer.uuid) }
@@ -76,6 +78,16 @@ class SwapPublicationTest {
         }
         val result = if (admin) service.advanceTransferByAdmin("r-1", "OTC", "business-ref", applicator = "execution-admin")
             else service.advanceTransfer("r-1", null, "business-ref", customer.uuid)
+        if (admin) {
+            coVerify(exactly = 1) {
+                limits.consumeActionLimit(
+                    ActionLimitCommand("execution-admin", LimitAction.ADMIN_IMPERSONATED_SWAP, reserve.sourceAmount, "USDT"),
+                    "swap:r-1"
+                )
+            }
+        } else {
+            coVerify { limits wasNot Called }
+        }
         assertThat(commands).hasSize(2)
         assertThat(commands.map { it.operationId }).containsOnly("swap:r-1")
         assertThat(commands.map { it.perspectivePartyId }).containsExactly("customer", recipient.uuid)
