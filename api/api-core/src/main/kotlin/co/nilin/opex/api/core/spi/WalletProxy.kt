@@ -209,7 +209,6 @@ interface WalletProxy {
     ): TransferResult
 
     suspend fun getGatewayTerminal(gatewayUuid: String): List<TerminalCommand>
-    suspend fun getUsersDetailAssets(limit: Int, offset: Int): List<UserDetailAssetsSnapshot>
     suspend fun getCurrencyLocalizations(token: String, currency: String): CurrencyLocalizationResponse
     suspend fun saveCurrencyLocalizations(
         token: String,

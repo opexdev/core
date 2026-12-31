@@ -848,7 +848,7 @@ class WithdrawServiceTest {
 
         @Test
         fun `should throw WithdrawNotFound when withdraw does not exist`() = runBlocking {
-            coEvery { withdrawPersister.findByWithdrawUuid(WITHDRAW_UUID) } returns null
+            coEvery { withdrawPersister.lockByWithdrawUuid(WITHDRAW_UUID) } returns null
 
             val ex = Assertions.assertThrows(OpexException::class.java) {
                 runBlocking { withdrawService.acceptWithdraw(WITHDRAW_UUID, "applicator") }
@@ -860,19 +860,20 @@ class WithdrawServiceTest {
         @Test
         fun `should throw WithdrawCannotBeAccepted when status does not allow acceptance`() = runBlocking {
             val withdraw = createWithdraw(WithdrawStatus.REQUESTED)
-            coEvery { withdrawPersister.findByWithdrawUuid(WITHDRAW_UUID) } returns withdraw
+            coEvery { withdrawPersister.lockByWithdrawUuid(WITHDRAW_UUID) } returns withdraw
 
             val ex = Assertions.assertThrows(OpexException::class.java) {
                 runBlocking { withdrawService.acceptWithdraw(WITHDRAW_UUID, "applicator") }
             }
 
             Assertions.assertEquals(OpexError.WithdrawCannotBeAccepted, ex.error)
+            coVerify(exactly = 0) { withdrawPersister.persist(any()) }
         }
 
         @Test
         fun `should accept withdraw successfully`() = runBlocking {
             val withdraw = createWithdraw(WithdrawStatus.CREATED)
-            coEvery { withdrawPersister.findByWithdrawUuid(WITHDRAW_UUID) } returns withdraw
+            coEvery { withdrawPersister.lockByWithdrawUuid(WITHDRAW_UUID) } returns withdraw
             coEvery { withdrawPersister.persist(any()) } returns withdraw.copy(status = WithdrawStatus.ACCEPTED)
 
             val result = withdrawService.acceptWithdraw(WITHDRAW_UUID, "applicator")
@@ -888,7 +889,7 @@ class WithdrawServiceTest {
 
         @Test
         fun `should throw WithdrawNotFound when withdraw does not exist`() = runBlocking {
-            coEvery { withdrawPersister.findByWithdrawUuid(WITHDRAW_UUID) } returns null
+            coEvery { withdrawPersister.lockByWithdrawUuid(WITHDRAW_UUID) } returns null
 
             val ex = Assertions.assertThrows(OpexException::class.java) {
                 runBlocking { withdrawService.cancelWithdraw(USER_UUID, WITHDRAW_UUID) }
@@ -900,7 +901,7 @@ class WithdrawServiceTest {
         @Test
         fun `should throw Forbidden when user does not own withdraw`() = runBlocking {
             val withdraw = createWithdraw().copy(ownerUuid = "different-user")
-            coEvery { withdrawPersister.findByWithdrawUuid(WITHDRAW_UUID) } returns withdraw
+            coEvery { withdrawPersister.lockByWithdrawUuid(WITHDRAW_UUID) } returns withdraw
 
             val ex = Assertions.assertThrows(OpexException::class.java) {
                 runBlocking { withdrawService.cancelWithdraw(USER_UUID, WITHDRAW_UUID) }
@@ -912,13 +913,15 @@ class WithdrawServiceTest {
         @Test
         fun `should throw WithdrawCannotBeCanceled when status does not allow cancellation`() = runBlocking {
             val withdraw = createWithdraw(WithdrawStatus.ACCEPTED)
-            coEvery { withdrawPersister.findByWithdrawUuid(WITHDRAW_UUID) } returns withdraw
+            coEvery { withdrawPersister.lockByWithdrawUuid(WITHDRAW_UUID) } returns withdraw
 
             val ex = Assertions.assertThrows(OpexException::class.java) {
                 runBlocking { withdrawService.cancelWithdraw(USER_UUID, WITHDRAW_UUID) }
             }
 
             Assertions.assertEquals(OpexError.WithdrawCannotBeCanceled, ex.error)
+            coVerify(exactly = 0) { transferManager.transfer(any()) }
+            coVerify(exactly = 0) { withdrawPersister.persist(any()) }
         }
 
         @Test
@@ -929,7 +932,7 @@ class WithdrawServiceTest {
             val sourceWallet = createWallet(owner, WalletType.CASHOUT)
             val receiverWallet = createWallet(owner, WalletType.MAIN)
 
-            coEvery { withdrawPersister.findByWithdrawUuid(WITHDRAW_UUID) } returns withdraw
+            coEvery { withdrawPersister.lockByWithdrawUuid(WITHDRAW_UUID) } returns withdraw
             coEvery { currencyService.fetchCurrency(any()) } returns currency
             coEvery { walletOwnerManager.findWalletOwner(USER_UUID) } returns owner
             coEvery {
@@ -962,7 +965,7 @@ class WithdrawServiceTest {
         @Test
         fun `should throw WithdrawNotFound when withdraw does not exist`() = runBlocking {
             val command = WithdrawRejectCommand(WITHDRAW_UUID, "Invalid address", null, "applicator")
-            coEvery { withdrawPersister.findByWithdrawUuid(WITHDRAW_UUID) } returns null
+            coEvery { withdrawPersister.lockByWithdrawUuid(WITHDRAW_UUID) } returns null
 
             val ex = Assertions.assertThrows(OpexException::class.java) {
                 runBlocking { withdrawService.rejectWithdraw(command) }
@@ -979,7 +982,7 @@ class WithdrawServiceTest {
             val sourceWallet = createWallet(owner, WalletType.CASHOUT)
             val receiverWallet = createWallet(owner, WalletType.MAIN)
 
-            coEvery { withdrawPersister.findByWithdrawUuid(WITHDRAW_UUID) } returns withdraw
+            coEvery { withdrawPersister.lockByWithdrawUuid(WITHDRAW_UUID) } returns withdraw
             coEvery { walletManager.findWalletById(WALLET_ID) } returns sourceWallet
             coEvery {
                 walletManager.findWalletByOwnerAndCurrencyAndType(
@@ -996,6 +999,7 @@ class WithdrawServiceTest {
             }
 
             Assertions.assertEquals(OpexError.WithdrawCannotBeRejected, ex.error)
+            coVerify(exactly = 0) { transferManager.transfer(any()) }
         }
 
         @Test
@@ -1006,7 +1010,7 @@ class WithdrawServiceTest {
             val sourceWallet = createWallet(owner, WalletType.CASHOUT)
             val receiverWallet = createWallet(owner, WalletType.MAIN)
 
-            coEvery { withdrawPersister.findByWithdrawUuid(WITHDRAW_UUID) } returns withdraw
+            coEvery { withdrawPersister.lockByWithdrawUuid(WITHDRAW_UUID) } returns withdraw
             coEvery { walletManager.findWalletById(WALLET_ID) } returns sourceWallet
             coEvery {
                 walletManager.findWalletByOwnerAndCurrencyAndType(
@@ -1038,7 +1042,7 @@ class WithdrawServiceTest {
             val sourceWallet = createWallet(owner, WalletType.CASHOUT)
             val newWallet = createWallet(owner, WalletType.MAIN)
 
-            coEvery { withdrawPersister.findByWithdrawUuid(WITHDRAW_UUID) } returns withdraw
+            coEvery { withdrawPersister.lockByWithdrawUuid(WITHDRAW_UUID) } returns withdraw
             coEvery { walletManager.findWalletById(WALLET_ID) } returns sourceWallet
             coEvery { walletManager.findWalletByOwnerAndCurrencyAndType(owner, WalletType.MAIN, any()) } returns null
             coEvery { walletManager.createWallet(any(), any(), any(), any()) } returns newWallet
@@ -1148,7 +1152,7 @@ class WithdrawServiceTest {
         @Test
         fun `should throw WithdrawNotFound when withdraw does not exist`() = runBlocking {
             val command = WithdrawDoneCommand(WITHDRAW_UUID, BigDecimal.ONE, "tx-ref-123", "test", "test", "test")
-            coEvery { withdrawPersister.findByWithdrawUuid(WITHDRAW_UUID) } returns null
+            coEvery { withdrawPersister.lockByWithdrawUuid(WITHDRAW_UUID) } returns null
 
             val ex = Assertions.assertThrows(OpexException::class.java) {
                 runBlocking { withdrawService.doneWithdraw(command) }
@@ -1162,7 +1166,7 @@ class WithdrawServiceTest {
         fun `should throw WithdrawCannotBeDone when status does not allow completion`() = runBlocking {
             val command = WithdrawDoneCommand(WITHDRAW_UUID, BigDecimal.ONE, "tx-ref-123", "test", "test", "test")
             val withdraw = createWithdraw(WithdrawStatus.REQUESTED)
-            coEvery { withdrawPersister.findByWithdrawUuid(WITHDRAW_UUID) } returns withdraw
+            coEvery { withdrawPersister.lockByWithdrawUuid(WITHDRAW_UUID) } returns withdraw
 
             val ex = Assertions.assertThrows(OpexException::class.java) {
                 runBlocking { withdrawService.doneWithdraw(command) }
@@ -1180,7 +1184,7 @@ class WithdrawServiceTest {
             val sourceWallet = createWallet(createOwner(), WalletType.CASHOUT)
             val receiverWallet = createWallet(systemOwner, WalletType.MAIN)
 
-            coEvery { withdrawPersister.findByWithdrawUuid(WITHDRAW_UUID) } returns withdraw
+            coEvery { withdrawPersister.lockByWithdrawUuid(WITHDRAW_UUID) } returns withdraw
             coEvery { walletOwnerManager.findWalletOwner(SYSTEM_UUID) } returns systemOwner
             coEvery { walletManager.findWalletById(WALLET_ID) } returns sourceWallet
             coEvery {
@@ -1209,7 +1213,7 @@ class WithdrawServiceTest {
             val sourceWallet = createWallet(createOwner(), WalletType.CASHOUT)
             val newWallet = createWallet(systemOwner, WalletType.MAIN)
 
-            coEvery { withdrawPersister.findByWithdrawUuid(WITHDRAW_UUID) } returns withdraw
+            coEvery { withdrawPersister.lockByWithdrawUuid(WITHDRAW_UUID) } returns withdraw
             coEvery { walletOwnerManager.findWalletOwner(SYSTEM_UUID) } returns systemOwner
             coEvery { walletManager.findWalletById(WALLET_ID) } returns sourceWallet
             coEvery { walletManager.findWalletByOwnerAndCurrencyAndType(any(), any(), any()) } returns null
@@ -1471,6 +1475,7 @@ class WithdrawServiceTest {
                 firstArg<Withdraw>().copy(withdrawId = 1L).also { persisted.add(it) }
             }
             coEvery { withdrawPersister.findByWithdrawUuid(any()) } answers { persisted.last().copy() }
+            coEvery { withdrawPersister.lockByWithdrawUuid(any()) } answers { persisted.last().copy() }
             coEvery { transferManager.transfer(capture(transfer)) } returns TransferResultDetailed(mockk(relaxed = true), "tx-test")
             coEvery {
                 withdrawRequestEventSubmitter.send(

@@ -86,19 +86,19 @@ class AdvancedTransferController {
         @RequestBody request: TransferReserveRequest,
         @CurrentSecurityContext securityContext: SecurityContext?
     ): ReservedTransferResponse {
-        securityContext?.let {
-            if (request.senderUuid != it.authentication.name)
-                throw OpexError.Forbidden.exception()
-            request.senderUuid = it.authentication.name
+        val userUuid = securityContext?.authentication?.takeIf { it.isAuthenticated }?.name
+            ?: throw OpexError.Forbidden.exception()
+        if (request.senderUuid != userUuid || request.receiverUuid != userUuid) {
+            throw OpexError.Forbidden.exception()
         }
 
         return transferService.reserveTransfer(
             request.sourceAmount,
             request.sourceSymbol,
             request.destSymbol,
-            request.senderUuid!!,
+            userUuid,
             WalletType.MAIN,
-            request.receiverUuid,
+            userUuid,
             WalletType.MAIN
         )
     }

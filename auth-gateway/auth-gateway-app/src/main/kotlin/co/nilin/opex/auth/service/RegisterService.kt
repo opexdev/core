@@ -53,7 +53,6 @@ class RegisterService(
 
     suspend fun verifyRegister(request: VerifyOTPRequest): String {
         val username = Username.create(request.username)
-        val userStatus = isUserDuplicate(username)
         val otpRequest = OTPVerifyRequest(
             username.value, listOf(OTPCode(request.otp, username.type.otpType)),
             action = OTPAction.REGISTER.name, receiver = username.value
@@ -65,7 +64,7 @@ class RegisterService(
                 else -> throw OpexError.InvalidOTP.exception()
             }
         }
-        if (!userStatus)
+        if (!isUserDuplicate(username))
             keycloakProxy.createUser(
                 username,
                 false
@@ -83,7 +82,7 @@ class RegisterService(
         if (user == null || user.enabled)
             throw OpexError.BadRequest.exception()
 
-        settings.initialize(user.id, OTPType.NONE)
+        settings.initialize(user.id, username.type.otpType)
         keycloakProxy.confirmCreateUser(user, request.password)
         keycloakProxy.assignRole(user.id, UserRole.LEVEL_1)
 

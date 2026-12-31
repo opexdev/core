@@ -158,8 +158,8 @@ class ProfileManagement(
             )
         )
         if (verifyResponse.result) {
-            profileUpdatedPublisher.publish(ProfileUpdatedEvent(userId = userId, mobile = mobile))
             profilePersister.updateMobile(userId, mobile)
+            profileUpdatedPublisher.publish(ProfileUpdatedEvent(userId = userId, mobile = mobile))
         } else throw OpexError.InvalidOTP.exception()
     }
 
@@ -184,8 +184,8 @@ class ProfileManagement(
             )
         )
         if (verifyResponse.result) {
-            profileUpdatedPublisher.publish(ProfileUpdatedEvent(userId = userId, email = email))
             profilePersister.updateEmail(userId, email)
+            profileUpdatedPublisher.publish(ProfileUpdatedEvent(userId = userId, email = email))
         } else throw OpexError.InvalidOTP.exception()
     }
 
@@ -227,6 +227,10 @@ class ProfileManagement(
         if (inquiryUnavailable && !isAdminApprovalRequired)
             throw OpexError.InquiryServiceUnavailable.exception()
 
+        // Anything the provider answered against the user stops here, including an error code we
+        // have not mapped yet. An admin is only a fallback for a provider that never answered.
+        validateInquiryResponses(shahkarResponse, comparativeResponse)
+
         val isMobileIdentityMatch = shahkarResponse?.let {
             !it.isError() && it.matched == true
         }
@@ -248,10 +252,6 @@ class ProfileManagement(
             )
         )
 
-        // Anything the provider answered against the user stops here, including an error code we
-        // have not mapped yet. An admin is only a fallback for a provider that never answered.
-        validateInquiryResponses(shahkarResponse, comparativeResponse)
-
         // A response that survived validation passed, so only an unavailable inquiry is left
         val shahkarOk = !shahkarRequested || shahkarResponse != null
         val comparativeOk = !comparativeRequested || comparativeResponse != null
@@ -260,6 +260,7 @@ class ProfileManagement(
         val anyInquiryRequested = shahkarRequested || comparativeRequested
 
         return when {
+            !isIranian -> requestAdminApproval(userId)
             !isAdminApprovalRequired -> approveProfileAutomatically(userId, completedProfile)
             !anyInquiryRequested -> requestAdminApproval(userId)
             allRequestedInquiriesOk -> approveProfileAutomatically(userId, completedProfile)
