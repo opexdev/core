@@ -237,7 +237,6 @@ class SecurityConfig(
                     .pathMatchers(HttpMethod.GET, "/opex/v1/address-book/**").authenticated()
                     .pathMatchers("/opex/v1/address-book/**").hasAuthority(perm(User.ADDRESS_BOOK_WRITE))
                     .pathMatchers("/opex/v1/market/**").permitAll()
-                    .pathMatchers("/opex/v1/analytics/users-detail-assets").permitAll()
                     .pathMatchers(HttpMethod.POST, "/v1/api-key").hasAuthority(perm(User.API_KEY_MANAGE))
                     .pathMatchers(HttpMethod.GET, "/v1/api-key", "/v1/api-key/*").hasAuthority(perm(Admin.API_KEY_READ))
                     .pathMatchers("/v1/api-key/**").hasAuthority(perm(Admin.API_KEY_WRITE))
