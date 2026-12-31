@@ -83,7 +83,7 @@ class RegisterService(
         if (user == null || user.enabled)
             throw OpexError.BadRequest.exception()
 
-        settings.initialize(user.id, OTPType.NONE)
+        settings.initialize(user.id, username.type.otpType)
         keycloakProxy.confirmCreateUser(user, request.password)
         keycloakProxy.assignRole(user.id, UserRole.LEVEL_1)
 
