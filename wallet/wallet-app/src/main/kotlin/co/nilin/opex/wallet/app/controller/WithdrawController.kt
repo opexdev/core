@@ -40,8 +40,13 @@ class WithdrawController(private val withdrawService: WithdrawService, environme
         else null
 
     @GetMapping("/{withdrawUuid}")
-    suspend fun findWithdraw(@PathVariable withdrawUuid: String): WithdrawResponse {
-        return withdrawService.findWithdraw(withdrawUuid) ?: throw OpexError.WithdrawNotFound.exception()
+    suspend fun findWithdraw(
+        @CurrentSecurityContext securityContext: SecurityContext,
+        @PathVariable withdrawUuid: String
+    ): WithdrawResponse {
+        return withdrawService.findWithdraw(withdrawUuid)
+            ?.takeIf { it.uuid == securityContext.authentication.name }
+            ?: throw OpexError.WithdrawNotFound.exception()
     }
 
     @PostMapping
