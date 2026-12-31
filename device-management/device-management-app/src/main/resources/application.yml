@@ -97,6 +97,8 @@ logbook:
           - PUT
 logging:
   level:
+    co.nilin.opex.utility.error.controller.ExceptionController: "OFF"
+    org.springframework.web.reactive.function.client.ExchangeFunctions: "INFO"
     org.apache.kafka: ERROR
     co.nilin: INFO
     org.zalando.logbook: TRACE

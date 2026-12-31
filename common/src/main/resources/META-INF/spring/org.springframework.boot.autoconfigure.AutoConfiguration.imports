@@ -1,1 +1,3 @@
 co.nilin.opex.common.security.OpexFilterErrorHandler
+co.nilin.opex.common.config.SafeHttpLoggingAutoConfiguration
+co.nilin.opex.common.config.SharedWebClientConfiguration

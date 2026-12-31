@@ -92,7 +92,6 @@ logging:
     org.springframework.data.r2dbc: DEBUG
     org.hibernate:
       SQL: DEBUG
-      type.descriptor.sql.BasicBinder: TRACE
 swagger.authUrl: ${SWAGGER_AUTH_URL:https://api.opex.dev/auth}/realms/opex/protocol/openid-connect/token
 test:
   topic: embedded-test-topic

@@ -1,5 +1,6 @@
 package co.nilin.opex.common.service
 
+import co.nilin.opex.common.config.HttpTraceFilter
 import co.nilin.opex.common.utils.LanguageUtils.getUserLanguage
 import co.nilin.opex.utility.error.data.DefaultExceptionResponse
 import co.nilin.opex.utility.error.data.OpexException
@@ -18,7 +19,7 @@ class CustomErrorTranslator() : ErrorTranslator {
     private val logger = LoggerFactory.getLogger(CustomErrorTranslator::class.java)
 
     override fun translate(ex: OpexException): Mono<ExceptionResponse> {
-        return getUserLanguage().map {
+        return HttpTraceFilter.recordOpexError(ex).then(getUserLanguage()).map {
             logger.info("going to translate error based on user language:{}", it)
 
             DefaultExceptionResponse(

@@ -47,7 +47,7 @@ class TWILIOProxy(
         }
 
         return try {
-            val response = webClient.post()
+            webClient.post()
                 .uri("${config.baseUrl}/2010-04-01/Accounts/$accountSid/Messages.json")
                 .headers {
                     it.setBasicAuth(accountSid, authToken)
@@ -59,14 +59,10 @@ class TWILIOProxy(
                 .bodyToMono<String>()
                 .awaitSingleOrNull()
 
-            logger.debug("Message sent to receiver $receiver.\n$response")
+            logger.debug("SMS sent via {}", type)
             true
         } catch (e: WebClientResponseException) {
-            logger.error(
-                "Twilio error: ${e.statusCode}\n${e.responseBodyAsString}",
-                e
-            )
-            logger.error("Failed to send SMS", e)
+            logger.error("Twilio rejected SMS with HTTP status {}", e.statusCode.value())
             false
         }
     }

@@ -1,9 +1,9 @@
 package co.nilin.opex.auth.proxy
 
+import co.nilin.opex.common.config.SharedWebClientConfiguration
 import co.nilin.opex.auth.model.OTPType
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.stereotype.Component
-import org.springframework.web.reactive.function.client.WebClient
 import org.springframework.web.reactive.function.client.awaitBodilessEntity
 import org.springframework.web.reactive.function.client.awaitBody
 
@@ -13,7 +13,7 @@ class ProfileOtpProxy(
 ) {
     data class Settings(val login: OTPType, val version: Long)
 
-    private val client = WebClient.builder().baseUrl("$url/internal/otp-settings")
+    private val client = SharedWebClientConfiguration.builder().baseUrl("$url/internal/otp-settings")
         .build()
 
     suspend fun get(userId: String): Settings =

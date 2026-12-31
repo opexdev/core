@@ -27,7 +27,7 @@ class VoucherService(
 
     @Transactional
     suspend fun submitVoucher(uuid: String, code: String): SubmitVoucherResponse {
-        logger.info("Submitting voucher for user: $uuid with code: $code")
+        logger.info("Submitting voucher for user {}", uuid)
         val voucher = findAndValidateVoucher(code, uuid)
         updateVoucherGroupRemaining(voucher.voucherGroup)
         voucherManager.saveVoucherUsage(requireNotNull(voucher.id), uuid)

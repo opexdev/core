@@ -8,6 +8,7 @@ import kotlinx.coroutines.reactor.awaitSingleOrNull
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.stereotype.Component
 import org.springframework.web.reactive.function.client.WebClient
+import org.springframework.web.reactive.function.client.WebClientResponseException
 import org.springframework.web.reactive.function.client.bodyToMono
 import org.springframework.web.util.UriComponentsBuilder
 
@@ -33,16 +34,19 @@ class KaveNegarProxy(
             .build().toUri()
 
         return try {
-            val response = webClient.get()
+            webClient.get()
                 .uri(uri)
                 .retrieve()
                 .onStatus({ t -> t.isError }, { it.createException() })
                 .bodyToMono<String>()
                 .awaitSingleOrNull()
-            logger.debug("Message sent to receiver $receiver.\n$response")
+            logger.debug("SMS sent via {}", type)
             true
+        } catch (e: WebClientResponseException) {
+            logger.error("SMS rejected by {} with HTTP status {}", type, e.statusCode.value())
+            false
         } catch (e: Exception) {
-            logger.error("Failed to send SMS", e)
+            logger.error("Failed to send SMS via {} ({})", type, e.javaClass.simpleName)
             false
         }
     }

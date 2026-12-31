@@ -91,19 +91,10 @@ logbook:
       - path: /auth**
       - path: /actuator/**
       - path: /swagger**
-    include:
-      - path: /v3/order
-        methods:
-          - POST
-          - PUT
-      - path: /v1/capital/deposit/address
-      - path: /v1/api-key
-        methods:
-          - POST
-          - PUT
-          - DELETE
 logging:
   level:
+    co.nilin.opex.utility.error.controller.ExceptionController: "OFF"
+    org.springframework.web.reactive.function.client.ExchangeFunctions: "INFO"
     co.nilin: INFO
     org.zalando.logbook: TRACE
     reactor.netty.pool: WARN

@@ -72,10 +72,11 @@ class EmailSender(
                 transport.sendMessage(msg, msg.allRecipients)
             }
 
-            logger.info("Successfully sent email to $receiver")
+            logger.info("Successfully sent email message")
             return true
         } catch (e: Exception) {
-            logger.error("Failed to send email to $receiver", e)
+            val detail = if (receiver.isBlank()) e.message else e.message?.replace(receiver, "[recipient]", ignoreCase = true)
+            logger.error("Failed to send email message ({}): {}", e.javaClass.simpleName, detail)
             return false
         }
     }

@@ -89,7 +89,6 @@ class EmailSender(
             }
 
             val session = Session.getInstance(props)
-            session.debug = true
             val msg = MimeMessage(session).apply {
                 setSubject(subject)
                 setFrom(InternetAddress(fromAddress))
@@ -106,7 +105,8 @@ class EmailSender(
             return true
 
         } catch (e: Exception) {
-            logger.error("Failed to send email message", e)
+            val detail = if (receiver.isBlank()) e.message else e.message?.replace(receiver, "[recipient]", ignoreCase = true)
+            logger.error("Failed to send email message ({}): {}", e.javaClass.simpleName, detail)
             return false
         }
     }
