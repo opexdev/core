@@ -10,7 +10,7 @@ class CommonWebclientConfig {
     @Bean("CommonWebClient")
     @ConditionalOnMissingBean
     fun commonWebClient(): CommonWebClient {
-        return CommonWebClient(WebClient.builder()
+        return CommonWebClient(SharedWebClientConfiguration.builder()
                 .build())
     }
 }

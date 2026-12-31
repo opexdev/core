@@ -57,6 +57,12 @@ app:
     capture:
       enabled: ${EVENTLOG_CAPTURE_ENABLED:true}
       topic-pattern: ${EVENTLOG_CAPTURE_TOPIC_PATTERN:.*}
+
+logging:
+  level:
+    co.nilin.opex.utility.error.controller.ExceptionController: "OFF"
+    org.springframework.web.reactive.function.client.ExchangeFunctions: "INFO"
+
 ---
 spring:
   config:

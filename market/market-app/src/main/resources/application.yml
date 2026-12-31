@@ -86,6 +86,8 @@ logbook:
       - path: /v1/order/**
 logging:
   level:
+    co.nilin.opex.utility.error.controller.ExceptionController: "OFF"
+    org.springframework.web.reactive.function.client.ExchangeFunctions: "INFO"
     co.nilin: INFO
 app:
   config:

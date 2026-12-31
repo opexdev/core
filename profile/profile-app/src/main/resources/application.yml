@@ -1,6 +1,8 @@
 server.port: 8080
 logging:
   level:
+    co.nilin.opex.utility.error.controller.ExceptionController: "OFF"
+    org.springframework.web.reactive.function.client.ExchangeFunctions: "INFO"
     co.nilin: DEBUG
     reactor.netty.http.client: DEBUG
 spring:

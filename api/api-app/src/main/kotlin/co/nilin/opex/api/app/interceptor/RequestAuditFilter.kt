@@ -1,15 +1,11 @@
 package co.nilin.opex.api.app.interceptor
 
+import co.nilin.opex.common.config.HttpTraceFilter
 import com.fasterxml.jackson.databind.ObjectMapper
 import io.netty.util.NetUtil
-import io.opentelemetry.api.trace.Span
-import io.opentelemetry.api.trace.propagation.W3CTraceContextPropagator
-import io.opentelemetry.context.Context
-import io.opentelemetry.context.propagation.TextMapGetter
 import org.slf4j.LoggerFactory
 import org.springframework.core.Ordered
 import org.springframework.core.annotation.Order
-import org.springframework.http.HttpHeaders
 import org.springframework.security.core.context.ReactiveSecurityContextHolder
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken
 import org.springframework.stereotype.Component
@@ -20,7 +16,6 @@ import org.springframework.web.server.WebFilterChain
 import reactor.core.publisher.Mono
 import java.time.OffsetDateTime
 import java.time.ZoneOffset
-import java.util.UUID
 
 
 @Component
@@ -32,7 +27,7 @@ class RequestAuditFilter(
     private val logger = LoggerFactory.getLogger(RequestAuditFilter::class.java)
 
     override fun filter(exchange: ServerWebExchange, chain: WebFilterChain): Mono<Void> = Mono.defer {
-        val traceId = resolveTraceId(exchange.request.headers)
+        val traceId = HttpTraceFilter.traceId(exchange)
         ReactiveSecurityContextHolder.getContext()
             .map { context ->
                 val authentication = context.authentication as? JwtAuthenticationToken
@@ -40,19 +35,24 @@ class RequestAuditFilter(
             }
             .defaultIfEmpty("")
             .flatMap { subject ->
-                chain.filter(exchange).doFinally {
-                    writeAuditLog(exchange, subject.takeIf(String::isNotBlank), traceId)
+                exchange.response.beforeCommit {
+                    val status = exchange.response.statusCode?.value() ?: 200
+                    if (!HttpTraceFilter.omitHealthSuccess(exchange, status)) {
+                        writeAuditLog(exchange, subject.takeIf(String::isNotBlank), traceId, status)
+                    }
+                    Mono.empty()
                 }
+                chain.filter(exchange)
             }
     }
 
-    private fun writeAuditLog(exchange: ServerWebExchange, userId: String?, traceId: String) {
+    private fun writeAuditLog(exchange: ServerWebExchange, userId: String?, traceId: String, status: Int) {
         val payload = mapOf(
             "date" to OffsetDateTime.now(ZoneOffset.UTC).toString(),
             "ip" to resolveClientIp(exchange),
             "method" to exchange.request.method.name(),
             "route" to exchange.getAttribute<Any>(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE)?.toString(),
-            "responseStatus" to exchange.response.statusCode?.value(),
+            "responseStatus" to status,
             "userId" to userId,
             "traceId" to traceId
         )
@@ -61,20 +61,6 @@ class RequestAuditFilter(
         }.onFailure {
             logger.warn("Failed to write request audit log", it)
         }
-    }
-
-    private fun resolveTraceId(headers: HttpHeaders): String {
-        val current = Span.current().spanContext
-        if (current.isValid) return current.traceId
-
-        val context = W3CTraceContextPropagator.getInstance().extract(Context.root(), headers, TraceHeaderGetter)
-        val incoming = Span.fromContext(context).spanContext
-        return if (incoming.isValid) incoming.traceId else UUID.randomUUID().toString().replace("-", "")
-    }
-
-    private object TraceHeaderGetter : TextMapGetter<HttpHeaders> {
-        override fun keys(carrier: HttpHeaders): Iterable<String> = carrier.keys
-        override fun get(carrier: HttpHeaders?, key: String): String? = carrier?.getFirst(key)
     }
 
     private fun resolveClientIp(exchange: ServerWebExchange): String? {
