@@ -177,7 +177,7 @@ class FundingPublicationTest {
     @Test
     fun `normal completed withdrawal retains hold payout and fee assessment references`() = runBlocking<Unit> {
         val f = Fixture()
-        coEvery { f.withdrawals.findByWithdrawUuid("withdraw-1") } returns Withdraw(withdrawId = 42,
+        coEvery { f.withdrawals.lockByWithdrawUuid("withdraw-1") } returns Withdraw(withdrawId = 42,
             withdrawUuid = "withdraw-1", ownerUuid = "customer", currency = "USDT", wallet = 11,
             amount = BigDecimal("100"), appliedFee = BigDecimal.ONE, requestTransaction = "hold-tx",
             status = WithdrawStatus.ACCEPTED, withdrawType = WithdrawType.OFF_CHAIN,
@@ -199,7 +199,7 @@ class FundingPublicationTest {
     @Test
     fun `a customer request paid by hand is not published as a manual withdrawal`() = runBlocking<Unit> {
         val f = Fixture()
-        coEvery { f.withdrawals.findByWithdrawUuid("withdraw-1") } returns Withdraw(withdrawId = 42,
+        coEvery { f.withdrawals.lockByWithdrawUuid("withdraw-1") } returns Withdraw(withdrawId = 42,
             withdrawUuid = "withdraw-1", ownerUuid = "customer", currency = "USDT", wallet = 11,
             amount = BigDecimal("100"), appliedFee = BigDecimal.ZERO, requestTransaction = "hold-tx",
             status = WithdrawStatus.ACCEPTED, withdrawType = WithdrawType.OFF_CHAIN,

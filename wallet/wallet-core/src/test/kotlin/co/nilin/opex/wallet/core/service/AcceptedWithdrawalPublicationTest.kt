@@ -19,7 +19,7 @@ class AcceptedWithdrawalPublicationTest {
             currency = "USDT", wallet = 10L, amount = BigDecimal("100"), appliedFee = BigDecimal("1"),
             requestTransaction = "request-tx", status = WithdrawStatus.CREATED,
             withdrawType = WithdrawType.ON_CHAIN, createDate = LocalDateTime.parse("2026-11-16T10:00:00"))
-        coEvery { persister.findByWithdrawUuid("withdraw-1") } returns withdraw
+        coEvery { persister.lockByWithdrawUuid("withdraw-1") } returns withdraw
         coEvery { persister.persist(any()) } answers { firstArg() }
         val service = WithdrawService(
             withdrawPersister = persister, walletManager = mockk(relaxed = true),

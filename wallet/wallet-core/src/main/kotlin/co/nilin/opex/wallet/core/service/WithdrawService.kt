@@ -435,7 +435,7 @@ class WithdrawService(
     @Transactional
     suspend fun acceptWithdraw(withdrawUuid: String, applicator: String): WithdrawActionResult {
         val withdraw =
-            withdrawPersister.findByWithdrawUuid(withdrawUuid) ?: throw OpexError.WithdrawNotFound.exception()
+            withdrawPersister.lockByWithdrawUuid(withdrawUuid) ?: throw OpexError.WithdrawNotFound.exception()
 
         if (!withdraw.canBeAccepted()) throw OpexError.WithdrawCannotBeAccepted.exception()
 
@@ -451,7 +451,7 @@ class WithdrawService(
 
     @Transactional
     suspend fun cancelWithdraw(uuid: String, withdrawId: String, permissions: Set<String>? = null) {
-        val withdraw = withdrawPersister.findByWithdrawUuid(withdrawId) ?: throw OpexError.WithdrawNotFound.exception()
+        val withdraw = withdrawPersister.lockByWithdrawUuid(withdrawId) ?: throw OpexError.WithdrawNotFound.exception()
         if (withdraw.ownerUuid != uuid) throw OpexError.Forbidden.exception()
         permissions?.let { ensureWithdrawPermission(withdraw.withdrawType, it) }
         if (!withdraw.canBeCanceled()) throw OpexError.WithdrawCannotBeCanceled.exception()
@@ -514,7 +514,7 @@ class WithdrawService(
     @Transactional
     suspend fun rejectWithdraw(rejectCommand: WithdrawRejectCommand): WithdrawActionResult {
         val withdraw =
-            withdrawPersister.findByWithdrawUuid(rejectCommand.withdrawId)
+            withdrawPersister.lockByWithdrawUuid(rejectCommand.withdrawId)
                 ?: throw OpexError.WithdrawNotFound.exception()
 
         if (!withdraw.canBeRejected()) throw OpexError.WithdrawCannotBeRejected.exception()
@@ -576,7 +576,7 @@ class WithdrawService(
     @Transactional
     suspend fun doneWithdraw(doneCommand: WithdrawDoneCommand): WithdrawActionResult {
         val withdraw =
-            withdrawPersister.findByWithdrawUuid(doneCommand.withdrawId) ?: throw OpexError.WithdrawNotFound.exception()
+            withdrawPersister.lockByWithdrawUuid(doneCommand.withdrawId) ?: throw OpexError.WithdrawNotFound.exception()
         if (!withdraw.canBeDone()) throw OpexError.WithdrawCannotBeDone.exception()
 
         val system = walletOwnerManager.findWalletOwner(systemUuid) ?: throw OpexError.WalletOwnerNotFound.exception()
