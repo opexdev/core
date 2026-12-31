@@ -28,6 +28,14 @@ enum class Interval(val label: String, val unit: TimeUnit, val duration: Long) {
     ThreeMonth("3M", TimeUnit.DAYS, 90),
     Year("1Y", TimeUnit.DAYS, 365);
 
+    val candleStep: String
+        get() = when (this) {
+            Month -> "1 month"
+            ThreeMonth -> "3 months"
+            Year -> "1 year"
+            else -> "$duration $unit"
+        }
+
     private fun getOffsetTime() = unit.toMillis(duration)
 
     fun getDate() = Date(Date().time - getOffsetTime())

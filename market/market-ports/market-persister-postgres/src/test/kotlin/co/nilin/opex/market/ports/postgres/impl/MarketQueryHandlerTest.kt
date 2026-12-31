@@ -23,6 +23,7 @@ import org.junit.jupiter.api.Test
 import reactor.core.publisher.Flux
 import reactor.core.publisher.Mono
 import java.math.BigDecimal
+import java.time.Duration
 import java.time.LocalDateTime
 
 class MarketQueryHandlerTest {
@@ -177,7 +178,7 @@ class MarketQueryHandlerTest {
 
     @Test
     fun givenMissingCandleBounds_whenGetCandleInfo_thenNullBoundsArePassedThroughToTheQuery(): Unit = runBlocking {
-        val openTime = LocalDateTime.of(2024, 1, 1, 8, 15)
+        val openTime = LocalDateTime.of(2024, 1, 1, 8, 0)
         val candleInfo = CandleInfoData(
             openTime,
             openTime.plusHours(1),
@@ -186,13 +187,18 @@ class MarketQueryHandlerTest {
             BigDecimal("2"),
             BigDecimal.ONE,
             BigDecimal.TEN,
-            1
+            1,
+            BigDecimal.TEN
         )
         every {
             tradeRepository.candleData(VALID.ETH_USDT, "1 HOURS", null, null, any(), 3)
         } returns Flux.just(candleInfo)
         coEvery {
-            redisCacheHelper.getOrElse<List<CandleData>>(any(), any(), any())
+            redisCacheHelper.getOrElse<List<CandleData>>(
+                "candleInfo:v2:${VALID.ETH_USDT}:1 HOURS:-:-:3",
+                match { it.toDuration() == Duration.ofMinutes(2) },
+                any()
+            )
         } coAnswers {
             thirdArg<suspend () -> List<CandleData>>().invoke()
         }
@@ -202,5 +208,6 @@ class MarketQueryHandlerTest {
         assertThat(candles).hasSize(1)
         assertThat(candles.first().openTime).isEqualTo(openTime)
         assertThat(candles.first().closeTime).isEqualTo(openTime.plusHours(1))
+        assertThat(candles.first().quoteAssetVolume).isEqualByComparingTo(BigDecimal.TEN)
     }
 }

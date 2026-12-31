@@ -1,5 +1,6 @@
 package co.nilin.opex.common.utils
 
+import java.time.Duration
 import java.time.Instant
 import java.time.LocalDateTime
 import java.time.ZoneId
@@ -9,6 +10,8 @@ import java.util.concurrent.TimeUnit
 class DynamicInterval(private val duration: Int, private val unit: TimeUnit, private val label: String? = null) {
 
     private fun offsetTime() = unit.toMillis(duration.toLong())
+
+    fun toDuration(): Duration = Duration.ofMillis(offsetTime())
 
     fun timeInFuture() = Date().time + offsetTime()
 

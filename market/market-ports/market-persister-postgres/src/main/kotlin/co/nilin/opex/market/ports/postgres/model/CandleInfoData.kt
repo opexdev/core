@@ -12,4 +12,5 @@ data class CandleInfoData(
     val low: BigDecimal?,
     val volume: BigDecimal?,
     val trades: Int,
+    val quoteAssetVolume: BigDecimal?,
 )
